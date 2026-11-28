@@ -132,7 +132,8 @@ def create_app(settings: Settings | None = None,
             if settings.rank_debug:  # REBOM_ENV=dev 에서만. prod 응답에는 rank 키가 없다
                 item.rank = RankDebug(**explain(x, tags, query, start + i + 1, today))
             items.append(item)
-        page = AnimalPage(total=result.total, matched=result.matched, page=query.page, size=query.size, items=items)
+        page = AnimalPage(total=result.total, matched=result.matched, main=result.main, page=query.page, size=query.size,
+                          items=items)
         if settings.rank_debug:
             page.debug = PageDebug(**page_debug(query, result, env=settings.env.value,
                                                 data_mode=settings.data_mode.value, text_as_words=text_as_words,
@@ -156,7 +157,8 @@ def create_app(settings: Settings | None = None,
         text: str | None = Query(
             None, max_length=200,
             description="문장으로 찾기 (예: 겁이 많지만 사람을 좋아하는 아이). 보호중 공고의 글 벡터와 가까운 순. "
-                        "거르지 않고 순서만 바꾼다. sample 모드는 벡터가 없어 q 와 같은 단어 포함으로 거른다",
+                        "가장 가까운 공고의 유사도 − 0.03 위가 기본 노출(main), 그 아래 0.03 이 더보기, 각각 최대 500 "
+                        "(serving/ranking.py). sample 모드는 벡터가 없어 q 와 같은 단어 포함으로 거른다",
         ),
         r: AnimalRepository = Depends(repo),
     ) -> AnimalPage:
@@ -171,11 +173,12 @@ def create_app(settings: Settings | None = None,
     @app.get("/animals/places", response_model=PlaceList, response_model_by_alias=True)
     def animal_places(
         query: AnimalQuery = Depends(filters),
-        text: str | None = Query(None, max_length=200, description="GET /animals 와 같음. 거르지 않으므로 db 모드는 쓰지 않는다"),
+        text: str | None = Query(None, max_length=200, description="GET /animals 와 같음. db 모드는 쓰지 않는다(아래)"),
         r: AnimalRepository = Depends(repo),
     ) -> PlaceList:
         """지도용: GET /animals 와 같은 조건에 맞는 아이들의 보호소별 마릿수. page·size·sort 는 쓰지 않는다.
-        문장·사진은 순서만 바꾸므로 마릿수가 같다(sample 모드의 문장은 단어 포함으로 거름)."""
+        sample 모드의 문장은 단어 포함으로 거른다. db 모드는 문장을 임베딩하지 않으므로, 문장 검색의 임계치(기본 노출·더보기)가
+        반영되지 않은 필터 기준 마릿수다(목록 total 보다 많을 수 있다)."""
         if text and text.strip() and settings.data_mode == DataMode.SAMPLE:
             query = replace(query, q=text)
         items = [PlaceCount(reg_no=reg, count=n) for reg, n in r.places(query)]
@@ -187,14 +190,20 @@ def create_app(settings: Settings | None = None,
             t: {"schema": {"type": "string", "format": "binary"}} for t in IMAGE_TYPES}}},
     )
     async def photo_search(request: Request, query: AnimalQuery = Depends(filters),
+                           text: str | None = Query(None, max_length=200, description="사진과 함께 쓴 문장 (선택)"),
                            r: AnimalRepository = Depends(repo)) -> AnimalPage:
         """사진으로 찾기. 본문에 사진 파일을 그대로 보낸다(Content-Type: image/*). 필터는 GET /animals 와 같다.
-        공고마다 가장 닮은 사진 칸의 거리로 줄 세운다."""
+        - 사진만: 공고마다 가장 닮은 사진 칸의 거리로 줄 세운다(임계치 없음).
+        - 사진 + 문장(text, db 모드): z합 글 0.7 · 사진 0.3 으로 줄 세우고, 기준 유사도(0.7×글 + 0.3×사진) ≥ 0.75 가
+          기본 노출(main), 0.72~0.75 가 더보기, 각각 최대 500 (serving/ranking.py)."""
         data = await request.body()
         if not data:
             raise HTTPException(status_code=422, detail="사진이 비어 있습니다.")
-        vector = embed(r, "image", request.app.state.embedder.image, data)
-        return page_of(r, replace(query, vector=vector))
+        image = embed(r, "image", request.app.state.embedder.image, data)
+        if text and text.strip() and settings.data_mode == DataMode.DB:
+            words = embed(r, "text", request.app.state.embedder.text, text)
+            return page_of(r, replace(query, vector=words, image_vector=image))
+        return page_of(r, replace(query, vector=image))
 
     @app.get("/tags", response_model=TagCatalog, response_model_by_alias=True)
     def list_tags(

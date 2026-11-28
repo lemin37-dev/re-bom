@@ -55,7 +55,8 @@ export type ApiAnimal = {
   healthNote?: string | null
 }
 /** matched: 태그를 골랐을 때 고른 범주가 모두 맞는 아이 수 (목록 맨 앞) */
-export type ApiPage = { total: number; matched?: number | null; page: number; size: number; items: ApiAnimal[]; debug?: PageDebug }
+/** main: 문장으로 찾을 때(문장만·문장+사진) 기본 노출 수. 목록의 main 번째 뒤는 '더보기'(조금 덜 비슷한 아이). 그 밖에는 null */
+export type ApiPage = { total: number; matched?: number | null; main?: number | null; page: number; size: number; items: ApiAnimal[]; debug?: PageDebug }
 
 export type AnimalSearchParams = {
   species?: Species
@@ -131,12 +132,13 @@ function toQuery(p: AnimalSearchParams) {
   return q.toString()
 }
 
-/** photo 가 있으면 사진 벡터로 줄 세운다(문장은 쓰지 않음, API 는 벡터 하나로만 줄 세움). 없으면 문장은 글 벡터로. */
+/** photo 가 있으면 사진 검색에 문장도 함께 보낸다(문장+사진은 글 0.7 · 사진 0.3 으로 결합, 사진만은 사진 거리 순). 없으면 문장은 글 벡터로.
+ * 문장이 있으면 API 가 임계치로 기본 노출·더보기만 돌려준다(docs/search_threshold_v0.1_20261128.md). */
 export async function fetchAnimals(params: AnimalSearchParams, signal?: AbortSignal, photo?: File | null) {
   const page = photo
-    ? await postPhoto<ApiPage>(`/animals/photo-search?${toQuery({ ...params, q: undefined })}`, photo, signal)
+    ? await postPhoto<ApiPage>(`/animals/photo-search?${toQuery(params)}`, photo, signal)
     : await getJson<ApiPage>(`/animals?${toQuery(params)}`, signal)
-  return { total: page.total, matched: page.matched ?? null, items: page.items.map(toAnimal), debug: page.debug ?? null }
+  return { total: page.total, matched: page.matched ?? null, main: page.main ?? null, items: page.items.map(toAnimal), debug: page.debug ?? null }
 }
 
 /** 지도용: 목록과 같은 조건의 보호소별 마릿수 (GET /animals/places). 문장·사진은 거르지 않아 마릿수에 영향 없음 */

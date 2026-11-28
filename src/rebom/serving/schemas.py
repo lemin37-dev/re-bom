@@ -168,6 +168,8 @@ class AnimalPage(_DevOnly):
     _dev_only: ClassVar[tuple[str, ...]] = ("debug",)
     total: int
     matched: int | None = None  # 태그를 골랐을 때 고른 범주가 모두 맞는 아이 수 (이 아이들이 맨 앞)
+    # 글로 찾을 때(글만·글+사진) 기본 노출 수. 목록의 main 번째 뒤는 '더보기'(조금 덜 비슷한 아이). 그 밖에는 null
+    main: int | None = None
     page: int
     size: int
     items: list[AnimalSummary]
