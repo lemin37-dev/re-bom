@@ -416,5 +416,5 @@
 - 로컬 검색 실험실(`/lab`)과 `POST /lab/scores`(필터 통과 공고 전체의 글·사진 유사도), `GET /lab/notices`(근거)로 받았다. 계산은 `frontend/src/screens/search-lab/lab-score.ts` 와 같은 식을 파이썬으로 옮겨 일괄 계산했다.
 - 화면과의 대조: U4('배변을 잘 가리고 짖음이 적은 얌전한 아이')를 lab 화면에서 임계 0.75 로 검색 → 기본 노출 435건으로 스크립트 결과와 같음.
 - lab 은 실험 뒤 지웠다. 다시 재려면 lab 이 들어 있는 커밋 `a14051b`(`exp(serve): 로컬 검색 품질 실험실 /lab`)를 따로 꺼내 띄운다.
-  - 예: `git worktree add ../re-bom-lab a14051b` → `.\scripts\serveun_api.ps1 -Mode db -SearchLab` → 그 폴더의 `frontend` 에서 `pnpm dev` 후 `/lab`.
+  - 예: `git worktree add ../re-bom-lab a14051b` → `.\scripts\serve\run_api.ps1 -Mode db -SearchLab` → 그 폴더의 `frontend` 에서 `pnpm dev` 후 `/lab`.
   - 사용법은 그 커밋의 `docs/search_lab.md`.
