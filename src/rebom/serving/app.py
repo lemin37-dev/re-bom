@@ -33,7 +33,6 @@ from rebom.serving.schemas import (
     to_detail,
     to_summary,
 )
-from rebom.serving import lab
 from rebom.serving.tags import catalog, parse_tags, tag_match
 
 log = logging.getLogger(__name__)
@@ -183,9 +182,6 @@ def create_app(settings: Settings | None = None,
         ]
         return ShelterList(total=len(items), items=items)
 
-    if settings.search_lab and settings.data_mode == DataMode.DB:
-        _add_lab(app, settings, repo, embed)
-
     @app.get("/animals/{desertion_no}", response_model=AnimalDetail, response_model_by_alias=True)
     def get_animal(desertion_no: str, r: AnimalRepository = Depends(repo)) -> AnimalDetail:
         raw = r.get(desertion_no)
@@ -194,48 +190,3 @@ def create_app(settings: Settings | None = None,
         return to_detail(raw, raw["_tags"] if "_tags" in raw else r.tags_of(desertion_no))
 
     return app
-
-
-def _add_lab(app: FastAPI, settings: Settings, repo: Callable, embed: Callable) -> None:
-    """로컬 검색 품질 실험실 (serving/lab.py). REBOM_SEARCH_LAB=1 이고 db 모드일 때만 붙는다."""
-    cache = lab.VectorCache()
-    log.warning("검색 실험실 /lab/* 이 켜져 있습니다 (REBOM_SEARCH_LAB). 로컬에서만 쓰세요")
-
-    @app.post("/lab/scores", include_in_schema=False)
-    async def lab_scores(request: Request, query: AnimalQuery = Depends(filters),
-                         text: str | None = Query(None, max_length=200), r=Depends(repo)) -> dict:
-        """후보 전체의 글·사진 유사도. 본문에 사진을 보내면 사진도(없으면 글만)."""
-        data = await request.body()
-        text = (text or "").strip()
-        tvec = ivec = None
-        try:
-            if text:
-                spec = r.vector_spec("text")
-                tvec = cache.get("text", spec.version, text, lambda: embed(r, "text", request.app.state.embedder.text, text))
-            if data:
-                spec = r.vector_spec("image")
-                ivec = cache.get("image", spec.version, data,
-                                 lambda: embed(r, "image", request.app.state.embedder.image, data))
-        except VectorUnavailable as exc:
-            raise HTTPException(status_code=503, detail=str(exc)) from None
-        nos, tdist, ihits, tags = r.lab_candidates(query, tvec, ivec)
-        rows = lab.score_rows(tdist, ihits, nos, tags, query.tags)
-        return {"textVersion": tvec.spec.version if tvec else None, "imageVersion": ivec.spec.version if ivec else None,
-                "filtered": len(nos), "zFixed": lab.Z_FIXED,
-                "columns": ["desertionNo", "textSim", "imageSim", "imageSlot", "tagMatch"], "rows": rows}
-
-    @app.get("/lab/notices", include_in_schema=False)
-    def lab_notices(ids: str = Query(..., max_length=4000), text: str | None = Query(None, max_length=200),
-                    tags: str | None = Query(None, max_length=300), r=Depends(repo)) -> dict:
-        """보이는 공고의 내용과 근거(질의와 겹치는 글 조각, 고른 태그의 맞음·다름)."""
-        nos = [x for x in ids.split(",") if x][:60]
-        terms = lab.query_terms(text)
-        groups = parse_tags(tags)
-        items = []
-        for raw, have, slots in r.lab_notices(nos):
-            item = to_detail(raw, have).model_dump(by_alias=True)
-            item["imageSlots"] = slots
-            item["textEvidence"] = lab.text_evidence(raw, terms)
-            item["tagEvidence"] = lab.tag_evidence(have, groups)
-            items.append(item)
-        return {"terms": terms, "items": items}

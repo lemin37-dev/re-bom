@@ -18,7 +18,6 @@
 @import '../screens/adoption-guide/adoption-guide.css';
 @import '../screens/shelter-directory/shelter-directory.css';
 @import '../screens/about/about.css';
-@import '../screens/search-lab/search-lab-page.css'; /* 로컬 검색 실험실 (/lab, 개발 서버만) */
 @import '../screens/common/screen-responsive.css';
 
 /* 마스코트 테마 */
