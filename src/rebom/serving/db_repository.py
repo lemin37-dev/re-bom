@@ -256,6 +256,46 @@ class DbRepository:
         tags = self._tags([r["desertion_no"] for r in rows])
         return count_places([(r["care_reg_no"], tags.get(r["desertion_no"])) for r in rows], query)
 
+    # ---- 로컬 실험실 (serving/lab.py, REBOM_SEARCH_LAB=1) ----
+
+    def lab_candidates(self, query: AnimalQuery, text_vec: QueryVector | None, image_vec: QueryVector | None
+                       ) -> tuple[list[str], dict[str, float], dict[str, tuple[float, int]], dict[str, frozenset[str]]]:
+        """필터를 통과한 보호중 공고 번호(최신순), 글 거리, 사진 (가장 가까운 칸의 거리, 칸 번호), 태그."""
+        cond, args = where(query, self._today())
+        cond = f"{cond} AND n.status_group = 'PROTECTING'"
+        nos = [r["desertion_no"] for r in self._rows(
+            f"SELECT n.desertion_no FROM service_notice n WHERE {cond} ORDER BY n.happen_date DESC NULLS LAST, "
+            "n.desertion_no DESC", args)]
+        text: dict[str, float] = {}
+        if text_vec is not None:
+            for r in self._rows(
+                    "SELECT t.desertion_no, t.embedding <=> %s::vector AS dist FROM text_embedding t "
+                    f"JOIN service_notice n ON n.desertion_no = t.desertion_no WHERE t.text_kind = 'card' "
+                    f"AND t.version = %s AND {cond}", [vector_literal(text_vec.values), text_vec.spec.version, *args]):
+                text[r["desertion_no"]] = float(r["dist"])
+        image: dict[str, tuple[float, int]] = {}
+        if image_vec is not None:
+            for r in self._rows(
+                    "SELECT DISTINCT ON (e.desertion_no) e.desertion_no, e.image_slot, e.embedding <=> %s::vector AS dist "
+                    "FROM image_embedding e JOIN service_notice_photo p ON p.desertion_no = e.desertion_no "
+                    "AND p.image_slot = e.image_slot AND p.sha256 = e.sha256 "
+                    f"JOIN service_notice n ON n.desertion_no = e.desertion_no WHERE e.version = %s AND {cond} "
+                    "ORDER BY e.desertion_no, dist", [vector_literal(image_vec.values), image_vec.spec.version, *args]):
+                image[r["desertion_no"]] = (float(r["dist"]), int(r["image_slot"]))
+        tags = self._tags(nos) if query.tags else {}
+        return nos, text, image, tags
+
+    def lab_notices(self, nos: Sequence[str]) -> list[tuple[dict[str, Any], frozenset[str], list[int]]]:
+        """공고 raw, 태그, 사진 칸 번호(사진 주소와 같은 순서)."""
+        rows = self._notices(nos)
+        tags = self._tags(nos)
+        slots: dict[str, list[int]] = defaultdict(list)
+        if nos:
+            for r in self._rows("SELECT desertion_no, image_slot FROM service_notice_photo WHERE desertion_no = ANY(%s) "
+                                "ORDER BY desertion_no, image_slot", [list(nos)]):
+                slots[r["desertion_no"]].append(int(r["image_slot"]))
+        return [(r, tags.get(r["desertionNo"], frozenset()), slots.get(r["desertionNo"], [])) for r in rows]
+
     def get(self, desertion_no: str) -> dict[str, Any] | None:
         rows = self._with_tags([{"desertion_no": desertion_no}])
         return rows[0] if rows else None

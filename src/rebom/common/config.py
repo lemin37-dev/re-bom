@@ -34,6 +34,8 @@ class Settings(BaseSettings):
     image_base_url: str = ""
     # 쉼표로 구분한 허용 출처. 프론트 개발 서버 기본값
     cors_origins: str = "http://localhost:3000"
+    # 로컬 검색 품질 실험실 /lab/* (serving/lab.py). db 모드에서만 켠다. 배포에서는 켜지 않는다
+    search_lab: bool = False
 
     @property
     def cors_origin_list(self) -> list[str]:
