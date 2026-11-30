@@ -10,7 +10,7 @@ from types import SimpleNamespace
 import pytest
 
 
-@pytest.mark.parametrize("mode", ["new", "reuse", "blocked", "save_failed"])
+@pytest.mark.parametrize("mode", ["new", "reuse", "blocked", "save_failed", "stale", "state_missing", "state_invalid", "state_denied"])
 def test_only_confirmed_publication_writes_xcom(mode, tmp_path, monkeypatch):
     pytest.importorskip("pyiceberg")
     from botocore.exceptions import ClientError
@@ -41,10 +41,24 @@ def test_only_confirmed_publication_writes_xcom(mode, tmp_path, monkeypatch):
             "run_id": run_id, "status": "ok", "fetched_at": "2026-11-25T03:00:05+09:00",
         },
     }
+    if mode != "state_missing":
+        objects["state/rescue_state.json"] = {
+            "last_run_id": (
+                "20261126T030005-abcdef"
+                if mode in {"stale", "reuse"}
+                else run_id
+            )
+        }
+
+    if mode == "state_invalid":
+        objects["state/rescue_state.json"] = {}
+
     if mode == "reuse":
         objects[f"publish/{publish_id}.json"] = record
 
     def get_object(*, Bucket, Key):
+        if mode == "state_denied" and Key == "state/rescue_state.json":
+            raise ClientError({"Error": {"Code": "AccessDenied"}}, "GetObject")
         if Key not in objects:
             raise ClientError({"Error": {"Code": "NoSuchKey"}}, "GetObject")
         return {"Body": io.BytesIO(json.dumps(objects[Key]).encode())}
@@ -62,7 +76,13 @@ def test_only_confirmed_publication_writes_xcom(mode, tmp_path, monkeypatch):
     monkeypatch.setattr(cli, "verify_photo_bronze_run", lambda *_: mode != "blocked")
     monkeypatch.setattr(photo_snapshot, "load_photo_snapshot",
                         lambda *_: {"checksum": "test-checksum", "rows": {}})
-    monkeypatch.setattr(cli, "reserve_publish_seq", lambda *_: 2)
+    reserved = []
+
+    def reserve(*_):
+        reserved.append(True)
+        return 2
+
+    monkeypatch.setattr(cli, "reserve_publish_seq", reserve)
     saved = []
 
     def save(_s3, _bucket, _prefix, publication):
@@ -84,6 +104,17 @@ def test_only_confirmed_publication_writes_xcom(mode, tmp_path, monkeypatch):
         with pytest.raises(SystemExit) as error:
             cli.main()
         assert error.value.code == 2
+    elif mode == "stale":
+        with pytest.raises(RuntimeError, match="STALE_BRONZE_RUN"):
+            cli.main()
+    elif mode == "state_invalid":
+        with pytest.raises(RuntimeError, match="INVALID_LATEST_BRONZE_RUN_ID"):
+            cli.main()
+    elif mode in {"state_missing", "state_denied"}:
+        with pytest.raises(ClientError) as error:
+            cli.main()
+        expected = "NoSuchKey" if mode == "state_missing" else "AccessDenied"
+        assert error.value.response["Error"]["Code"] == expected
     elif mode == "save_failed":
         with pytest.raises(RuntimeError, match="save failed"):
             cli.main()
@@ -91,5 +122,6 @@ def test_only_confirmed_publication_writes_xcom(mode, tmp_path, monkeypatch):
         cli.main()
         assert json.loads(output.read_text(encoding="utf-8")) == {"publish_id": publish_id}
 
+    assert reserved == ([True] if mode in {"new", "save_failed"} else [])
     assert saved == ([publish_id] if mode == "new" else [])
     assert output.exists() == (mode in {"new", "reuse"})
