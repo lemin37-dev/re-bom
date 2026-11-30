@@ -551,7 +551,7 @@ python -m rebom.tagging.run_text_tags select --profile <프로필> --run-id <id>
 ### 15.7 남은 일
 
 - 질문지를 바꿀 때: 새 버전(`task@2`)을 레지스트리에 먼저 등록하고 `--version` 으로 후보를 만든 뒤, 채택하면 `run_text_tags.REGISTERED` 기본값을 바꾼다(13.6, 사진 태깅과 같은 순서).
-- 요청 기록(`text_jev`)의 `version`: 지금은 비워 둡니다. 채우려면 요청 작업 `text_jev@1` 을 레지스트리에 따로 등록하는 안을 검토합니다(설정 `{model_id, task_versions: {text_personality, text_health}}`, 글 임베딩의 `tag_versions` 와 같은 방식). 두 버전을 이어 붙이면(`text_personality@1+text_health@1`) 작업별 조회에 `LIKE` 가 필요하고, 요청 행을 작업별 2행으로 나누면 비용이 두 번 잡혀 13.3 과 어긋납니다. 레지스트리 설계 확인 뒤 진행합니다.
+- 요청 기록(`text_jev`)의 `version`: 어떤 버전으로 태깅했는지는 태그와 처리 기록의 `text_personality@1`·`text_health@1`로 확인합니다.
 - DAG(`dags/text_tags.py`)와 실행 이미지: 사진 태깅처럼 Silver apply 전환 뒤 연결. 이미지·ECR·네임스페이스·Secret 은 사람이 만듭니다.
 - 같은 글 재사용을 실행 사이로 넓히기(지금은 한 실행 안에서만).
 - 기준 확인: sfe 의 "양호"(칸 이름 없이 붙어 정보 없음으로 판정), "밝은 성격"(활발 여부).
