@@ -408,6 +408,26 @@ def main():
         record["photo_journal_key"] = photo_key
         record["photo_snapshot_checksum"] = journal["snapshot_checksum"]
 
+        state = json.loads(
+            s3.get_object(
+                Bucket=args.bucket,
+                Key="state/rescue_state.json",
+            )["Body"].read()
+        )
+
+        latest_run_id = state.get("last_run_id")
+
+        if not isinstance(latest_run_id, str) or not latest_run_id.strip():
+            raise RuntimeError("INVALID_LATEST_BRONZE_RUN_ID")
+
+        if args.bronze_run_id != latest_run_id:
+            raise RuntimeError(
+                f"STALE_BRONZE_RUN: requested={args.bronze_run_id}, "
+                f"latest={latest_run_id}"
+            )
+
+        print("BRONZE_RUN_ORDER: PASS")
+
         record["publish_seq"] = reserve_publish_seq(
             s3,
             args.bucket,
