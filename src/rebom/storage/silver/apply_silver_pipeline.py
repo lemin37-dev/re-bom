@@ -5,6 +5,7 @@ from pyiceberg.expressions import In
 from pyiceberg.table import DataScan, UpsertResult
 
 from rebom.storage.silver.apply_notice_pipeline import get_local_catalog
+from rebom.storage.silver.transform_notice import RETIRED_NOTICE_FIELDS
 
 
 NOTICE_TABLE = "rebom_silver.silver_animal_notice_ab_integration_test"
@@ -44,6 +45,7 @@ def prepare_arrow(rows, table, keys, require_all_fields=False):
             field.name
             for field in schema
             if field.name not in row
+            and field.name not in RETIRED_NOTICE_FIELDS  # 표에서 아직 안 지운 뺀 칸은 null 로 쓴다
             and (require_all_fields or not field.nullable)
         ]
         if missing:

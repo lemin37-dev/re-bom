@@ -226,10 +226,9 @@ def plan_image_vectors(photos: Mapping[tuple[str, int], Mapping[str, Any]], vect
             if key in existing:  # 사진이 바뀌었는데 새 벡터가 없다: 옛 벡터를 검색에서 뺀다
                 plan.deletes.append(key)
             continue
-        plan.upserts.append({"desertion_no": key[0], "image_slot": key[1], "version": version,
-                             "photo_version": p["photo_version"], "sha256": sha,
-                             "s3_key": p.get("original_s3_key") or p["serving_s3_key"],
-                             "gold_run_id": vec.get("gold_run_id"), "embedding": vec["embedding"]})
+        # 추적 칸(s3_key·photo_version·gold_run_id)은 010 에서 뺐다. Gold 행은 sha256·version 으로 찾는다
+        plan.upserts.append({"desertion_no": key[0], "image_slot": key[1], "version": version, "sha256": sha,
+                             "embedding": vec["embedding"]})
     plan.deletes += sorted(k for k in existing if k not in photos and k not in plan.deletes)
     return plan
 
@@ -340,8 +339,7 @@ def plan_text_vectors(notices: set[str], gold_rows: Iterable[Mapping[str, Any]],
         if existing.get(no) == g["source_hash"]:
             plan.unchanged += 1
             continue
-        plan.upserts.append({"desertion_no": no, "text_kind": "card", "version": version,
-                             "text_sha256": g["source_hash"], "gold_run_id": g.get("gold_run_id"),
-                             "embedding": g["embedding"]})
+        plan.upserts.append({"desertion_no": no, "version": version, "text_sha256": g["source_hash"],
+                             "embedding": g["embedding"]})  # text_kind·gold_run_id 는 010 에서 뺌
     plan.deletes = sorted((no,) for no in existing if no not in notices)
     return plan

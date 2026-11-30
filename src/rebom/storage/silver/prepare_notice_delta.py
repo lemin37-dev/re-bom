@@ -2,12 +2,13 @@
 
 import json
 
-from rebom.storage.silver.transform_notice import transform_notice
+from rebom.storage.silver.transform_notice import RETIRED_NOTICE_FIELDS, transform_notice
 
 
 NOTICE_KINDS = ("updated", "list_notice", "list_protect")
 EXCLUDED_RAW_FIELDS = {"updTm"}
-EXCLUDED_SILVER_FIELDS = {"source_updated_at_raw"}
+# 뺀 칸(RETIRED_NOTICE_FIELDS)은 기존 Iceberg 행에 값이 남아 있어도 비교하지 않는다(칸을 뺐다는 이유로 전 공고가 UPDATE 되지 않게).
+EXCLUDED_SILVER_FIELDS = {"source_updated_at_raw"} | RETIRED_NOTICE_FIELDS
 
 
 def content_signature(row, excluded):

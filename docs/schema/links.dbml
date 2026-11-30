@@ -81,14 +81,14 @@ Ref: service_notice.silver_publish_seq > silver_publish.publish_seq [color: #0F8
 // desertion_no·칸 · photo_vector 경로 (현재 사진 칸)
 Ref: service_notice_photo.(desertion_no, image_slot) > silver_animal_image.(desertion_no, image_slot) [color: #2459D6]
 Ref: service_notice_photo.silver_publish_seq > silver_publish.publish_seq [color: #0F8B8D]
-// gold_run_id · 사진 벡터를 칸에 펼침 (sha256 일치 + 활성 버전)
-Ref: image_embedding.gold_run_id > gold_image_embedding.gold_run_id [color: #6B7A10]
+// sha256 · 사진 벡터를 칸에 펼침 (sha256 일치 + 활성 버전)
+Ref: image_embedding.sha256 > gold_image_embedding.subject_key [color: #D9730D]
 Ref: image_embedding.version > gold_version_registry.version [color: #C2185B]
 // gold_run_id · tag 경로 (활성 버전 + 현재 입력만)
 Ref: service_notice_tag.gold_run_id > gold_animal_tag.gold_run_id [color: #6B7A10]
 Ref: service_notice_tag.version > gold_version_registry.version [color: #C2185B]
-// gold_run_id · text_vector 경로 (현재 카드 해시와 맞는 1행)
-Ref: text_embedding.gold_run_id > gold_text_embedding.gold_run_id [color: #6B7A10]
+// 카드 해시 · text_vector 경로 (현재 카드 해시와 맞는 1행)
+Ref: text_embedding.text_sha256 > gold_text_embedding.source_hash [color: #D9730D]
 Ref: text_embedding.version > gold_version_registry.version [color: #C2185B]
 // task@N·config_hash · 서비스 활성 버전 (전환은 사람)
 Ref: active_version.version > gold_version_registry.version [color: #C2185B]

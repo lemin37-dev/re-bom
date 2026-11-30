@@ -25,7 +25,7 @@ def plan_repair(rows):
 
     for row in rows:
         if (
-            row["weight_max_kg"] == 10
+            row["weight_kg"] == 10  # weight_kg = 범위의 큰 값 (옛 weight_max_kg, 11/30 칸 삭제)
             and row["size"] == "small"
         ):
             updated = dict(row)
