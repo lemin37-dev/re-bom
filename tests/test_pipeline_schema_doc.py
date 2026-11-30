@@ -213,7 +213,8 @@ def test_gold_matches_catalog():
 def test_bronze_matches_ingestion_code():
     doc = layer("bronze")
     # popfile1 은 popfile1~8 여덟 칸을 대표로 적은 것. 정제는 사진 칸을 읽지 않는다
-    _compare(doc, bronze_sources(), ignore={"popfile1"})
+    # rfidCd·endReason 은 Bronze 원본에 그대로 보관하는 칸이라 문서에 남긴다(11/30 부터 Silver 는 안 읽음)
+    _compare(doc, bronze_sources(), ignore={"popfile1", "rfidCd", "endReason"})
 
 
 def test_bronze_has_no_owner_fields():

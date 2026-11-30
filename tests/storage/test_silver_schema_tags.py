@@ -9,7 +9,6 @@ def test_mix_breed():
         "age": "2026(60일미만)(년생)",
     })
     assert result["is_mix"] is True
-    assert result["u60_at_notice"] is True
 
 
 def test_other_breed():
@@ -20,7 +19,6 @@ def test_other_breed():
         "age": "2022(년생)",
     })
     assert result["is_mix"] is True
-    assert result["u60_at_notice"] is False
 
 
 def test_pure_breed():
@@ -31,7 +29,6 @@ def test_pure_breed():
         "age": "2021(년생)",
     })
     assert result["is_mix"] is False
-    assert result["u60_at_notice"] is False
 
 import pytest
 
@@ -68,7 +65,7 @@ def test_size_not_assigned_to_cat():
     assert result["weight_kg"] == 4.0
     assert result["size"] is None
 
-def test_info_text_and_rfid():
+def test_info_text_without_rfid():
     result = transform_notice({
         "desertionNo": "TEST-INFO",
         "sfeSoci": "친화적",
@@ -77,10 +74,10 @@ def test_info_text_and_rfid():
         "rfidCd": "123456789",
     })
     assert result["info_text"] == "친화적 건강 양호 사람을 좋아함"
-    assert result["rfid_yn"] is True
+    assert "rfid_yn" not in result  # 동물등록번호는 있는지도 옮기지 않는다(11/30)
 
 
-def test_missing_info_and_rfid():
+def test_missing_info():
     result = transform_notice({
         "desertionNo": "TEST-EMPTY",
         "sfeSoci": "",
@@ -89,18 +86,34 @@ def test_missing_info_and_rfid():
         "rfidCd": None,
     })
     assert result["info_text"] is None
-    assert result["rfid_yn"] is False
 
 
-def test_notice_date_from_notice_start():
+def test_notice_start_date_only():
     from datetime import date
 
     result = transform_notice({
         "desertionNo": "TEST-DATE",
         "noticeSdt": "20261111",
     })
-    assert result["notice_date"] == date(2026, 11, 11)
-    assert result["notice_date"] == result["notice_start_date"]
+    assert result["notice_start_date"] == date(2026, 11, 11)
+    assert "notice_date" not in result
+
+
+def test_retired_fields_not_in_row():
+    from rebom.storage.silver.transform_notice import RETIRED_NOTICE_FIELDS
+
+    result = transform_notice({
+        "desertionNo": "TEST-RETIRED",
+        "upKindCd": "417000",
+        "upKindNm": "\uac1c",
+        "weight": "3~5(Kg)",
+        "colorCd": "갈색&검정",
+        "endReason": "입양",
+        "rfidCd": "123",
+        "age": "2026(60일미만)(년생)",
+    })
+    assert not RETIRED_NOTICE_FIELDS & set(result)
+    assert result["weight_kg"] == 5.0  # 범위면 큰 값
 
 
 def test_explicit_grams_converted_to_kg():

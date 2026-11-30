@@ -194,7 +194,7 @@ def existing_image_vectors(conn, version: str) -> dict[tuple[str, int], str]:
 
 def upsert_image_vectors(conn, rows: Sequence[Mapping[str, Any]]) -> int:
     rows = [{**r, "embedding": to_vector_literal(r["embedding"])} for r in rows]
-    cols = ("desertion_no", "image_slot", "version", "photo_version", "sha256", "s3_key", "gold_run_id", "embedding")
+    cols = ("desertion_no", "image_slot", "version", "sha256", "embedding")  # 추적 칸(s3_key 등)은 010 에서 뺌
     return _upsert(conn, "image_embedding", cols, ("desertion_no", "image_slot", "version"), rows,
                    casts={"embedding": "::vector"}, extra_set="embedded_at = now()")
 
@@ -229,17 +229,16 @@ def delete_tags(conn, keys: Iterable[tuple]) -> int:
 # ---- 글 벡터 -----------------------------------------------------------------------------------------------------
 
 def existing_text_vectors(conn, version: str) -> dict[str, str]:
-    rows = conn.execute("SELECT desertion_no, text_sha256 FROM text_embedding WHERE version = %s AND text_kind = 'card'",
-                        (version,))
+    rows = conn.execute("SELECT desertion_no, text_sha256 FROM text_embedding WHERE version = %s", (version,))
     return {r[0]: r[1] for r in rows}
 
 
 def upsert_text_vectors(conn, rows: Sequence[Mapping[str, Any]]) -> int:
     rows = [{**r, "embedding": to_vector_literal(r["embedding"])} for r in rows]
-    cols = ("desertion_no", "text_kind", "version", "text_sha256", "gold_run_id", "embedding")
-    return _upsert(conn, "text_embedding", cols, ("desertion_no", "text_kind", "version"), rows,
+    cols = ("desertion_no", "version", "text_sha256", "embedding")  # text_kind·gold_run_id 는 010 에서 뺌
+    return _upsert(conn, "text_embedding", cols, ("desertion_no", "version"), rows,
                    casts={"embedding": "::vector"}, extra_set="embedded_at = now()")
 
 
 def delete_text_vectors(conn, keys: Iterable[tuple[str]], version: str) -> int:
-    return _delete(conn, "text_embedding", ("desertion_no",), keys, "t.version = %s AND t.text_kind = 'card'", (version,))
+    return _delete(conn, "text_embedding", ("desertion_no",), keys, "t.version = %s", (version,))

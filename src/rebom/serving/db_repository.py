@@ -42,7 +42,7 @@ _TEXT = "concat_ws(' ', n.special_mark, n.breed_full_name_raw, n.color_raw, n.ha
 VECTOR_TASKS: dict[VectorKind, str] = {"text": "text_embedding", "image": "image_embedding"}
 _DISTANCE: dict[VectorKind, str] = {
     "text": "SELECT t.desertion_no, t.embedding <=> %s::vector AS dist FROM text_embedding t "
-            "WHERE t.text_kind = 'card' AND t.version = %s",
+            "WHERE t.version = %s",
     "image": "SELECT e.desertion_no, min(e.embedding <=> %s::vector) AS dist FROM image_embedding e "
              "JOIN service_notice_photo p ON p.desertion_no = e.desertion_no AND p.image_slot = e.image_slot "
              "AND p.sha256 = e.sha256 WHERE e.version = %s GROUP BY e.desertion_no",

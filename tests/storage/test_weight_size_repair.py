@@ -18,7 +18,7 @@ from scripts.storage.rebom_repair_weight_size import plan_repair
 def test_repair_target(weight, size, expected_count):
     row = {
         "desertion_no": "TEST001",
-        "weight_max_kg": weight,
+        "weight_kg": weight,
         "size": size,
         "status_group": "PROTECTING",
     }
@@ -36,7 +36,7 @@ def test_repair_target(weight, size, expected_count):
 def test_repair_idempotency():
     row = {
         "desertion_no": "TEST002",
-        "weight_max_kg": 10.0,
+        "weight_kg": 10.0,
         "size": "small",
         "status_group": "CLOSED",
     }
