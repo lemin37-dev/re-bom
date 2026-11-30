@@ -54,8 +54,11 @@ class AnimalQuery:
     weight_min: float | None = None  # kg, 이상
     weight_lt: float | None = None  # kg, 미만
     tags: TagGroups = ()  # 사진 태그. 거르지 않고 맞는 아이를 앞에 둔다 (serving/tags.py)
-    # 글·사진 질의 벡터. 거르지 않고 가까운 순으로 앞에 둔다. 벡터가 없는 공고는 뒤 (db 모드만)
+    # 글·사진 질의 벡터 (db 모드만). 글 벡터가 있으면 임계치로 기본 노출·더보기만 남긴다(serving/ranking.py).
+    # 사진만이면 임계치 없이 사진 거리 가까운 순, 벡터가 없는 공고는 뒤
     vector: QueryVector | None = None
+    # 글+사진 검색일 때 사진 벡터 (vector 는 글 벡터). z합 0.7:0.3 으로 줄 세운다
+    image_vector: QueryVector | None = None
     sort: SortKey = "latest"
     page: int = 1
     size: int = 20
@@ -67,6 +70,7 @@ class SearchPage:
     rows: list[dict[str, Any]]
     matched: int | None = None  # 태그를 골랐을 때 모두 맞는(all) 아이 수
     excluded: int = 0  # 태그를 골랐을 때 털처럼 반대면 빼는 범주가 반대라서 뺀 아이 수
+    main: int | None = None  # 글 벡터 검색일 때 기본 노출 수. 목록의 그 뒤는 더보기 (serving/ranking.py)
 
 
 @dataclass(frozen=True)

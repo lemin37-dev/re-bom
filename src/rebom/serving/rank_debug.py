@@ -3,8 +3,9 @@
 prod(기본값)에서는 부르지 않고, 응답에서도 rank·debug 키가 빠진다(schemas._DevOnly).
 순서는 저장소(repository.py·db_repository.py)가 정하고, 여기서는 이미 정해진 순서에 쓰인 값만 다시 읽어 설명한다.
   1. 필터(WHERE) 통과. 태그를 골랐으면 털처럼 반대면 빼는(exclusive) 범주가 반대인 아이는 제외
+  글 벡터가 있으면(글만·글+사진) 임계치로 기본 노출·더보기만 남기고 기본 노출이 먼저 (serving/ranking.py)
   2. 태그 단계 all → some → unknown → other (태그를 골랐을 때만)
-  3. 글·사진 벡터 코사인 거리 가까운 순 (질의 벡터가 있을 때만, 임계값 없음. 벡터 없는 공고·종료 공고는 뒤)
+  3. 벡터 점수 순 (글만 = 글 유사도, 글+사진 = z합 0.7:0.3, 사진만 = 사진 거리. 사진만은 임계치 없음)
   4. 기본 정렬 (구조일 최신순 또는 공고 종료일 가까운 순)
 """
 from __future__ import annotations
@@ -12,6 +13,7 @@ from __future__ import annotations
 from datetime import date
 from typing import Any
 
+from rebom.serving import ranking
 from rebom.serving.derive import age_years, sido, weight_kg
 from rebom.serving.repository import STATS_NTH, AnimalQuery, SearchPage, VectorStats, _words, shelter_list
 from rebom.serving.tags import tag_detail, tag_match
@@ -92,11 +94,26 @@ def page_debug(query: AnimalQuery, result: SearchPage, *, env: str, data_mode: s
         order.append(f"sample 모드라 문장 '{text_as_words}' 을 단어 포함(q)으로 거름 (벡터 없음)")
     if query.tags:
         order.append(f"반대 태그 제외(털): {result.excluded}마리")
+    text_search = query.vector is not None and query.vector.spec.kind == "text"
+    if text_search:
+        if query.image_vector is not None:
+            cut = (f"기준 유사도({ranking.TEXT_WEIGHT}×글 + {ranking.IMAGE_WEIGHT}×사진) ≥ {ranking.FUSED_THRESHOLD}")
+        else:
+            cut = f"글 유사도 ≥ 최고값 − {ranking.TEXT_BELOW_TOP}"
+        order.append(f"임계치: {cut} 가 기본 노출 {result.main or 0}마리, 그 아래 {ranking.MORE_BAND} 가 더보기 "
+                     f"(각각 최대 {ranking.MAX_MAIN}). 그보다 낮거나 벡터 없는 공고·종료 공고는 빠짐")
     step = 1
     if query.tags:
         order.append(f"{step}순위 태그 단계 all → some → unknown → other (모두 맞음 {result.matched or 0}마리)")
         step += 1
-    if query.vector:
+    if text_search and query.image_vector is not None:
+        order.append(f"{step}순위 z합 글 {ranking.TEXT_WEIGHT} · 사진 {ranking.IMAGE_WEIGHT} 높은 순 "
+                     f"(z 기준 글 {ranking.Z_TEXT[0]}±{ranking.Z_TEXT[1]}, 사진 {ranking.Z_IMAGE[0]}±{ranking.Z_IMAGE[1]})")
+        step += 1
+    elif text_search:
+        order.append(f"{step}순위 글 벡터 코사인 거리 가까운 순")
+        step += 1
+    elif query.vector:
         order.append(f"{step}순위 {KIND_LABEL[query.vector.spec.kind]} 벡터 코사인 거리 가까운 순 "
                      "(임계값 없음, 벡터 없는 공고·종료 공고는 뒤)")
         step += 1

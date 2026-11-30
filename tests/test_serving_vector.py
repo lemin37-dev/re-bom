@@ -39,8 +39,9 @@ class FakeEmbedder:
 class FakeDb:
     """SQL 을 받아 미리 정한 행을 돌려준다. 자리표시자 수와 값 수가 다르면 실패한다."""
 
-    def __init__(self, dist):
+    def __init__(self, dist, idist=None):
         self.dist = dist  # desertion_no → 거리 (None 이면 벡터 없음). 넣은 순서가 거리 순
+        self.idist = idist or {}  # 글+사진 검색의 사진 거리
         self.calls = []
         qc = {"model_id": "gemini-embedding-2", "dim": DIM}
         self.active = {"text_embedding": ("text_embedding@3", qc), "image_embedding": ("image_embedding@1", qc)}
@@ -59,6 +60,9 @@ class FakeDb:
                      "nth": 1 - dists[nth] if len(dists) > nth else None}]
         if sql.startswith("SELECT count(*)"):
             return [{"n": len(self.dist)}]
+        if "AS tdist" in sql:  # 글 벡터 검색(임계치): 필터 통과 전체의 글·사진 거리
+            return [{"desertion_no": no, "tdist": d, "idist": self.idist.get(no) if "vi.dist" in sql else None}
+                    for no, d in self.dist.items()]
         if "AS dist" in sql:
             has_vec = "v.dist" in sql
             hits = [{"desertion_no": no, "dist": d if has_vec else None} for no, d in self.dist.items()]
@@ -94,13 +98,16 @@ def _jpeg(color=(200, 50, 50), noise=True):
 
 
 def test_text_search_embeds_query_and_ranks_by_similarity(app, db):
+    # 유사도 0.9·0.88 은 최고값 − 0.03(0.87) 위 → 기본 노출, 0.855 는 더보기(0.84~0.87), 0.8·벡터 없음은 빠짐
+    db.dist = {"1005": None, "1004": 0.2, "1003": 0.145, "1002": 0.12, "1001": 0.1}
     body = TestClient(app).get("/animals", params={"text": "겁 많은 아이", "species": "dog"}).json()
     assert [i["desertionNo"] for i in body["items"]] == ["1001", "1002", "1003"]
-    assert [i["similarity"] for i in body["items"]] == [0.9, 0.6, None]
+    assert [i["similarity"] for i in body["items"]] == [0.9, 0.88, 0.855]
+    assert body["total"] == 3 and body["main"] == 2
     embedder = app.state.embedder._by_dim[DIM]
     assert embedder.texts == ["task: search result | query: 겁 많은 아이"]
-    sql, args = next(c for c in db.calls if "AS dist" in c[0])
-    assert "FROM text_embedding t" in sql and "v.dist ASC NULLS LAST" in sql
+    sql, args = next(c for c in db.calls if "AS tdist" in c[0])
+    assert "FROM text_embedding t" in sql and "NULL::float8 AS idist" in sql
     assert args[:3] == ["[0.1,0.1,0.1,0.1]", "text_embedding@3", "417000"]
 
 
@@ -115,6 +122,7 @@ def test_photo_search_uses_current_photo_slots(app, db):
                              headers={"Content-Type": "image/png"})
     assert r.status_code == 200, r.text
     assert [i["desertionNo"] for i in r.json()["items"]] == ["1001", "1002"]
+    assert r.json()["main"] is None  # 사진만은 임계치 없음
     sent = app.state.embedder._by_dim[DIM].images[0]
     assert sent[:3] == b"\xff\xd8\xff"  # Gold 와 같은 JPEG 전처리
     sql, args = next(c for c in db.calls if "AS dist" in c[0])
@@ -127,14 +135,42 @@ def test_photo_search_rejects_bad_images(app, data, msg):
     assert r.status_code == 422 and msg in r.json()["detail"]
 
 
+TEXT_VEC = QueryVector(VectorSpec("text", "text_embedding@3", "gemini-embedding-2", DIM), (0.1,) * DIM)
+IMAGE_VEC = QueryVector(VectorSpec("image", "image_embedding@1", "gemini-embedding-2", DIM), (0.2,) * DIM)
+
+
 def test_tags_rank_first_then_similarity(app, db):
-    db.dist = {"1001": 0.1, "1002": 0.2}
+    db.dist = {"1001": 0.1, "1002": 0.11}
     repo = app.state.repo
     repo._tags = lambda nos: {"1002": frozenset({"ear.drop"})}
-    vec = QueryVector(VectorSpec("text", "text_embedding@3", "gemini-embedding-2", DIM), (0.1,) * DIM)
-    page = repo.search(AnimalQuery(tags=parse_tags("ear.drop"), vector=vec))
+    page = repo.search(AnimalQuery(tags=parse_tags("ear.drop"), vector=TEXT_VEC))
     assert [r["desertionNo"] for r in page.rows] == ["1002", "1001"]
-    assert [r["_similarity"] for r in page.rows] == [0.8, 0.9]
+    assert [r["_similarity"] for r in page.rows] == [0.89, 0.9]
+    assert page.matched == 1 and page.main == 2
+
+
+def test_more_tier_stays_after_main_even_if_tags_match(app, db):
+    # 1002 는 태그가 맞지만 더보기 구간(0.855)이라 태그가 안 맞는 기본 노출(1001) 뒤
+    db.dist = {"1001": 0.1, "1002": 0.145}
+    repo = app.state.repo
+    repo._tags = lambda nos: {"1002": frozenset({"ear.drop"})}
+    page = repo.search(AnimalQuery(tags=parse_tags("ear.drop"), vector=TEXT_VEC))
+    assert [r["desertionNo"] for r in page.rows] == ["1001", "1002"] and page.main == 1
+
+
+def test_text_and_photo_fuse_with_z_sum(app, db):
+    # 글 0.75·사진 0.95 (기준 0.81, z 2.87) / 글 0.80·사진 0.75 (기준 0.785, z 1.89) / 글 0.70·사진 0.80 (기준 0.73 → 더보기)
+    db.dist = {"1001": 0.20, "1002": 0.25, "1003": 0.30}
+    db.idist = {"1001": 0.25, "1002": 0.05, "1003": 0.20}
+    r = TestClient(app).post("/animals/photo-search", params={"text": "흰색 진도 믹스"}, content=_jpeg(),
+                             headers={"Content-Type": "image/png"})
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert [i["desertionNo"] for i in body["items"]] == ["1002", "1001", "1003"]
+    assert [i["similarity"] for i in body["items"]] == [0.81, 0.785, 0.73]
+    assert body["main"] == 2 and body["total"] == 3
+    sql, args = next(c for c in db.calls if "AS tdist" in c[0])
+    assert "vi.dist AS idist" in sql and args[1] == "text_embedding@3" and args[3] == "image_embedding@1"
 
 
 def test_no_active_version_is_503(app, db):
@@ -161,8 +197,8 @@ def test_sample_mode_text_falls_back_to_word_match():
 
 def test_closed_notices_get_no_vector_rank(app, db):
     TestClient(app).get("/animals", params={"text": "온순한 아이"})
-    sql = next(sql for sql, _ in db.calls if "AS dist" in sql)
-    assert "ON v.desertion_no = n.desertion_no AND n.status_group = 'PROTECTING'" in sql
+    sql = next(sql for sql, _ in db.calls if "AS tdist" in sql)
+    assert "ON vt.desertion_no = n.desertion_no AND n.status_group = 'PROTECTING'" in sql
 
 
 def test_missing_query_config_asks_a_human(app, db):

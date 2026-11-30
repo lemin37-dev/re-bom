@@ -55,6 +55,8 @@ type SearchState = {
   total: number
   /** 태그로 검색했을 때 고른 범주가 모두 맞는 아이 수 (목록 맨 앞). 태그 없이 검색하면 null */
   matched: number | null
+  /** 문장으로 찾았을 때 기본 노출 수(이 뒤는 조금 덜 비슷한 '더보기' 구간). 문장 없이 찾으면 null */
+  main: number | null
   /** API 를 REBOM_ENV=dev 로 띄웠을 때만: 정렬 순서 설명. prod 에서는 null */
   rankDebug: PageDebug | null
   hasMore: boolean
@@ -94,8 +96,8 @@ export function SearchProvider({ children }: { children: ReactNode }) {
   const [submitted, setSubmitted] = useState<{ query: string; filters: Filters; tags: string[]; photo: File | null; seq: number }>({ query: '', filters: initialFilters, tags: [], photo: null, seq: 0 })
 
   // 불러온 결과는 어떤 조건(key)으로 받았는지와 함께 둡니다. key가 지금 조건과 다르면 '불러오는 중'입니다.
-  type Result = { key: string; items: Animal[]; total: number; matched: number | null; debug: PageDebug | null; page: number; error: string | null }
-  const [result, setResult] = useState<Result>({ key: '', items: [], total: 0, matched: null, debug: null, page: 0, error: null })
+  type Result = { key: string; items: Animal[]; total: number; matched: number | null; main: number | null; debug: PageDebug | null; page: number; error: string | null }
+  const [result, setResult] = useState<Result>({ key: '', items: [], total: 0, matched: null, main: null, debug: null, page: 0, error: null })
   const [retrySeq, setRetrySeq] = useState(0)
   const [loadingMore, setLoadingMore] = useState(false)
   const moreAbort = useRef<AbortController | null>(null)
@@ -117,8 +119,8 @@ export function SearchProvider({ children }: { children: ReactNode }) {
     const controller = new AbortController()
     moreAbort.current?.abort()
     fetchAnimals({ ...params, page: 1 }, controller.signal, searchPhoto)
-      .then(res => setResult({ key, items: res.items, total: res.total, matched: res.matched, debug: res.debug, page: 1, error: null }))
-      .catch(e => { if (!controller.signal.aborted) setResult({ key, items: [], total: 0, matched: null, debug: null, page: 0, error: e instanceof ApiError ? e.message : '목록을 불러오지 못했어요.' }) })
+      .then(res => setResult({ key, items: res.items, total: res.total, matched: res.matched, main: res.main, debug: res.debug, page: 1, error: null }))
+      .catch(e => { if (!controller.signal.aborted) setResult({ key, items: [], total: 0, matched: null, main: null, debug: null, page: 0, error: e instanceof ApiError ? e.message : '목록을 불러오지 못했어요.' }) })
     return () => controller.abort()
   }, [params, key, searchPhoto])
 
@@ -176,7 +178,7 @@ export function SearchProvider({ children }: { children: ReactNode }) {
     map, toggleMap: () => setMap(v => !v),
     searched, setSearched, searching, loadingMore, error,
     retry: () => setRetrySeq(n => n + 1),
-    centerFilter, listParams: params, listPhoto: searchPhoto, visible, total, matched: searching ? null : result.matched, rankDebug: searching ? null : result.debug, hasMore: items.length < total, loadMore,
+    centerFilter, listParams: params, listPhoto: searchPhoto, visible, total, matched: searching ? null : result.matched, main: searching ? null : result.main, rankDebug: searching ? null : result.debug, hasMore: items.length < total, loadMore,
     search,
     resetAndSearch: () => search('', allFilters, []),
     focusCenter: center => { setCenterFilter(center); setFilters(allFilters); setTags([]); setQuery(''); setSubmitted(prev => ({ ...prev, query: '' })); setSearched(true); setMap(false) },
