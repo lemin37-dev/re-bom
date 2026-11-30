@@ -9,7 +9,7 @@ from rebom.storage.silver.validate_closure_evidence import normalize_day
 NOTICE_KINDS = ("updated", "list_notice", "list_protect")
 STATE_FIELDS = (
     "status_group", "process_state_raw", "closure_reason_code",
-    "end_reason_text", "source_updated_at_raw",
+    "source_updated_at_raw",
 )
 
 

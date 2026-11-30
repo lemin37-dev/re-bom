@@ -102,7 +102,7 @@ with tempfile.TemporaryDirectory() as tmp:
         "status_group": "PROTECTING",
         "closure_reason_code": None,
         "source_updated_at_raw": None,
-        "weight_min_kg": 5.2,
+        "weight_kg": 5.2,
     }]
 
     result = prepare_silver_pipeline(
@@ -124,7 +124,7 @@ with tempfile.TemporaryDirectory() as tmp:
     assert notice["process_state_raw"] == closed
     assert history["process_state_raw"] == closed
     assert notice["closure_reason_code"] == "\uc785\uc591"
-    assert notice["weight_min_kg"] == 5.2
+    assert notice["weight_kg"] == 5.2
     assert history["is_inferred"] is False
     assert result["iceberg_write"] is False
 

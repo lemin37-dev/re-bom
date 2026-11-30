@@ -27,7 +27,8 @@ def conn():
     c = psycopg.connect(DSN, autocommit=True)
     c.execute("DROP SCHEMA public CASCADE; CREATE SCHEMA public; CREATE DOMAIN vector AS text")
     for name in ("003_service_tables.sql", "004_vector_tables_v01.sql", "005_schema_migrations.sql",
-                 "006_embedding_drop_config_columns.sql", "007_image_embedding_drop_photo_run_id.sql"):
+                 "006_embedding_drop_config_columns.sql", "007_image_embedding_drop_photo_run_id.sql",
+                 "010_vector_drop_trace_columns.sql"):
         c.execute((MIGRATIONS / name).read_text(encoding="utf-8").replace("vector(768)", "vector"))
     yield c
     c.close()
@@ -114,8 +115,8 @@ def test_full_flow(conn, monkeypatch, capsys):
     r = run(capsys, "photo_vector")
     assert r["photo"]["upserts"] == 3
     assert r["image_vector"]["upserts"] == 1 and r["image_vector"]["waiting_vector"] == 2
-    row = conn.execute("SELECT version, sha256, s3_key, gold_run_id, embedding::text FROM image_embedding").fetchone()
-    assert row == ("image_embedding@1", SHA_A, "bronze/rescue/images/1001/popfile1.jpg", "g1", "[0.1,0.2]")
+    row = conn.execute("SELECT version, sha256, embedding::text FROM image_embedding").fetchone()
+    assert row == ("image_embedding@1", SHA_A, "[0.1,0.2]")
 
     r = run(capsys, "tag")
     assert r["tag"]["upserts"] == 1 and r["skipped_tasks"] == ["photo_breed", "text_personality", "text_health"]
@@ -192,8 +193,8 @@ def test_bulk_upsert_and_delete_dedupe(conn):
     with conn.transaction():
         db.upsert_photos(conn, [{"desertion_no": "9", "image_slot": 1, "sha256": SHA_A, "photo_version": 1,
                                  "serving_s3_key": "s", "thumb_s3_key": "t"}], 1)
-        db.upsert_image_vectors(conn, [{"desertion_no": "9", "image_slot": 1, "version": v, "photo_version": 1,
-                                        "sha256": SHA_A, "s3_key": "k", "gold_run_id": "g", "embedding": [0.5]}
+        db.upsert_image_vectors(conn, [{"desertion_no": "9", "image_slot": 1, "version": v,
+                                        "sha256": SHA_A, "embedding": [0.5]}
                                        for v in ("image_embedding@1", "image_embedding@2")])
         assert db.delete_image_vectors(conn, [("9", 1), ("9", 1)], "image_embedding@1") == 1
     assert conn.execute("SELECT version FROM image_embedding").fetchall() == [("image_embedding@2",)]

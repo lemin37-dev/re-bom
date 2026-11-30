@@ -18,7 +18,6 @@ def main():
         "orgNm": "org_name",
         "sexCd": "sex_code",
         "neuterYn": "neuter_code",
-        "endReason": "end_reason_text",
         "updTm": "source_updated_at_raw",
     }
 

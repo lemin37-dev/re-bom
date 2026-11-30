@@ -733,9 +733,13 @@
   {
    "filename": "009_ops_reason_codes.sql",
    "sha256": "ff79470923b7affacbc2fbf658e8f76903ef1726e76aef83c331bff42454ae72"
+  },
+  {
+   "filename": "010_vector_drop_trace_columns.sql",
+   "sha256": "6867d405c4aea3d382a62f4f7c96a7af5dc6641025b1a3f51030c6440b523854"
   }
  ],
- "rds_version": "v0.3",
+ "rds_version": "v0.4",
  "refs": [
   {
    "color": "#7A3FC2",
@@ -1390,19 +1394,19 @@
    }
   },
   {
-   "color": "#6B7A10",
+   "color": "#D9730D",
    "from": {
     "columns": [
-     "gold_run_id"
+     "sha256"
     ],
     "table": "image_embedding"
    },
    "how": "사진 벡터를 칸에 펼침 (sha256 일치 + 활성 버전)",
-   "key": "gold_run_id",
+   "key": "sha256",
    "kind": "link",
    "to": {
     "columns": [
-     "gold_run_id"
+     "subject_key"
     ],
     "table": "gold_image_embedding"
    }
@@ -1416,7 +1420,7 @@
     "table": "image_embedding"
    },
    "how": "사진 벡터를 칸에 펼침 (sha256 일치 + 활성 버전)",
-   "key": "gold_run_id",
+   "key": "sha256",
    "kind": "link",
    "to": {
     "columns": [
@@ -1462,19 +1466,19 @@
    }
   },
   {
-   "color": "#6B7A10",
+   "color": "#D9730D",
    "from": {
     "columns": [
-     "gold_run_id"
+     "text_sha256"
     ],
     "table": "text_embedding"
    },
    "how": "text_vector 경로 (현재 카드 해시와 맞는 1행)",
-   "key": "gold_run_id",
+   "key": "카드 해시",
    "kind": "link",
    "to": {
     "columns": [
-     "gold_run_id"
+     "source_hash"
     ],
     "table": "gold_text_embedding"
    }
@@ -1488,7 +1492,7 @@
     "table": "text_embedding"
    },
    "how": "text_vector 경로 (현재 카드 해시와 맞는 1행)",
-   "key": "gold_run_id",
+   "key": "카드 해시",
    "kind": "link",
    "to": {
     "columns": [
@@ -2571,7 +2575,7 @@
     {
      "example": "(값 예시 생략)",
      "notNull": false,
-     "note": "동물등록번호. Silver 는 있는지(rfid_yn)만 남기고 값은 옮기지 않음",
+     "note": "동물등록번호. 원본 그대로 보관. Silver 로는 옮기지 않음(등록 여부 rfid_yn 도 11/30 뺌)",
      "pk": false
     },
     {
@@ -2607,7 +2611,7 @@
     {
      "example": "입양",
      "notNull": false,
-     "note": "종료 사유 원문",
+     "note": "종료 사유 원문. 원본 그대로 보관. Silver 는 processState 로 종료 사유를 만듦(end_reason_text 칸은 11/30 뺌)",
      "pk": false
     },
     {
@@ -2776,7 +2780,7 @@
    "fingerprint": "0f36e001f956373abe47ff33b3ed4e6b90f99b3dc10a8c8ceb1e336568fd6d0f",
    "group": "bronze",
    "layer": "bronze",
-   "note": "API 응답 항목 1개 = 1줄, 받은 그대로 (bronze/rescue/raw/dt=/run_id=/<kind>.jsonl.gz). 빈 필드는 키 자체가 없다(dict.get 으로 다룸). 같은 공고가 updated·list_notice·list_protect 에 함께 올 수 있고, 내용이 다르면 Silver 가 raw_content_conflict 로 멈춘다. 아래 칸은 Silver 정제가 읽는 필드만 적음(전체 필드는 docs/rescue_fields.md)",
+   "note": "API 응답 항목 1개 = 1줄, 받은 그대로 (bronze/rescue/raw/dt=/run_id=/<kind>.jsonl.gz). 빈 필드는 키 자체가 없다(dict.get 으로 다룸). 같은 공고가 updated·list_notice·list_protect 에 함께 올 수 있고, 내용이 다르면 Silver 가 raw_content_conflict 로 멈춘다. 아래 칸은 Silver 정제가 읽는 필드와 rfidCd·endReason(11/30 부터 Silver 는 안 읽지만 원본 그대로 보관)만 적음(전체 필드는 docs/rescue_fields.md)",
    "source": "docs/schema/bronze.dbml"
   },
   "gold_animal_tag": {
@@ -3928,27 +3932,9 @@
      "pk": false
     },
     {
-     "example": "2",
-     "notNull": true,
-     "note": "사진 교체 순번",
-     "pk": false
-    },
-    {
      "example": "3b7a…c90d",
      "notNull": true,
      "note": "임베딩한 원본 sha256. service_notice_photo.sha256 과 다르면 검색 후보에서 제외",
-     "pk": false
-    },
-    {
-     "example": "bronze/rescue/images/448567202600123/popfile1_v002.jpg",
-     "notNull": true,
-     "note": "임베딩한 원본 키",
-     "pk": false
-    },
-    {
-     "example": null,
-     "notNull": false,
-     "note": "Gold 실행 ID",
      "pk": false
     },
     {
@@ -3978,20 +3964,8 @@
      "varchar(64)"
     ],
     [
-     "photo_version",
-     "smallint"
-    ],
-    [
      "sha256",
      "char(64)"
-    ],
-    [
-     "s3_key",
-     "text"
-    ],
-    [
-     "gold_run_id",
-     "text"
     ],
     [
      "embedding",
@@ -4002,10 +3976,10 @@
      "timestamptz"
     ]
    ],
-   "fingerprint": "fad819dfe3793031bcce5965bd8503ef4b019b8cd5ae113a0febb324c0758441",
+   "fingerprint": "3a9c37790f3ddaf6ccf2d061a0582d6ade347f5312d9a6cbae70446a8eda4b4e",
    "group": "search_vector",
    "layer": "rds",
-   "note": "공고 현재 사진 칸의 검색 벡터(칸 × 버전). Gold gold_image_embedding(sha256 단위)을 칸에 펼침. 검색 후보 = 보호중 + sha256 일치 + 활성 버전. 키에 version 포함(004). 모델 등 실행 설정은 version 의 레지스트리 설정에만 두고 행에 적지 않음(006). 원천 실행 번호(photo_run_id)도 두지 않음(007): 사진은 sha256·s3_key, 반영 시점은 service_notice_photo.silver_publish_seq, 모델 실행은 gold_run_id 로 추적. v0.1 인덱스 없음(전체 비교), HNSW 는 실측 뒤 v0.2 에서 검토",
+   "note": "공고 현재 사진 칸의 검색 벡터(칸 × 버전). Gold gold_image_embedding(sha256 단위)을 칸에 펼침. 검색 후보 = 보호중 + sha256 일치 + 활성 버전. 키에 version 포함(004). 모델 등 실행 설정은 version 의 레지스트리 설정에만 두고 행에 적지 않음(006). 원천 실행 번호(photo_run_id, 007)와 추적 칸 s3_key·photo_version·gold_run_id(010, 11/30)도 두지 않음: 사진은 sha256, 교체 순번·반영 시점은 service_notice_photo, 모델 실행은 sha256·version 으로 Gold gold_image_embedding 행을 찾아 추적. v0.1 인덱스 없음(전체 비교), HNSW 는 실측 뒤 v0.2 에서 검토",
    "source": "docs/schema/rds.dbml"
   },
   "ops_failure": {
@@ -5421,12 +5395,6 @@
      "pk": false
     },
     {
-     "example": "false",
-     "notNull": false,
-     "note": "동물등록번호가 있는지만 (값은 옮기지 않음)",
-     "pk": false
-    },
-    {
      "example": "당진시 ○○면",
      "notNull": false,
      "note": "발견 장소",
@@ -5448,12 +5416,6 @@
      "example": "U",
      "notNull": false,
      "note": "Y · N · U",
-     "pk": false
-    },
-    {
-     "example": "입양",
-     "notNull": false,
-     "note": "종료 사유 원문",
      "pk": false
     },
     {
@@ -5489,19 +5451,7 @@
     {
      "example": "9.0",
      "notNull": false,
-     "note": "체중 범위 아래 값",
-     "pk": false
-    },
-    {
-     "example": "9.0",
-     "notNull": false,
-     "note": "체중 범위 위 값 (크기 판정 기준)",
-     "pk": false
-    },
-    {
-     "example": "9.0",
-     "notNull": false,
-     "note": "대표 체중",
+     "note": "대표 체중 (범위면 큰 값). 크기 판정 기준",
      "pk": false
     },
     {
@@ -5529,12 +5479,6 @@
      "pk": false
     },
     {
-     "example": "null",
-     "notNull": false,
-     "note": "품질 경고 (상태 비었는데 보호중 목록에서 옴 등)",
-     "pk": false
-    },
-    {
      "example": "입양",
      "notNull": false,
      "note": "종료 사유: 입양 · 반환 · 자연사 · 안락사 · 기증 · 방사 · 사유 미상",
@@ -5553,12 +5497,6 @@
      "pk": false
     },
     {
-     "example": "2026-11-11",
-     "notNull": false,
-     "note": "공고일 (notice_start_date 와 같음)",
-     "pk": false
-    },
-    {
      "example": "2026-11-21",
      "notNull": false,
      "note": "공고 종료일",
@@ -5568,12 +5506,6 @@
      "example": "갈색&검정",
      "notNull": false,
      "note": "털색 원문",
-     "pk": false
-    },
-    {
-     "example": "갈색,검정",
-     "notNull": false,
-     "note": "털색 정리값",
      "pk": false
     },
     {
@@ -5631,12 +5563,6 @@
      "pk": false
     },
     {
-     "example": "false",
-     "notNull": false,
-     "note": "공고 때 60일 미만",
-     "pk": false
-    },
-    {
      "example": "사람을 잘 따름",
      "notNull": false,
      "note": "성격 원문",
@@ -5683,10 +5609,6 @@
      "string"
     ],
     [
-     "rfid_yn",
-     "boolean"
-    ],
-    [
      "happen_place",
      "string"
     ],
@@ -5700,10 +5622,6 @@
     ],
     [
      "neuter_code",
-     "string"
-    ],
-    [
-     "end_reason_text",
      "string"
     ],
     [
@@ -5727,14 +5645,6 @@
      "string"
     ],
     [
-     "weight_min_kg",
-     "double"
-    ],
-    [
-     "weight_max_kg",
-     "double"
-    ],
-    [
      "weight_kg",
      "double"
     ],
@@ -5755,10 +5665,6 @@
      "string"
     ],
     [
-     "quality_warning",
-     "string"
-    ],
-    [
      "closure_reason_code",
      "string"
     ],
@@ -5771,19 +5677,11 @@
      "date"
     ],
     [
-     "notice_date",
-     "date"
-    ],
-    [
      "notice_end_date",
      "date"
     ],
     [
      "color_raw",
-     "string"
-    ],
-    [
-     "color_normalized",
      "string"
     ],
     [
@@ -5823,10 +5721,6 @@
      "boolean"
     ],
     [
-     "u60_at_notice",
-     "boolean"
-    ],
-    [
      "sfe_soci",
      "string"
     ],
@@ -5843,10 +5737,10 @@
      "string"
     ]
    ],
-   "fingerprint": "c69cb5a9754259750e5560161d6ef0af2ab00655cc4bdf555e0cc39e4d213fc4",
+   "fingerprint": "915e845b0d8c8a12ecce93850bfcf4e4360d390b480a56384821dc59e4b4126f",
    "group": "silver",
    "layer": "silver",
-   "note": "공고당 정제행 1개. 변경 감지는 updTm(source_updated_at_raw)을 빼고 정제행 JSON 전체를 비교해 INSERT/UPDATE. 같은 공고가 두 목록에서 다른 원본으로 오면 자동 병합하지 않고 실행을 멈춘다(raw_content_conflict). 파싱 못 한 값은 비우고 *_parse_status 에 이유를 남긴다(값 보류, 실행은 계속). 보호자 실명·동물등록번호 값 없음",
+   "note": "공고당 정제행 1개. 변경 감지는 updTm(source_updated_at_raw)을 빼고 정제행 JSON 전체를 비교해 INSERT/UPDATE. 같은 공고가 두 목록에서 다른 원본으로 오면 자동 병합하지 않고 실행을 멈춘다(raw_content_conflict). 파싱 못 한 값은 비우고 *_parse_status 에 이유를 남긴다(값 보류, 실행은 계속). 보호자 실명·동물등록번호 없음(등록 여부 rfid_yn 도 11/30 뺌). 11/30 에 읽는 곳 없거나 값이 겹치는 8칸을 뺐다(transform_notice.RETIRED_NOTICE_FIELDS, 표에서 지우기는 scripts/storage/rebom_drop_retired_notice_columns.py)",
    "source": "docs/schema/silver.dbml"
   },
   "silver_animal_status_history": {
@@ -6252,12 +6146,6 @@
      "pk": false
     },
     {
-     "example": "card",
-     "notNull": true,
-     "note": "글 종류 (지금은 card 하나)",
-     "pk": false
-    },
-    {
      "example": "text_embedding@3",
      "notNull": true,
      "note": "text_embedding@N (템플릿 내용·지문·태그 버전 포함 설정)",
@@ -6267,12 +6155,6 @@
      "example": "4547c5…6206",
      "notNull": true,
      "note": "가린 카드 본문 sha256 (Gold source_hash)",
-     "pk": false
-    },
-    {
-     "example": "text-737c35ec…",
-     "notNull": false,
-     "note": "Gold 실행 ID",
      "pk": false
     },
     {
@@ -6294,20 +6176,12 @@
      "varchar(20)"
     ],
     [
-     "text_kind",
-     "varchar(10)"
-    ],
-    [
      "version",
      "varchar(64)"
     ],
     [
      "text_sha256",
      "char(64)"
-    ],
-    [
-     "gold_run_id",
-     "text"
     ],
     [
      "embedding",
@@ -6318,10 +6192,10 @@
      "timestamptz"
     ]
    ],
-   "fingerprint": "98248cd0a03b658ef3dc4b9ee759762a170dd8c26b1896e9be9257be5735c69d",
+   "fingerprint": "11dea4854e3deb9ad82d014497c24acb99fba4cdc34e1b630dfa213a52fd196d",
    "group": "search_vector",
    "layer": "rds",
-   "note": "공고 카드의 글 검색 벡터(공고 × 버전). Gold gold_text_embedding 중 현재 카드 해시와 맞는 1행. 키에 version 포함(004). 모델·카드 템플릿(Gold prompt_version)·태그 버전은 version 의 레지스트리 설정에만 두고 행에 적지 않음(006). v0.1 인덱스 없음",
+   "note": "공고 카드의 글 검색 벡터(공고 × 버전). Gold gold_text_embedding 중 현재 카드 해시와 맞는 1행. 키에 version 포함(004). 모델·카드 템플릿(Gold prompt_version)·태그 버전은 version 의 레지스트리 설정에만 두고 행에 적지 않음(006). 글 종류(text_kind, 늘 card)와 gold_run_id 는 010(11/30)에서 뺌: 모델 실행은 text_sha256·version 으로 Gold gold_text_embedding 행을 찾아 추적. v0.1 인덱스 없음",
    "source": "docs/schema/rds.dbml"
   }
  }

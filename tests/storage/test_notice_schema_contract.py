@@ -113,7 +113,7 @@ def test_new_fields_participate_in_notice_delta_without_changing_status_history(
     assert {field: closed[field] for field in FIELDS} == {field: updated[field] for field in FIELDS}
 
 
-def test_upsert_after_evolving_full_notice_schema_from_41_to_45_columns(tmp_path, notice_schema):
+def test_upsert_after_evolving_full_notice_schema_from_33_to_37_columns(tmp_path, notice_schema):
     warehouse = tmp_path / "warehouse"
     warehouse.mkdir()
     catalog = load_catalog(
@@ -124,8 +124,8 @@ def test_upsert_after_evolving_full_notice_schema_from_41_to_45_columns(tmp_path
     catalog.create_namespace("rebom_test")
     name = "rebom_test.notice"
     old_schema = pa.schema([field for field in notice_schema if field.name not in FIELDS])
-    assert len(old_schema) == 41
-    assert len(notice_schema) == 45
+    assert len(old_schema) == 33  # 11/30 정제행에서 8칸 뺌(41 → 33)
+    assert len(notice_schema) == 37
     table = catalog.create_table(name, schema=old_schema)
     seeds = [
         transform_notice(dict(SAMPLE, desertionNo=key, specialMark=f"mark-{key}"))
@@ -149,7 +149,7 @@ def test_upsert_after_evolving_full_notice_schema_from_41_to_45_columns(tmp_path
 
     assert table.current_snapshot().snapshot_id == snapshot_id
     assert table.schema().fields[:len(existing_fields)] == existing_fields
-    assert len(table.schema().fields) == 45
+    assert len(table.schema().fields) == 37
     before = {row["desertion_no"]: row for row in table.scan().to_arrow().to_pylist()}
     assert before == {
         row["desertion_no"]: {**row, **dict.fromkeys(FIELDS)} for row in legacy_rows
