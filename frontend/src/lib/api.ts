@@ -69,6 +69,8 @@ export type AnimalSearchParams = {
   breed?: string
   /** 고른 품종을 사진으로 닮은 믹스견도 함께 (강아지 62종만 해당) */
   withSimilar?: boolean
+  /** 털색 계열 (예: '흰색계열'). 다른 털색은 빠지고 털색 정보가 없는 아이는 남음 */
+  color?: string
   /** 시·도 단어 여러 개 (예: ['서울', '경기']) */
   region?: string[]
   /** 보호소 등록번호 */
@@ -130,6 +132,7 @@ function toQuery(p: AnimalSearchParams) {
   set('neuter', p.neuter)
   set('breed', p.breed)
   set('with_similar', p.withSimilar ? 'true' : undefined)
+  set('color', p.color)
   set('region', p.region?.join(','))
   set('shelter', p.shelter)
   set('text', p.q?.trim()) // 검색창 문장은 글 벡터와 비교한다(API text). sample 모드 API 는 단어 포함으로 거른다

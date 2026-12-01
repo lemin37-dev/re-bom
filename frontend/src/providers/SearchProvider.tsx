@@ -64,6 +64,10 @@ type SearchState = {
   search: (text?: string, nextFilters?: Filters, nextTags?: string[]) => void
   /** 조건을 모두 풀고 다시 검색 */
   resetAndSearch: () => void
+  /** 조건이 하나라도 '무관'이 아님 (검색 영역의 '조건 초기화' 버튼을 보일지) */
+  filtersChanged: boolean
+  /** 조건만 처음으로 되돌리고 바로 다시 찾음. 문장·사진·태그·탭은 그대로 */
+  resetFilters: () => void
   /** 특정 보호센터의 아이들만 보기 */
   focusCenter: (center: CenterFilter) => void
   /** 보호센터 조건 해제 (조건·검색 상태도 처음으로) */
@@ -151,8 +155,8 @@ export function SearchProvider({ children }: { children: ReactNode }) {
     setSearched(true)
   }
 
-  // 태그는 누르는 즉시 검색하므로, 아직 제출하지 않은 입력 문장이 섞이지 않게 마지막 제출 문장을 그대로 씁니다.
-  function searchTags(nextTags: string[], nextFilters: Filters = filters) {
+  // 태그·조건은 고르는 즉시 검색합니다(검색 전이어도). 아직 제출하지 않은 입력 문장이 섞이지 않게 마지막 제출 문장·사진을 그대로 씁니다.
+  function refine(nextTags: string[], nextFilters: Filters = filters) {
     setCenterFilter(null)
     setTags(nextTags)
     setFilters(nextFilters)
@@ -164,7 +168,7 @@ export function SearchProvider({ children }: { children: ReactNode }) {
     if (next === species) return
     setSpecies(next)
     const nextFilters = filtersFor(next, filters)
-    if (searched) searchTags([], nextFilters)
+    if (searched) refine([], nextFilters)
     else { setFilters(nextFilters); setTags([]) }
   }
 
@@ -172,8 +176,8 @@ export function SearchProvider({ children }: { children: ReactNode }) {
     query, setQuery, photo, setPhoto: setPhotoFile, filters, setFilters, sort, setSort,
     tags,
     species, chooseSpecies,
-    toggleTag: code => searchTags(tags.includes(code) ? tags.filter(t => t !== code) : [...tags, code]),
-    clearTags: () => searchTags([]),
+    toggleTag: code => refine(tags.includes(code) ? tags.filter(t => t !== code) : [...tags, code]),
+    clearTags: () => refine([]),
     availableFirst, toggleAvailableFirst: () => setAvailableFirst(v => !v),
     map, toggleMap: () => setMap(v => !v),
     searched, setSearched, searching, loadingMore, error,
@@ -181,13 +185,15 @@ export function SearchProvider({ children }: { children: ReactNode }) {
     centerFilter, listParams: params, listPhoto: searchPhoto, visible, total, matched: searching ? null : result.matched, main: searching ? null : result.main, rankDebug: searching ? null : result.debug, hasMore: items.length < total, loadMore,
     search,
     resetAndSearch: () => search('', allFilters, []),
+    filtersChanged: JSON.stringify(filters) !== JSON.stringify(allFilters),
+    resetFilters: () => refine(tags, allFilters),
     focusCenter: center => { setCenterFilter(center); setFilters(allFilters); setTags([]); setQuery(''); setSubmitted(prev => ({ ...prev, query: '' })); setSearched(true); setMap(false) },
     clearCenter: () => { setCenterFilter(null); setFilters(initialFilters); setTags([]); setSearched(false) },
     setCenterFilter,
     filterOpen,
     openFilters: () => setFilterOpen(true),
     closeFilters: () => setFilterOpen(false),
-    applyFilters: next => { setFilterOpen(false); if (searched) search(undefined, next); else setFilters(next) },
+    applyFilters: next => { setFilterOpen(false); refine(tags, next) },
   }
   return <SearchContext.Provider value={value}>{children}</SearchContext.Provider>
 }

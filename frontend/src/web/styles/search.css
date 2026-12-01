@@ -23,6 +23,8 @@
 .filter-chip>span { color: #969d89; margin-right: 3px; }
 .filter-chip:hover { background: #e1e7d4; }
 .add-filter { display: flex; align-items: center; gap: 2px; padding: 5px 10px; border: 1px dashed #d9ddce; border-radius: 30px; color: var(--color-muted); font-size: 10px; }
+.reset-filters { display: flex; align-items: center; gap: 3px; padding: 5px 10px; border-radius: 30px; color: var(--color-peach-deep); font-size: 10px; }
+.reset-filters:hover { background: #fbefe6; }
 .search-sources { display: flex; gap: 6px; align-items: center; font-size: 9px; white-space: nowrap; }
 .search-sources>span { color: #8c9086; margin-right: 3px; }
 .suggestions { display: flex; gap: 9px; align-items: center; padding: 17px 4px 0; font-size: 10px; color: var(--color-muted); }

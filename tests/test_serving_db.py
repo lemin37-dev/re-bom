@@ -163,3 +163,13 @@ def test_breed_similar_and_neuter(client):
     assert get(neuter="N") == {"2002"}
     poodle = next(b for b in client.get("/breeds", params={"species": "dog"}).json()["breeds"] if b["name"] == "푸들")
     assert (poodle["count"], poodle["similarCount"]) == (1, 1)
+
+
+def test_color_sub_filter_keeps_unknown(client):
+    with psycopg.connect(DSN, autocommit=True) as c:
+        c.execute("UPDATE service_notice SET color_tag = ARRAY['갈색계열'] WHERE desertion_no = '1001'")
+        c.execute("UPDATE service_notice SET color_tag = ARRAY['흰색계열', '검정계열'] WHERE desertion_no = '1002'")
+    got = set(ids(client.get("/animals", params={"species": "dog", "state": "protect", "color": "흰색계열"}).json()))
+    assert got == {"1002"}  # 1001 은 갈색이라 빠짐
+    got = set(ids(client.get("/animals", params={"species": "cat", "color": "흰색계열"}).json()))
+    assert got == {"1003"}  # 털색 정보가 없는 아이는 남김

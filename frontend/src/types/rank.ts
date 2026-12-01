@@ -8,7 +8,7 @@ export type RankFilterHit = { name: string; condition: string; value: string | n
 export type RankTagCheck = {
   category: string
   label: string
-  /** true 면 반대일 때 결과에서 빠짐 (지금은 털만) */
+  /** true 면 다른 태그가 붙었을 때 결과에서 빠짐 (지금 강아지 범주는 모두) */
   exclusive: boolean
   picked: string[]
   have: string[]
