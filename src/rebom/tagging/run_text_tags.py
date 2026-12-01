@@ -8,7 +8,7 @@
 - 글 = Silver info_text(sfe_soci + sfe_health + special_mark 를 이어 붙인 값). 비어 있으면 special_mark.
   sfe 칸이 있는 공고(보호중 약 2%)는 성격·건강 내용이 sfe 에만 있는 경우가 있어 info_text 를 쓴다.
 - 보내기 전 정리는 A2 글 카드(rebom.embedding.text_card.persona)와 같은 규칙이다(2026-11-23 결정): 앞의 관리번호를 지우고,
-  공백을 한 칸으로 줄이고, 전화번호를 [번호]로 가린다(외부 API 로 개인정보를 보내지 않음). 정규식도 text_card 것을 그대로 쓴다.
+  공백을 한 칸으로 줄이고, 전화번호를 [번호]로 가린다(외부 API 로 개인정보를 보내지 않음). 정규식(LEADING_ID·PHONE)은 이 파일에 두고 글 태깅만 쓴다(2026-12-01).
 - 정리한 글이 비었거나 자리채움 값(".", "없음", "해당없음", "특이사항 없음" 등)이면 부르지 않고 NO_TEXT 로 남긴다.
   "이상 없음"은 건강정보가 있는 글이라 자리채움 값이 아니다.
 - 대상 = status_group PROTECTING, species_code 개(417000)·고양이(422400). --species 로 바꿀 수 있다.
@@ -52,24 +52,19 @@ import sys
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict, dataclass, field
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime, time, timedelta, timezone
 from pathlib import Path
 
 from rebom.common.openrouter import AccountError, OpenRouterError
-from rebom.embedding.text_card import LEADING_ID, PHONE  # A2 글 카드와 같은 정리 규칙(앞 관리번호·전화번호)
 from rebom.tagging import text_tags as tt
 from rebom.tagging.jev_client import MODEL, DecisionResult, JevClient
-from rebom.tagging.run_photo_tags import (
-    LocalSink,
-    _read_json,
-    _snapshot_id,
-    _write_json,
-    log_index,
-    log_key,
-    silver_cutoff,
-)
 
 log = logging.getLogger("rebom.tagging.text_tags")
+
+# Jev 로 보내기 전 글 정리 규칙 (글 태깅 전용, 2026-12-01). A2 글 카드(embedding.text_card)와 같은 정규식이고,
+# 두 정리 결과가 같은지는 tests/tagging/test_run_text_tags.py 가 확인한다(2026-11-23 결정: 같은 규칙).
+LEADING_ID = re.compile(r"^\s*(?:(?:개체\s*관리\s*번호|관리\s*번호)\s*\d+(?:-\d+)*|\d{2,}-\d+)\s*[-:：,，]?\s*")  # 앞 관리번호
+PHONE = re.compile(r"0\d{1,2}[-.\s]?\d{3,4}[-.\s]?\d{4}")  # 전화번호 → [번호]
 
 KEY_ENV = "OPENROUTER_KEY_TAG_JEV"
 SOURCE = "text"  # 태그를 만든 입력 칸. 사진 태그의 source=photo 와 같은 뜻 (2026-11-24 jev → text)
@@ -114,6 +109,18 @@ def text_hash(text: str) -> str:
 
 
 # ---------------------------------------------------------------- 대상 고르기 (순수 함수)
+
+
+# 처리 기록 키·대상 목록 JSON·Silver 스냅샷 고정·로컬 저장은 사진 태깅(run_photo_tags)과 같은 코드를 이 파일에 따로 둔다
+# (2026-12-01). 글 태깅이 사진 태깅 모듈을 가져오지 않게 하려는 것이고, 바꿀 때는 두 파일을 같이 본다.
+
+
+def log_key(subject_type: str, subject_key: str, task: str, version: str, input_hash: str) -> tuple:
+    return (subject_type, str(subject_key), task, version, input_hash)
+
+
+def log_index(log_rows: Iterable[dict]) -> dict[tuple, dict]:
+    return {log_key(r["subject_type"], r["subject_key"], r["task"], r["version"], r["input_hash"]): r for r in log_rows}
 
 
 @dataclass(frozen=True)
@@ -398,6 +405,33 @@ def replaced_tag_rows(outcomes: Sequence[TextOutcome], versions: Mapping[str, st
 # ---------------------------------------------------------------- 저장소
 
 
+class LocalSink:
+    """Gold 대신 로컬 JSONL 에 쓴다 (PC 샘플 시험용). 처리 기록은 다음 select 에서 읽을 수 있게 합쳐 둔다."""
+
+    def __init__(self, out_dir: Path):
+        self.out = Path(out_dir)
+        self.out.mkdir(parents=True, exist_ok=True)
+
+    def _append(self, name: str, rows: Sequence[dict]) -> None:
+        with (self.out / name).open("a", encoding="utf-8", newline="\n") as f:
+            for r in rows:
+                f.write(json.dumps(r, ensure_ascii=False, default=str) + "\n")
+
+    def read_inference_log(self) -> list[dict]:
+        p = self.out / "gold_inference_log.jsonl"
+        latest: dict[tuple, dict] = {}
+        if p.exists():
+            for line in p.read_text(encoding="utf-8").splitlines():
+                r = json.loads(line)
+                latest[log_key(r["subject_type"], r["subject_key"], r["task"], r["version"], r["input_hash"])] = r
+        return list(latest.values())
+
+    def write(self, scope, tag_rows, log_rows, request_rows) -> None:
+        self._append("gold_animal_tag.jsonl", tag_rows)
+        self._append("gold_inference_log.jsonl", log_rows)
+        self._append("gold_model_request_log.jsonl", request_rows)
+
+
 class TextGoldSink:
     """Gold 태깅 묶음 표에 쓴다. 태그는 (text, animal, 공고번호, 작업, 버전, source_hash) 범위만 교체하고 이전 글·버전 행은 남긴다.
     처리 기록 upsert, 요청 기록 append."""
@@ -467,10 +501,61 @@ def tag_scope_filter(task: str, version: str, pairs: Sequence[tuple[str, str]]):
 # ---------------------------------------------------------------- Silver 읽기·CLI
 
 
+KST = timezone(timedelta(hours=9))
+
+
+def silver_cutoff(value: str | None) -> tuple[datetime, bool] | None:
+    """--silver-as-of 값 → (기준 시각, 그 시각 포함 여부). 날짜만 주면 그날 끝(다음날 00:00 KST 전)까지.
+
+    예: "2026-11-23" → 2026-11-24 00:00 KST 보다 앞선 마지막 스냅샷. 시각을 주면 그 시각까지(포함).
+    """
+    if not value:
+        return None
+    if len(value) == 10:
+        day = date.fromisoformat(value)
+        return datetime.combine(day + timedelta(days=1), time(), KST), False
+    at = datetime.fromisoformat(value)
+    return (at if at.tzinfo else at.replace(tzinfo=KST)), True
+
+
+def _snapshot_id(table, name: str, cutoff: tuple[datetime, bool] | None, used: dict | None) -> int | None:
+    if cutoff is None:
+        snap = table.current_snapshot()
+    else:
+        at, inclusive = cutoff
+        snap = table.snapshot_as_of_timestamp(int(at.timestamp() * 1000), inclusive=inclusive)
+        if snap is None:
+            raise ValueError(f"{name}: {at.isoformat()} 이전 스냅샷이 없습니다")
+    if used is not None and snap is not None:
+        used[name] = {
+            "snapshot_id": snap.snapshot_id,
+            "committed_at": datetime.fromtimestamp(snap.timestamp_ms / 1000, UTC).isoformat(),
+        }
+    return None if cutoff is None else snap.snapshot_id
+
+
+def _read_json(path: str, s3, bucket: str):
+    if path.startswith("s3://"):
+        b, _, key = path[5:].partition("/")
+        return json.loads(s3.get_object(Bucket=b, Key=key)["Body"].read())
+    return json.loads(Path(path).read_text(encoding="utf-8"))
+
+
+def _write_json(path: str, data, s3) -> None:
+    text = json.dumps(data, ensure_ascii=False, indent=1)
+    if path.startswith("s3://"):
+        b, _, key = path[5:].partition("/")
+        s3.put_object(Bucket=b, Key=key, Body=text.encode("utf-8"), ContentType="application/json")
+        return
+    p = Path(path)
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(text, encoding="utf-8", newline="\n")
+
+
 def read_silver(catalog, silver_env, cutoff=None, used: dict | None = None) -> list[dict]:
     """보호중 공고의 글 칸. info_text 가 없는 옛 스키마면 special_mark 만 읽는다.
 
-    cutoff(run_photo_tags.silver_cutoff 값)를 주면 그 시각의 Silver 스냅샷을 읽는다(사진 태깅 --silver-as-of 와 같은 규칙).
+    cutoff(silver_cutoff 값)를 주면 그 시각의 Silver 스냅샷을 읽는다(사진 태깅 --silver-as-of 와 같은 규칙).
     칸 유무도 그 스냅샷의 스키마로 판단한다. used 를 주면 읽은 snapshot_id·커밋 시각을 채운다(대상 목록에 남김).
     """
     from pyiceberg.expressions import EqualTo

@@ -463,7 +463,7 @@ Canary 점검 결과는 전용 테이블에 저장하고 공용 요청 로그의
 - 대상: Silver 공고 표에서 `status_group = PROTECTING`, `species_code` 개(417000)·고양이(422400). `--species` 로 바꿀 수 있습니다.
 - 글: `info_text`(= `sfe_soci` + `sfe_health` + `special_mark`, Silver 변환이 이어 붙인 값). 비어 있으면 `special_mark`.
   sfe 칸이 있는 공고(보호중 약 2%)는 성격·건강 내용이 sfe 에만 있는 경우가 있어 `info_text` 를 씁니다(2026-11-23 Silver test 실측).
-- 보내기 전 정리: A2 글 카드의 특징 글(`rebom.embedding.text_card.persona`)과 같은 규칙입니다(2026-11-23 결정). 앞 관리번호를 지우고, 공백을 한 칸으로 줄이고, 전화번호를 `[번호]`로 가립니다. 정규식(`LEADING_ID`·`PHONE`)도 `text_card` 것을 그대로 가져다 씁니다.
+- 보내기 전 정리: A2 글 카드의 특징 글(`rebom.embedding.text_card.persona`)과 같은 규칙입니다(2026-11-23 결정). 앞 관리번호를 지우고, 공백을 한 칸으로 줄이고, 전화번호를 `[번호]`로 가립니다. 정규식(`LEADING_ID`·`PHONE`)은 `run_text_tags` 에 따로 두고 글 태깅만 씁니다(2026-12-01). 글 카드와 정리 결과가 같은지는 테스트로 확인합니다. 글 태깅은 임베딩·사진 태깅 모듈을 가져오지 않습니다. 처리 기록 키·대상 목록 JSON·`--silver-as-of` 스냅샷 고정은 사진 태깅과 같은 코드를 `run_text_tags` 에 따로 둡니다(`tests/tagging/test_text_tags_imports.py`).
 - 정리한 글이 비었거나 자리채움 값(`.`, `-`, `없음`, `해당없음`, `특이사항 없음` 등)이면 부르지 않고 `NO_TEXT` 로 기록합니다.
   "이상 없음"은 건강정보가 있는 글이라 자리채움 값이 아닙니다.
 - `subject_type = animal`, `subject_key = 공고번호`, `input_hash` = 정리한 글의 sha256 (13.0 공용 키).
