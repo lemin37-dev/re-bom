@@ -9,7 +9,7 @@
 
 // ───────── 표 ─────────
 
-Table silver_animal_notice [note: '''공고당 정제행 1개. 변경 감지는 updTm(source_updated_at_raw)을 빼고 정제행 JSON 전체를 비교해 INSERT/UPDATE. 같은 공고가 두 목록에서 다른 원본으로 오면 자동 병합하지 않고 실행을 멈춘다(raw_content_conflict). 파싱 못 한 값은 비우고 *_parse_status 에 이유를 남긴다(값 보류, 실행은 계속). 보호자 실명·동물등록번호 값 없음'''] {
+Table silver_animal_notice [note: '''공고당 정제행 1개. 변경 감지는 updTm(source_updated_at_raw)을 빼고 정제행 JSON 전체를 비교해 INSERT/UPDATE. 같은 공고가 두 목록에서 다른 원본으로 오면 자동 병합하지 않고 실행을 멈춘다(raw_content_conflict). 파싱 못 한 값은 비우고 *_parse_status 에 이유를 남긴다(값 보류, 실행은 계속). 보호자 실명·동물등록번호 없음(등록 여부 rfid_yn 도 11/30 뺌). 11/30 에 읽는 곳 없거나 값이 겹치는 8칸을 뺐다(transform_notice.RETIRED_NOTICE_FIELDS, 표에서 지우기는 scripts/storage/rebom_drop_retired_notice_columns.py)'''] {
   desertion_no string [pk, note: '''공고 고유키 (desertionNo)
 예: 448567202600123''']
   notice_no string [note: '''공고번호 문자열
@@ -20,8 +20,6 @@ Table silver_animal_notice [note: '''공고당 정제행 1개. 변경 감지는 
 예: 온순. 겁 조금.''']
   info_text string [note: '''성격·건강·특이사항을 이은 글 (글 카드 재료)
 예: 사람을 잘 따름 / 온순. 겁 조금.''']
-  rfid_yn boolean [note: '''동물등록번호가 있는지만 (값은 옮기지 않음)
-예: false''']
   happen_place string [note: '''발견 장소
 예: 당진시 ○○면''']
   org_name string [note: '''관할 기관
@@ -30,8 +28,6 @@ Table silver_animal_notice [note: '''공고당 정제행 1개. 변경 감지는 
 예: F''']
   neuter_code string [note: '''Y · N · U
 예: U''']
-  end_reason_text string [note: '''종료 사유 원문
-예: 입양''']
   source_updated_at_raw string [note: '''API updTm 원문. 변경 감지 비교에서 뺀다
 예: 2026-11-26 14:02:11.0''']
   age_raw string [note: '''나이 원문
@@ -42,11 +38,7 @@ Table silver_animal_notice [note: '''공고당 정제행 1개. 변경 감지는 
 예: null''']
   weight_raw string [note: '''체중 원문
 예: 9.00(Kg)''']
-  weight_min_kg double [note: '''체중 범위 아래 값
-예: 9.0''']
-  weight_max_kg double [note: '''체중 범위 위 값 (크기 판정 기준)
-예: 9.0''']
-  weight_kg double [note: '''대표 체중
+  weight_kg double [note: '''대표 체중 (범위면 큰 값). 크기 판정 기준
 예: 9.0''']
   size string [note: '''small(10kg 미만) · medium(25kg 미만) · large. 개만, 체중 없으면 null
 예: small''']
@@ -56,22 +48,16 @@ Table silver_animal_notice [note: '''공고당 정제행 1개. 변경 감지는 
 예: 보호중''']
   status_group string [note: '''PROTECTING · CLOSED · UNKNOWN
 예: PROTECTING''']
-  quality_warning string [note: '''품질 경고 (상태 비었는데 보호중 목록에서 옴 등)
-예: null''']
   closure_reason_code string [note: '''종료 사유: 입양 · 반환 · 자연사 · 안락사 · 기증 · 방사 · 사유 미상
 예: 입양''']
   happen_date date [note: '''접수일
 예: 2026-11-10''']
   notice_start_date date [note: '''공고 시작일
 예: 2026-11-11''']
-  notice_date date [note: '''공고일 (notice_start_date 와 같음)
-예: 2026-11-11''']
   notice_end_date date [note: '''공고 종료일
 예: 2026-11-21''']
   color_raw string [note: '''털색 원문
 예: 갈색&검정''']
-  color_normalized string [note: '''털색 정리값
-예: 갈색,검정''']
   color_parse_status string [note: '''값 보류 사유: missing · needs_review. 정상이면 null
 예: null''']
   color_tag "list<string>" [note: '''털색 계열 태그
@@ -90,8 +76,6 @@ Table silver_animal_notice [note: '''공고당 정제행 1개. 변경 감지는 
 예: [개] 믹스견''']
   is_mix boolean [note: '''믹스 여부
 예: true''']
-  u60_at_notice boolean [note: '''공고 때 60일 미만
-예: false''']
   sfe_soci string [note: '''성격 원문
 예: 사람을 잘 따름''']
   sfe_health string [note: '''건강 원문

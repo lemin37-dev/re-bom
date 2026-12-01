@@ -56,7 +56,7 @@ Table bronze_rescue_manifest [note: '''Bronze 실행 1번의 결과 (bronze/resc
 예: ["careOwnerNm"]''']
 }
 
-Table bronze_rescue_record [note: '''API 응답 항목 1개 = 1줄, 받은 그대로 (bronze/rescue/raw/dt=/run_id=/<kind>.jsonl.gz). 빈 필드는 키 자체가 없다(dict.get 으로 다룸). 같은 공고가 updated·list_notice·list_protect 에 함께 올 수 있고, 내용이 다르면 Silver 가 raw_content_conflict 로 멈춘다. 아래 칸은 Silver 정제가 읽는 필드만 적음(전체 필드는 docs/rescue_fields.md)'''] {
+Table bronze_rescue_record [note: '''API 응답 항목 1개 = 1줄, 받은 그대로 (bronze/rescue/raw/dt=/run_id=/<kind>.jsonl.gz). 빈 필드는 키 자체가 없다(dict.get 으로 다룸). 같은 공고가 updated·list_notice·list_protect 에 함께 올 수 있고, 내용이 다르면 Silver 가 raw_content_conflict 로 멈춘다. 아래 칸은 Silver 정제가 읽는 필드와 rfidCd·endReason(11/30 부터 Silver 는 안 읽지만 원본 그대로 보관)만 적음(전체 필드는 docs/rescue_fields.md)'''] {
   desertionNo string [note: '''공고 고유키. 모든 층의 desertion_no
 예: 448567202600123''']
   noticeNo string [note: '''공고번호 문자열
@@ -93,7 +93,7 @@ Table bronze_rescue_record [note: '''API 응답 항목 1개 = 1줄, 받은 그�
 예: F''']
   neuterYn string [note: '''중성화 Y · N · U
 예: U''']
-  rfidCd string [note: '''동물등록번호. Silver 는 있는지(rfid_yn)만 남기고 값은 옮기지 않음
+  rfidCd string [note: '''동물등록번호. 원본 그대로 보관. Silver 로는 옮기지 않음(등록 여부 rfid_yn 도 11/30 뺌)
 예: (값 예시 생략)''']
   specialMark string [note: '''특이사항 원문 (평균 21자)
 예: 온순. 겁 조금.''']
@@ -105,7 +105,7 @@ Table bronze_rescue_record [note: '''API 응답 항목 1개 = 1줄, 받은 그�
 예: 이상 없음''']
   vaccinationChk string [note: '''접종 원문 (89~96% 결측)
 예: 종합백신 1차''']
-  endReason string [note: '''종료 사유 원문
+  endReason string [note: '''종료 사유 원문. 원본 그대로 보관. Silver 는 processState 로 종료 사유를 만듦(end_reason_text 칸은 11/30 뺌)
 예: 입양''']
   orgNm string [note: '''관할 기관
 예: 충청남도 당진시''']

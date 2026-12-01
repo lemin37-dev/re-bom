@@ -40,7 +40,8 @@ def client():
     c = psycopg.connect(DSN, autocommit=True)
     c.execute("DROP SCHEMA public CASCADE; CREATE SCHEMA public; CREATE DOMAIN vector AS text")
     for name in ("003_service_tables.sql", "004_vector_tables_v01.sql", "005_schema_migrations.sql",
-                 "006_embedding_drop_config_columns.sql", "007_image_embedding_drop_photo_run_id.sql"):
+                 "006_embedding_drop_config_columns.sql", "007_image_embedding_drop_photo_run_id.sql",
+                 "010_vector_drop_trace_columns.sql"):
         c.execute((MIGRATIONS / name).read_text(encoding="utf-8").replace("vector(768)", "vector"))
     now = datetime.now(timezone.utc)
     rows = [

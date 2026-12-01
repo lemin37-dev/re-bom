@@ -5,8 +5,9 @@
 - 태그: 동기화가 활성 버전 태그만 넣으므로 버전을 다시 고르지 않는다. 검색·칩에는 searchable 태그만 쓴다
 - 글·사진 질의 벡터: 활성 버전(active_version) 행과 코사인 거리(<=>)로 전체 비교한다(v0.1 인덱스 없음).
   사진은 service_notice_photo 와 sha256 이 같은 칸만 보고, 공고마다 가장 가까운 칸의 거리를 쓴다.
-  거르지 않고 가까운 순으로 앞에 두며, 벡터가 없는 공고는 원래 정렬로 뒤에 둔다.
-  거리는 보호중 공고에만 붙인다. 종료 공고(상세 노출 30일)는 벡터 순위에 섞이지 않고 맨 뒤에 남는다.
+  글 벡터가 있으면(글만, 글+사진) serving/ranking.py 의 임계치로 기본 노출·더보기만 남긴다. 벡터가 없는 공고와
+  종료 공고는 이때 나오지 않는다. 사진만이면 거르지 않고 가까운 순으로 앞에 두며, 벡터가 없는 공고는 뒤에 둔다.
+  거리는 보호중 공고에만 붙인다. 종료 공고(상세 노출 30일)는 벡터 순위에 섞이지 않는다.
 - 응답 모양은 sample 모드와 같다. 행을 공공 API 이름(camelCase)으로 바꿔 schemas.to_summary 에 넘긴다.
   나이·체중은 정제된 칸(birth_year·weight_kg)을 쓰고 원문 파싱(derive)을 하지 않는다.
 보호자 실명은 RDS 에 없다(동기화가 옮기지 않음).
@@ -22,6 +23,7 @@ from rebom.serving.repository import (
     MATCH_RANK, SPECIES_CODES, STATS_NTH, AnimalQuery, count_places, shelter_list, QueryVector, SearchPage, VectorKind,
     VectorSpec, VectorStats, VectorUnavailable, _words,
 )
+from rebom.serving import ranking
 from rebom.serving.tags import tag_match
 
 VISIBLE = "(n.status_group = 'PROTECTING' OR (n.visible_until IS NOT NULL AND n.visible_until > now()))"
@@ -40,7 +42,7 @@ _TEXT = "concat_ws(' ', n.special_mark, n.breed_full_name_raw, n.color_raw, n.ha
 VECTOR_TASKS: dict[VectorKind, str] = {"text": "text_embedding", "image": "image_embedding"}
 _DISTANCE: dict[VectorKind, str] = {
     "text": "SELECT t.desertion_no, t.embedding <=> %s::vector AS dist FROM text_embedding t "
-            "WHERE t.text_kind = 'card' AND t.version = %s",
+            "WHERE t.version = %s",
     "image": "SELECT e.desertion_no, min(e.embedding <=> %s::vector) AS dist FROM image_embedding e "
              "JOIN service_notice_photo p ON p.desertion_no = e.desertion_no AND p.image_slot = e.image_slot "
              "AND p.sha256 = e.sha256 WHERE e.version = %s GROUP BY e.desertion_no",
@@ -51,12 +53,12 @@ def vector_literal(values: Sequence[float]) -> str:
     return "[" + ",".join(repr(float(x)) for x in values) + "]"
 
 
-def vector_join(vector: QueryVector | None) -> tuple[str, list[Any]]:
-    """질의 벡터 → 거리 v.dist 를 붙이는 LEFT JOIN 과 값. 벡터가 없으면 빈 문자열."""
+def vector_join(vector: QueryVector | None, alias: str = "v") -> tuple[str, list[Any]]:
+    """질의 벡터 → 거리 {alias}.dist 를 붙이는 LEFT JOIN 과 값. 벡터가 없으면 빈 문자열."""
     if vector is None:
         return "", []
-    sql = (f"LEFT JOIN ({_DISTANCE[vector.spec.kind]}) v "
-           f"ON v.desertion_no = n.desertion_no AND n.status_group = 'PROTECTING'")
+    sql = (f"LEFT JOIN ({_DISTANCE[vector.spec.kind]}) {alias} "
+           f"ON {alias}.desertion_no = n.desertion_no AND n.status_group = 'PROTECTING'")
     return sql, [vector_literal(vector.values), vector.spec.version]
 
 
@@ -212,6 +214,8 @@ class DbRepository:
     # ---- AnimalRepository ----
 
     def search(self, query: AnimalQuery) -> SearchPage:
+        if query.vector is not None and query.vector.spec.kind == "text":
+            return self._ranked_search(query)
         today = self._today()
         cond, args = where(query, today)
         order, order_args = order_by(query, today)
@@ -234,6 +238,38 @@ class DbRepository:
         matched = sum(1 for _, m in ranked if m == "all")
         page = [r for r, _ in ranked[start:start + query.size]]
         return SearchPage(len(ranked), self._with_tags(page, tags), matched, excluded)
+
+    def _ranked_search(self, query: AnimalQuery) -> SearchPage:
+        """글 벡터 검색(글만, 글+사진). 필터를 통과한 공고 전체의 유사도를 읽어 ranking.py 로 기본 노출·더보기를 고른다.
+        순서: 기본 노출 → 더보기, 그 안에서 태그 단계 → 점수(글만 = 글 유사도, 글+사진 = z합) → 고른 정렬."""
+        today = self._today()
+        cond, args = where(query, today)
+        order, order_args = order_by(query, today)
+        tjoin, targs = vector_join(query.vector, "vt")
+        ijoin, iargs = vector_join(query.image_vector, "vi")
+        idist = "vi.dist" if query.image_vector else "NULL::float8"
+        rows = self._rows(f"SELECT n.desertion_no, vt.dist AS tdist, {idist} AS idist FROM service_notice n "
+                          f"{tjoin} {ijoin} WHERE {cond} ORDER BY {order}", [*targs, *iargs, *args, *order_args])
+        sims = [(r["desertion_no"], None if r["tdist"] is None else 1 - float(r["tdist"]),
+                 None if r["idist"] is None else 1 - float(r["idist"])) for r in rows]
+        ranked = ranking.rank(sims, "fused" if query.image_vector else "text")
+        matched, excluded, tags = None, 0, None
+        if query.tags:
+            tags = self._tags([r.no for r in ranked])
+            steps = [(r, tag_match(tags.get(r.no, frozenset()), query.tags)) for r in ranked]
+            excluded = sum(1 for _, m in steps if m is None)
+            steps = [(r, m) for r, m in steps if m is not None]
+            steps.sort(key=lambda x: (x[0].tier != "main", MATCH_RANK[x[1]]))  # 안정 정렬: 같은 단계 안은 점수 순
+            ranked = [r for r, _ in steps]
+        ranked = ranking.cap(ranked)
+        if query.tags:
+            step_of = {r.no: m for r, m in steps}
+            matched = sum(1 for r in ranked if step_of[r.no] == "all")  # 상한을 건 뒤 실제로 보이는 수
+        main = sum(1 for r in ranked if r.tier == "main")
+        start = (query.page - 1) * query.size
+        # _similarity 는 임계치를 건 기준 유사도(글만 = 글 유사도)
+        page = [{"desertion_no": r.no, "dist": 1 - r.base} for r in ranked[start:start + query.size]]
+        return SearchPage(len(ranked), self._with_tags(page, tags), matched, excluded, main)
 
     def _with_tags(self, hits: Sequence[dict[str, Any]],
                    tags: dict[str, frozenset[str]] | None = None) -> list[dict[str, Any]]:

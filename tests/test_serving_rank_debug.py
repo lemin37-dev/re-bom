@@ -111,13 +111,14 @@ def db_app():
 def test_dev_db_text_search_shows_distance_and_model(db_app):
     body = TestClient(db_app).get("/animals", params={"text": "겁 많은 아이"}).json()
     vecs = [i["rank"]["vector"] for i in body["items"]]
-    assert [(v["distance"], v["similarity"]) for v in vecs] == [(0.1, 0.9), (0.4, 0.6), (None, None)]
+    assert [(v["distance"], v["similarity"]) for v in vecs] == [(0.1, 0.9)]  # 0.6 은 임계치(최고값 − 0.03) 아래라 빠짐
     assert vecs[0] | {"distance": None, "similarity": None} == {
         "kind": "text", "version": "text_embedding@3", "model": "gemini-embedding-2", "distance": None, "similarity": None}
     debug = body["debug"]
     assert debug["dataMode"] == "db" and debug["vector"] == {
         "kind": "text", "version": "text_embedding@3", "model": "gemini-embedding-2", "dim": DIM}
-    assert debug["order"][1].startswith("1순위 글 벡터 코사인 거리") and "임계값 없음" in debug["order"][1]
+    assert debug["order"][1].startswith("임계치: 글 유사도 ≥ 최고값 − 0.03") and "기본 노출 1마리" in debug["order"][1]
+    assert debug["order"][2] == "1순위 글 벡터 코사인 거리 가까운 순"
     assert debug["similarity"] == {"scored": 2, "missing": 1, "top": 0.9, "nthRank": 100, "nth": None, "median": 0.75}
 
 
