@@ -109,12 +109,14 @@ def tag_detail(animal_tags: frozenset[str], groups: TagGroups) -> list[dict]:
 
 
 def load_sample_tags(path: Path) -> dict[str, frozenset[str]]:
-    """data/sample/photo_tags.json → 공고번호별 태그. 파일이 없으면 빈 사전(태그 없이 동작)."""
+    """data/sample/photo_tags.json → 공고번호별 태그. 파일이 없으면 빈 사전(태그 없이 동작).
+    고를 수 있는 태그와 품종 태그(breed.*, 믹스견 유사품종 필터용)를 남긴다. db 모드가 searchable 태그를 읽는 것과 같은 뜻."""
     if not path.exists():
         return {}
     items = json.loads(path.read_text(encoding="utf-8")).get("items") or []
     known = {t.code for t in selectable()}
-    return {str(i["desertionNo"]): frozenset(c for c in i.get("tags") or () if c in known) for i in items}
+    keep = lambda c: c in known or c.startswith(tag_codes.BREED_PREFIX)  # noqa: E731
+    return {str(i["desertionNo"]): frozenset(c for c in i.get("tags") or () if keep(c)) for i in items}
 
 
 def chips(codes: Iterable[str]) -> list[dict]:
