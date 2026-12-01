@@ -83,6 +83,7 @@ def test_api_returns_conditions_and_rest_text():
     body = client.get("/query/rewrite", params={"text": CASES[0]["text"]}).json()
     assert body["source"] == "model" and body["restText"] == CASES[0]["rest"]
     assert body["conditions"]["breed"] == "보더 콜리" and body["conditions"]["tags"] == ["fur.fluffy"]
+    assert body["conditions"]["breeds"] == ["보더 콜리"] and body["conditions"]["breedMode"] == "exact"
     assert body["version"]["prompt"] == qr.PROMPT_VERSION
     fake.error = OpenRouterError("down")
     down = client.get("/query/rewrite", params={"text": "온순한 아이"}).json()

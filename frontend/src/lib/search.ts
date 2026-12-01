@@ -16,16 +16,20 @@ const REGION_WORDS: Record<string, string[]> = {
   제주: ['제주'],
 }
 
-/** 검색 탭 + 생활 조건 → 검색 API 조건. 탭에 없는 조건(고양이의 크기)은 보내지 않습니다. */
-export function filtersToParams(species: SearchSpecies, filters: Filters): AnimalSearchParams {
+/** 사진으로 찾을 때 사진이 대신 보는 조건(생김새). 조건 창에서 고를 수 없고 API 로 보내지 않습니다 (12-01 결정) */
+export const PHOTO_COVERED_FILTERS = ['breed', 'color'] as const
+
+/** 검색 탭 + 생활 조건 → 검색 API 조건. 탭에 없는 조건(고양이의 크기)은 보내지 않습니다.
+ * photo: 사진으로 찾으면 품종·털색은 사진이 대신 보므로 보내지 않습니다(털·귀·눈매 태그도 SearchProvider 에서 뺌). */
+export function filtersToParams(species: SearchSpecies, filters: Filters, photo = false): AnimalSearchParams {
   const p: AnimalSearchParams = { species }
   if (filters.region !== '전국') p.region = REGION_WORDS[filters.region]
   if (filters.gender === '수컷') p.sex = 'M'
   else if (filters.gender === '암컷') p.sex = 'F'
   if (filters.neuter === '중성화 함') p.neuter = 'Y'
   else if (filters.neuter === '중성화 안 함') p.neuter = 'N'
-  if (filters.color !== '무관') p.color = filters.color === '기타' ? '기타' : `${filters.color}계열`
-  if (filters.breed !== '무관') {
+  if (filters.color !== '무관' && !photo) p.color = filters.color === '기타' ? '기타' : `${filters.color}계열`
+  if (filters.breed !== '무관' && !photo) {
     p.breed = filters.breed
     if (filters.withSimilar === 'Y') p.withSimilar = true
   }
@@ -56,9 +60,10 @@ export type SearchConditions = { species: SearchSpecies; filters: Filters; tags:
 
 /**
  * 문장에서 뽑은 조건(Query Rewrite)을 지금 탭·조건·태그 위에 덮어씁니다. 뽑힌 칸만 바꾸고 나머지는 그대로 둡니다.
- * 조건 창은 지역·털색을 하나만 고르므로 첫 번째 값만 씁니다. 품종은 닮은 믹스견도 함께 찾습니다.
+ * 조건 창은 지역·털색을 하나만 고르므로 첫 번째 값만 씁니다. 품종은 '같은·닮은'이 붙었을 때만(breedMode similar) 닮은 믹스견도 함께 찾습니다.
+ * photo: 사진으로 찾으면 생김새(품종·털색·털·귀·눈매)는 사진이 대신 보므로 문장에서 뽑혀도 넣지 않습니다.
  */
-export function applyRewrite({ conditions: c }: QueryRewrite, current: SearchConditions): SearchConditions {
+export function applyRewrite({ conditions: c }: QueryRewrite, current: SearchConditions, photo = false): SearchConditions {
   const species = c.species ?? current.species
   const changed = species !== current.species
   const base = changed ? filtersFor(species, current.filters) : current.filters
@@ -68,9 +73,9 @@ export function applyRewrite({ conditions: c }: QueryRewrite, current: SearchCon
   if (c.sex) filters.gender = SEX_OPTION[c.sex]
   if (c.neuter) filters.neuter = NEUTER_OPTION[c.neuter]
   if (c.size && filterKeys[species].includes('size')) filters.size = SIZE_OPTION[c.size]
-  if (c.breed) { filters.breed = c.breed; filters.withSimilar = species === 'dog' ? 'Y' : '' }
-  if (c.colors.length) filters.color = c.colors[0] === '기타' ? '기타' : c.colors[0].replace('계열', '')
+  if (c.breed && !photo) { filters.breed = c.breed; filters.withSimilar = species === 'dog' && c.breedMode !== 'exact' ? 'Y' : '' }
+  if (c.colors.length && !photo) filters.color = c.colors[0] === '기타' ? '기타' : c.colors[0].replace('계열', '')
   const kept = changed ? [] : current.tags
-  const tags = species === 'dog' ? [...new Set([...kept, ...c.tags])] : kept
+  const tags = species === 'dog' && !photo ? [...new Set([...kept, ...c.tags])] : kept
   return { species, filters, tags }
 }

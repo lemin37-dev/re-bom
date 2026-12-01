@@ -97,11 +97,13 @@ def page_debug(query: AnimalQuery, result: SearchPage, *, env: str, data_mode: s
     text_search = query.vector is not None and query.vector.spec.kind == "text"
     if text_search:
         if query.image_vector is not None:
-            cut = (f"기준 유사도({ranking.TEXT_WEIGHT}×글 + {ranking.IMAGE_WEIGHT}×사진) ≥ {ranking.FUSED_THRESHOLD}")
+            cut = (f"기준 유사도({ranking.TEXT_WEIGHT}×글 + {ranking.IMAGE_WEIGHT}×사진) ≥ 최고값 − {ranking.FUSED_BELOW_TOP}")
         else:
-            cut = f"글 유사도 ≥ 최고값 − {ranking.TEXT_BELOW_TOP}"
-        order.append(f"임계치: {cut} 가 기본 노출 {result.main or 0}마리, 그 아래 {ranking.MORE_BAND} 가 더보기 "
-                     f"(각각 최대 {ranking.MAX_MAIN}). 그보다 낮거나 벡터 없는 공고·종료 공고는 빠짐")
+            cut = f"글 점수 ≥ 최고값 − {ranking.TEXT_BELOW_TOP}"
+        if query.neg_vector is not None:
+            cut += f" (글 점수 = 글 유사도 − {ranking.NEG_ALPHA} × 제외 말 유사도)"
+        order.append(f"임계치: {cut} 가 기본 노출 {result.main or 0}마리({ranking.MIN_MAIN}마리 미만이면 더보기에서 채움), "
+                     f"그 아래 {ranking.MORE_BAND} 가 더보기 (각각 최대 {ranking.MAX_MAIN}). 그보다 낮거나 벡터 없는 공고·종료 공고는 빠짐")
     step = 1
     if query.tags:
         order.append(f"{step}순위 태그 단계 all → some → unknown → other (모두 맞음 {result.matched or 0}마리)")

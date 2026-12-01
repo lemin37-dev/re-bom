@@ -8,8 +8,14 @@ export type RewriteConditions = {
   sex: 'M' | 'F' | null
   neuter: 'Y' | 'N' | null
   size: 'small' | 'medium' | 'large' | null
-  /** 강아지 62종 또는 고양이 공고 품종. 닮은 믹스견도 함께 찾음 */
+  /** 첫 품종 (조건 창은 품종 하나). 강아지 62종 또는 고양이 공고 품종 */
   breed: string | null
+  /** 뽑은 품종 전부 */
+  breeds: string[]
+  /** exact = 그 품종만, similar = 닮은 믹스견까지 ('같은·처럼·닮은'·믹스견이 붙은 문장) */
+  breedMode: 'exact' | 'similar' | null
+  /** 원하지 않는 것 ('피부병 없이' → 피부병). 검색 API exclude 로 보내면 순위를 내림 */
+  exclude: string[]
   /** 털색 계열 (예: '흰색계열') */
   colors: string[]
   /** 사진 태그 코드 (털·귀·눈매) */

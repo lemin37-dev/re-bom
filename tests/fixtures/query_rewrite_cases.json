@@ -7,11 +7,15 @@
    "sex": null,
    "neuter": null,
    "size": "small",
-   "breed": "보더콜리",
+   "breeds": [
+    "보더콜리"
+   ],
+   "breed_mode": "exact",
    "colors": [],
    "tags": [
     "fur.fluffy"
    ],
+   "exclude": [],
    "rest_text": "아파트에서 키우기 좋은, 어린 나이"
   },
   "expect": {
@@ -20,7 +24,11 @@
    "breed": "보더 콜리",
    "tags": [
     "fur.fluffy"
-   ]
+   ],
+   "breeds": [
+    "보더 콜리"
+   ],
+   "breed_mode": "exact"
   },
   "rest": "아파트에서 키우기 좋은, 어린 나이"
  },
@@ -34,11 +42,15 @@
    "sex": "M",
    "neuter": null,
    "size": null,
-   "breed": "진돗개",
+   "breeds": [
+    "진돗개"
+   ],
+   "breed_mode": "exact",
    "colors": [
     "흰색계열"
    ],
    "tags": [],
+   "exclude": [],
    "rest_text": ""
   },
   "expect": {
@@ -50,7 +62,11 @@
    "breed": "진도견",
    "colors": [
     "흰색계열"
-   ]
+   ],
+   "breeds": [
+    "진도견"
+   ],
+   "breed_mode": "exact"
   },
   "rest": ""
  },
@@ -62,9 +78,11 @@
    "sex": null,
    "neuter": "Y",
    "size": null,
-   "breed": null,
+   "breeds": [],
+   "breed_mode": null,
    "colors": [],
    "tags": [],
+   "exclude": [],
    "rest_text": "사람 잘 따르는 아이"
   },
   "expect": {
@@ -81,12 +99,14 @@
    "sex": null,
    "neuter": null,
    "size": null,
-   "breed": null,
+   "breeds": [],
+   "breed_mode": null,
    "colors": [],
    "tags": [
     "ear.prick",
     "eye.round"
    ],
+   "exclude": [],
    "rest_text": ""
   },
   "expect": {
@@ -109,9 +129,11 @@
    "sex": null,
    "neuter": null,
    "size": "large",
-   "breed": null,
+   "breeds": [],
+   "breed_mode": null,
    "colors": [],
    "tags": [],
+   "exclude": [],
    "rest_text": ""
   },
   "expect": {
@@ -132,9 +154,11 @@
    "sex": null,
    "neuter": null,
    "size": null,
-   "breed": null,
+   "breeds": [],
+   "breed_mode": null,
    "colors": [],
    "tags": [],
+   "exclude": [],
    "rest_text": "귀여운 아이"
   },
   "expect": {},
@@ -148,15 +172,23 @@
    "sex": "F",
    "neuter": null,
    "size": null,
-   "breed": "페르시안",
+   "breeds": [
+    "페르시안"
+   ],
+   "breed_mode": "exact",
    "colors": [],
    "tags": [],
+   "exclude": [],
    "rest_text": ""
   },
   "expect": {
    "species": "cat",
    "sex": "F",
-   "breed": "페르시안"
+   "breed": "페르시안",
+   "breeds": [
+    "페르시안"
+   ],
+   "breed_mode": "exact"
   },
   "rest": ""
  },
@@ -168,11 +200,13 @@
    "sex": null,
    "neuter": null,
    "size": "small",
-   "breed": null,
+   "breeds": [],
+   "breed_mode": null,
    "colors": [],
    "tags": [
     "fur.fluffy"
    ],
+   "exclude": [],
    "rest_text": ""
   },
   "expect": {
@@ -188,13 +222,15 @@
    "sex": null,
    "neuter": null,
    "size": null,
-   "breed": null,
+   "breeds": [],
+   "breed_mode": null,
    "colors": [
     "검정계열"
    ],
    "tags": [
     "fur.short"
    ],
+   "exclude": [],
    "rest_text": "산책 좋아하는"
   },
   "expect": {
@@ -216,14 +252,22 @@
    "sex": null,
    "neuter": null,
    "size": "small",
-   "breed": "말티즈",
+   "breeds": [
+    "말티즈"
+   ],
+   "breed_mode": "similar",
    "colors": [],
    "tags": [],
+   "exclude": [],
    "rest_text": "노견도 괜찮아요"
   },
   "expect": {
    "size": "small",
-   "breed": "말티즈"
+   "breed": "말티즈",
+   "breeds": [
+    "말티즈"
+   ],
+   "breed_mode": "similar"
   },
   "rest": "노견도 괜찮아요"
  },
@@ -237,13 +281,17 @@
    "sex": "X",
    "neuter": "U",
    "size": "huge",
-   "breed": "유니콘",
+   "breeds": [
+    "유니콘"
+   ],
+   "breed_mode": "exact",
    "colors": [
     "보라계열"
    ],
    "tags": [
     "ear.flat"
    ],
+   "exclude": [],
    "rest_text": "  목록   밖 "
   },
   "expect": {},
@@ -257,9 +305,13 @@
    "sex": null,
    "neuter": "N",
    "size": null,
-   "breed": "믹스견",
+   "breeds": [
+    "믹스견"
+   ],
+   "breed_mode": "exact",
    "colors": [],
    "tags": [],
+   "exclude": [],
    "rest_text": ""
   },
   "expect": {
@@ -267,5 +319,115 @@
    "neuter": "N"
   },
   "rest": ""
+ },
+ {
+  "text": "크림색 털에 사람을 잘 따르는 아이",
+  "answer": {
+   "species": null,
+   "regions": [],
+   "sex": null,
+   "neuter": null,
+   "size": null,
+   "breeds": [],
+   "breed_mode": null,
+   "colors": [
+    "기타"
+   ],
+   "tags": [],
+   "exclude": [],
+   "rest_text": "크림색 털에 사람을 잘 따르는 아이"
+  },
+  "expect": {
+   "colors": [
+    "흰색계열"
+   ]
+  },
+  "rest": "크림색 털에 사람을 잘 따르는 아이"
+ },
+ {
+  "text": "허스키 같은 활발한 아이",
+  "answer": {
+   "species": "dog",
+   "regions": [],
+   "sex": null,
+   "neuter": null,
+   "size": null,
+   "breeds": [
+    "허스키"
+   ],
+   "breed_mode": "similar",
+   "colors": [],
+   "tags": [],
+   "exclude": [],
+   "rest_text": "활발한 아이"
+  },
+  "expect": {
+   "species": "dog",
+   "breed": "시베리안 허스키",
+   "breeds": [
+    "시베리안 허스키"
+   ],
+   "breed_mode": "similar"
+  },
+  "rest": "활발한 아이"
+ },
+ {
+  "text": "피부병 없이 털이 깨끗한 소형견",
+  "answer": {
+   "species": "dog",
+   "regions": [],
+   "sex": null,
+   "neuter": null,
+   "size": "small",
+   "breeds": [],
+   "breed_mode": null,
+   "colors": [],
+   "tags": [],
+   "exclude": [
+    "피부병"
+   ],
+   "rest_text": "털이 깨끗한"
+  },
+  "expect": {
+   "species": "dog",
+   "size": "small",
+   "exclude": [
+    "피부병"
+   ]
+  },
+  "rest": "털이 깨끗한"
+ },
+ {
+  "text": "푸들이나 비숑처럼 복슬복슬한 아이",
+  "answer": {
+   "species": null,
+   "regions": [],
+   "sex": null,
+   "neuter": null,
+   "size": null,
+   "breeds": [
+    "푸들",
+    "비숑"
+   ],
+   "breed_mode": null,
+   "colors": [],
+   "tags": [
+    "fur.fluffy"
+   ],
+   "exclude": [],
+   "rest_text": "아이"
+  },
+  "expect": {
+   "breed": "푸들",
+   "breeds": [
+    "푸들",
+    "비숑 프리제"
+   ],
+   "breed_mode": "similar",
+   "tags": [
+    "fur.fluffy"
+   ]
+  },
+  "rest": "아이"
  }
 ]

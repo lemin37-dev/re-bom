@@ -21,6 +21,9 @@ TEMPLATE_DIR = Path(__file__).resolve().parent / "card_templates"
 NOT_TEMPLATES = ("lock", "golden")  # golden.json 과 golden_<버전>.json 은 예시 파일
 NOTE_SOURCES = ("special_mark", "info_text")  # info_text 는 비어 있으면 special_mark 를 쓴다
 PARAMS: dict[str, type] = {"size_small_max_inclusive": bool, "note_source": str, "allow_soci": bool}
+# 없어도 되는 params. tag_tasks = 카드에 넣을 태그 작업(없으면 셋 다). A3 는 성격만 넣는다(12-01)
+OPTIONAL_PARAMS: dict[str, type] = {"tag_tasks": list}
+TAG_TASKS = ("photo_trait", "text_personality", "text_health")
 TOP_KEYS = {"template_version", "description", "fields", "separator", "tail", "params"}
 
 
@@ -118,6 +121,13 @@ class Template:
         return any(f["value"] == "tags" for f in self.content["fields"])
 
     @property
+    def tag_tasks(self) -> tuple[str, ...]:
+        """카드에 넣을 태그 작업. 태그 항목이 없는 템플릿은 ()."""
+        if not self.uses_tags:
+            return ()
+        return tuple(self.params.get("tag_tasks", TAG_TASKS))
+
+    @property
     def note_from_info_text(self) -> bool:
         return self.params["note_source"] == "info_text"
 
@@ -166,12 +176,16 @@ def validate(content: Any, version: str) -> None:
     if not isinstance(content["separator"], str) or not content["separator"]:
         problems.append("separator 는 비어 있지 않은 글자여야 함")
     params = content["params"]
-    if not isinstance(params, dict) or set(params) != set(PARAMS):
-        problems.append(f"params 는 {sorted(PARAMS)} 를 모두 가져야 함")
+    if not isinstance(params, dict) or not set(PARAMS) <= set(params) or set(params) - set(PARAMS) - set(OPTIONAL_PARAMS):
+        problems.append(f"params 는 {sorted(PARAMS)} 를 모두 가져야 함 (더 쓸 수 있는 것: {sorted(OPTIONAL_PARAMS)})")
     else:
-        problems += [f"params.{k} 는 {t.__name__} 여야 함" for k, t in PARAMS.items() if type(params[k]) is not t]
+        types = PARAMS | OPTIONAL_PARAMS
+        problems += [f"params.{k} 는 {types[k].__name__} 여야 함" for k in params if type(params[k]) is not types[k]]
         if params["note_source"] not in NOTE_SOURCES:
             problems.append(f"params.note_source 는 {NOTE_SOURCES} 중 하나")
+        tasks = params.get("tag_tasks", list(TAG_TASKS))
+        if isinstance(tasks, list) and (not tasks or len(set(tasks)) != len(tasks) or set(tasks) - set(TAG_TASKS)):
+            problems.append(f"params.tag_tasks 는 {TAG_TASKS} 중 겹치지 않는 1개 이상")
     if problems:
         raise TemplateError(f"{version}: " + "; ".join(problems))
 

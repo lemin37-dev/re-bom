@@ -52,6 +52,10 @@ IMAGE_TYPES = ("image/jpeg", "image/png", "image/webp", "image/gif")
 KIND_LABEL = {"text": "글", "image": "사진"}
 
 
+EXCLUDE = Query(None, max_length=200, description="원하지 않는 것, 쉼표로 여러 개 (질의 리라이트의 exclude, 예: 피부병,질병). "
+                "글 점수에서 0.3 × 그 말과의 유사도를 빼서 순위를 내린다(공고를 빼지는 않음). text 가 있을 때만 쓴다")
+
+
 def filters(
     species: Literal["dog", "cat", "etc"] | None = None,
     state: Literal["protect", "ended"] | None = None,
@@ -76,6 +80,7 @@ def filters(
     sort: Literal["latest", "notice_end"] = "latest",
     page: int = Query(1, ge=1),
     size: int = Query(20, ge=1, le=100),
+    offset: int | None = Query(None, ge=0, description="시작 위치(0부터). 주면 page 대신 쓴다 (예: 첫 화면 20건 뒤 offset=20&size=8)"),
 ) -> AnimalQuery:
     regions = tuple(t.strip() for t in (region or "").split(",") if t.strip())
     breed_names = breeds.parse_names(breed)
@@ -91,7 +96,7 @@ def filters(
         species=species, state=state, sex=sex, neuter=neuter, breeds=breed_names,
         similar=breeds.similar_of(breed_names) if with_similar else (), colors=colors, regions=regions, shelter=shelter, q=q,
         age_min=age_min, age_max=age_max, weight_min=weight_min, weight_lt=weight_lt,
-        tags=tag_groups, sort=sort, page=page, size=size,
+        tags=tag_groups, sort=sort, page=page, size=size, offset=offset,
     )
 
 
@@ -139,10 +144,17 @@ def create_app(settings: Settings | None = None,
             log.exception("질의 임베딩 실패 (%s)", kind)
             raise HTTPException(status_code=503, detail="질의를 임베딩하지 못했습니다. 잠시 뒤 다시 시도해 주세요.") from None
 
+    def negative(r: AnimalRepository, request: Request, exclude: str | None):
+        """exclude('피부병,질병') → 글 벡터 하나(말을 띄어 이어 붙임). 없으면 None. 부정 처리(ranking.NEG_ALPHA)용."""
+        terms = [t.strip() for t in (exclude or "").split(",") if t.strip()]
+        if not terms:
+            return None
+        return embed(r, "text", request.app.state.embedder.text, " ".join(terms))
+
     def page_of(r: AnimalRepository, query: AnimalQuery, text_as_words: str | None = None) -> AnimalPage:
         """text_as_words: sample 모드에서 문장을 단어 포함(q)으로 바꿨을 때 그 문장 (dev 모드 설명용)."""
         result = r.search(query)
-        start, today = (query.page - 1) * query.size, date.today()
+        start, today = query.start, date.today()
         items = []
         for i, x in enumerate(result.rows):
             tags = x["_tags"] if "_tags" in x else r.tags_of(x["desertionNo"])  # db 모드는 한 번에 읽어 둔다
@@ -177,9 +189,10 @@ def create_app(settings: Settings | None = None,
         text: str | None = Query(
             None, max_length=200,
             description="문장으로 찾기 (예: 겁이 많지만 사람을 좋아하는 아이). 보호중 공고의 글 벡터와 가까운 순. "
-                        "가장 가까운 공고의 유사도 − 0.03 위가 기본 노출(main), 그 아래 0.03 이 더보기, 각각 최대 500 "
-                        "(serving/ranking.py). sample 모드는 벡터가 없어 q 와 같은 단어 포함으로 거른다",
+                        "가장 가까운 공고의 점수 − 0.03 위가 기본 노출(main, 20건 미만이면 더보기에서 채움), 그 아래 0.03 이 "
+                        "더보기, 각각 최대 500 (serving/ranking.py). sample 모드는 벡터가 없어 q 와 같은 단어 포함으로 거른다",
         ),
+        exclude: str | None = EXCLUDE,
         r: AnimalRepository = Depends(repo),
     ) -> AnimalPage:
         as_words = None
@@ -187,7 +200,8 @@ def create_app(settings: Settings | None = None,
             if settings.data_mode == DataMode.SAMPLE:
                 query, as_words = replace(query, q=text), text
             else:
-                query = replace(query, vector=embed(r, "text", request.app.state.embedder.text, text))
+                query = replace(query, vector=embed(r, "text", request.app.state.embedder.text, text),
+                                neg_vector=negative(r, request, exclude))
         return page_of(r, query, as_words)
 
     @app.get("/animals/places", response_model=PlaceList, response_model_by_alias=True)
@@ -211,18 +225,20 @@ def create_app(settings: Settings | None = None,
     )
     async def photo_search(request: Request, query: AnimalQuery = Depends(filters),
                            text: str | None = Query(None, max_length=200, description="사진과 함께 쓴 문장 (선택)"),
+                           exclude: str | None = EXCLUDE,
                            r: AnimalRepository = Depends(repo)) -> AnimalPage:
         """사진으로 찾기. 본문에 사진 파일을 그대로 보낸다(Content-Type: image/*). 필터는 GET /animals 와 같다.
         - 사진만: 공고마다 가장 닮은 사진 칸의 거리로 줄 세운다(임계치 없음).
-        - 사진 + 문장(text, db 모드): z합 글 0.7 · 사진 0.3 으로 줄 세우고, 기준 유사도(0.7×글 + 0.3×사진) ≥ 0.75 가
-          기본 노출(main), 0.72~0.75 가 더보기, 각각 최대 500 (serving/ranking.py)."""
+        - 사진 + 문장(text, db 모드): z합 글 0.4 · 사진 0.6 으로 줄 세우고, 기준 유사도(0.4×글 + 0.6×사진)의
+          최고값 − 0.03 위가 기본 노출(main, 20건 미만이면 더보기에서 채움), 그 아래 0.03 이 더보기, 각각 최대 500
+          (serving/ranking.py). 생김새(털색·털·귀·눈매·품종)는 사진이 대신하므로 화면은 그 조건을 보내지 않는다."""
         data = await request.body()
         if not data:
             raise HTTPException(status_code=422, detail="사진이 비어 있습니다.")
         image = embed(r, "image", request.app.state.embedder.image, data)
         if text and text.strip() and settings.data_mode == DataMode.DB:
             words = embed(r, "text", request.app.state.embedder.text, text)
-            return page_of(r, replace(query, vector=words, image_vector=image))
+            return page_of(r, replace(query, vector=words, image_vector=image, neg_vector=negative(r, request, exclude)))
         return page_of(r, replace(query, vector=image))
 
     @app.get("/tags", response_model=TagCatalog, response_model_by_alias=True)

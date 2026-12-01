@@ -67,9 +67,16 @@ class AnimalQuery:
     vector: QueryVector | None = None
     # 글+사진 검색일 때 사진 벡터 (vector 는 글 벡터). z합 0.7:0.3 으로 줄 세운다
     image_vector: QueryVector | None = None
+    # 부정 처리: 질의 리라이트가 뽑은 '원하지 않는 것'(exclude) 을 글로 임베딩한 벡터. 글 점수에서 0.3 × 유사도를 뺀다
+    neg_vector: QueryVector | None = None
     sort: SortKey = "latest"
     page: int = 1
     size: int = 20
+    offset: int | None = None  # 시작 위치. 주면 page 대신 쓴다 (첫 화면 20건 뒤 8건씩 더 볼 때)
+
+    @property
+    def start(self) -> int:
+        return self.offset if self.offset is not None else (self.page - 1) * self.size
 
 
 @dataclass(frozen=True)
@@ -246,7 +253,7 @@ class SampleRepository:
             ranked.sort(key=lambda x: MATCH_RANK[x[1]])  # 안정 정렬이라 같은 단계 안에서는 고른 정렬이 유지된다
             hits = [r for r, _ in ranked]
             matched = sum(1 for _, m in ranked if m == "all")
-        start = (query.page - 1) * query.size
+        start = query.start
         return SearchPage(len(hits), hits[start : start + query.size], matched, excluded)
 
     def get(self, desertion_no: str) -> dict[str, Any] | None:
