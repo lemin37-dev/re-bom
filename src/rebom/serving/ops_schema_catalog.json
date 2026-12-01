@@ -5461,9 +5461,9 @@
      "pk": false
     },
     {
-     "example": "null",
+     "example": "parsed_single",
      "notNull": false,
-     "note": "값 보류 사유: missing · ambiguous · ambiguous_unit · over_100kg_unverified. 정상이면 null",
+     "note": "몸무게 정제 상태. 정상: parsed_single · parsed_range · parsed_grams. 보류: missing · ambiguous · ambiguous_unit · over_100kg_unverified · non_positive_weight",
      "pk": false
     },
     {

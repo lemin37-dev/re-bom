@@ -25,6 +25,8 @@ def parse_weight(weight, species_name=None):
     )
     if gram_match:
         number = float(gram_match.group(1).replace(",", ".")) / 1000
+        if number <= 0:
+            return None, None, "non_positive_weight"
         return number, number, "parsed_grams"
 
     if re.search(r"[gG]", value):
@@ -40,12 +42,16 @@ def parse_weight(weight, species_name=None):
 
     if re.fullmatch(r"\d+(?:\.\d+)?", value):
         number = float(value)
+        if number <= 0:
+            return None, None, "non_positive_weight"
         if species in _SMALL_ANIMALS and number > 100:
             return None, None, "over_100kg_unverified"
         return number, number, "parsed_single"
 
     if re.fullmatch(r"\d+(?:\.\d+)?~\d+(?:\.\d+)?", value):
         minimum, maximum = map(float, value.split("~"))
+        if minimum <= 0:
+            return None, None, "non_positive_weight"
         if minimum <= maximum:
             if species in _SMALL_ANIMALS and maximum > 100:
                 return None, None, "over_100kg_unverified"
