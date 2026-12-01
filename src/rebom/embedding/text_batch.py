@@ -68,11 +68,18 @@ def _snapshot(table, name: str, cutoff: tuple[datetime, bool] | None):
     return snapshot
 
 
+def _names(row) -> set[str]:
+    """태그 행이 불리는 버전 이름들: 레지스트리 이름(version)과 옛 질문지 이름(prompt_version).
+    11-25 에 글 태그 행의 version 이 'text_health@1' 처럼 채워졌지만, 그 전에 등록된 text_embedding@1~3 설정은
+    tag_versions 에 옛 이름('text-health-v1')을 담고 있다(등록 설정은 config_hash 로 고정이라 못 바꿈). 둘 다 같은 태그다."""
+    return {name for name in (row.get("version"), row.get("prompt_version")) if name}
+
+
 def _check_tag_sources(tags, versions: dict[str, str]) -> None:
     """이 버전의 태그인데 모르는 source 면 멈춘다. 그대로 두면 태그가 카드에서 오류 없이 빠진다."""
     unknown = sorted({
         (row["task"], str(row["source"])) for row in tags
-        if (row.get("version") or row["prompt_version"]) == versions.get(row["task"])
+        if versions.get(row["task"]) in _names(row)
         and row["source"] not in TAG_SOURCES[row["task"]][0]
     })
     if unknown:
@@ -84,7 +91,7 @@ def renamed_tags(tags, versions: dict[str, str]) -> dict[str, list[str]]:
     태그 버전 이름이 바뀐 경우다. 그대로 두면 카드에서 그 태그가 오류 없이 빠진다."""
     found = defaultdict(set)
     for row in tags:
-        found[row["task"]].add(row.get("version") or row["prompt_version"])
+        found[row["task"]].update(_names(row))
     return {task: sorted(found[task]) for task, version in sorted(versions.items())
             if found[task] and version not in found[task]}
 
@@ -99,7 +106,7 @@ def _tag_index(tags, versions: dict[str, str]):
         sources, subject_type = TAG_SOURCES[task]
         if row["source"] not in sources or row["subject_type"] != subject_type:
             continue
-        if (row.get("version") or row["prompt_version"]) != version:
+        if version not in _names(row):
             continue
         index[(task, row["subject_key"], row["source_hash"])].add(row["tag_code"])
     return index

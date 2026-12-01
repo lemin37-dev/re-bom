@@ -305,7 +305,7 @@ def test_embedding_and_sync_use_one_gold_env():
     assert "RDS_SYNC_GOLD_ENV" not in src
 
 
-def test_text_embedding_plan_uses_same_run_ready_publication_without_writing(monkeypatch):
+def test_text_embedding_writes_same_run_ready_publication(monkeypatch):
     source = DAG_FILE.read_text(encoding="utf-8")
     publisher = next(
         {kw.arg: kw.value for kw in node.keywords}
@@ -326,7 +326,9 @@ def test_text_embedding_plan_uses_same_run_ready_publication_without_writing(mon
     assert ast.literal_eval(publisher["do_xcom_push"]) is True
     assert publish_args[publish_args.index("--publish-output") + 1] == "/airflow/xcom/return.json"
     assert "silver_gold_publish >> embed_text" in source
-    assert plan_args[0] == "embed-text" and "--write" not in plan_args
+    assert plan_args[0] == "embed-text" and "--write" in plan_args  # 12-01: 계획만 하던 task 를 쓰기로
+    assert int(plan_args[plan_args.index("--limit") + 1]) >= 1000  # 하루 새·바뀐 카드보다 넉넉한 상한
+    assert "embed_text >> sync_text_vector" in source  # 이번 실행의 글 벡터까지 RDS 에 올린다
     assert plan_args[plan_args.index("--publish-id") + 1] == (
         "{{ ti.xcom_pull(task_ids='silver_gold_publish')['publish_id'] }}"
     )
