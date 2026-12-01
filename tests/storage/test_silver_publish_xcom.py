@@ -20,18 +20,19 @@ def test_only_confirmed_publication_writes_xcom(mode, tmp_path, monkeypatch):
     spec = importlib.util.spec_from_file_location("silver_publish_cli", path)
     cli = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(cli)
+    config = cli.get_silver_environment("test")
 
     output = tmp_path / "xcom" / "return.json"
     run_id = "20261125T030005-5c7541"
     publish_id = f"silver_{run_id}"
     record = {
         "publish_id": publish_id, "bronze_run_id": run_id, "notice_run_id": run_id,
-        "photo_run_id": "photo-run", "notice_table": "silver.notice", "photo_table": "silver.photo",
+        "photo_run_id": "photo-run", "notice_table": config.notice_table, "photo_table": config.image_table,
         "status": "READY", "notice_snapshot_id": 11, "photo_snapshot_id": 22,
         "published_at": "2026-11-25T03:30:00+09:00",
     }
     objects = {
-        "photos/photo-run.json": {
+        f"{config.photo_journal_prefix}/photo-run.json": {
             "run_id": "photo-run", "manifest_key": "photo-manifest", "manifest_status": "ok",
             "processing_status": "APPLIED", "needs_review": False, "failed_count": 0,
             "snapshot_checksum": "test-checksum", "current_snapshot_id": 22,
@@ -54,7 +55,7 @@ def test_only_confirmed_publication_writes_xcom(mode, tmp_path, monkeypatch):
         objects["state/rescue_state.json"] = {}
 
     if mode == "reuse":
-        objects[f"publish/{publish_id}.json"] = record
+        objects[f"{config.publish_prefix}/{publish_id}.json"] = record
 
     def get_object(*, Bucket, Key):
         if mode == "state_denied" and Key == "state/rescue_state.json":
@@ -95,8 +96,7 @@ def test_only_confirmed_publication_writes_xcom(mode, tmp_path, monkeypatch):
     monkeypatch.setattr(cli, "save_publish_record_s3", save)
     monkeypatch.setattr(sys, "argv", [
         str(path), "--bronze-run-id", run_id, "--photo-run-id", "photo-run",
-        "--notice-table", "silver.notice", "--photo-table", "silver.photo",
-        "--photo-prefix", "photos", "--publish-prefix", "publish",
+        "--environment", "test",
         "--pod-auth", "--publish", "--publish-output", str(output),
     ])
 

@@ -8,6 +8,7 @@ import boto3
 from botocore.exceptions import ClientError
 
 from rebom.storage.silver.aws_catalog import get_aws_catalog
+from rebom.storage.silver.environment_config import get_silver_environment
 from rebom.storage.silver.publish_log import (
     assess_publish_readiness,
     build_publish_record,
@@ -28,26 +29,50 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--bronze-run-id", required=True)
     parser.add_argument("--photo-run-id")
-    parser.add_argument("--notice-table", required=True)
-    parser.add_argument("--photo-table", required=True)
+    parser.add_argument("--environment", choices=("test", "prod"))
+    parser.add_argument("--notice-table")
+    parser.add_argument("--photo-table")
     parser.add_argument(
         "--bucket", default="rebom-data-559987919299"
     )
     parser.add_argument(
-        "--notice-prefix", default="silver/rebom/journal"
+        "--notice-prefix"
     )
     parser.add_argument(
         "--photo-prefix",
-        default="bench_tmp/b-storage-test/journals/photo_auto_runs",
     )
     parser.add_argument("--profile", default="rebom-seoul")
     parser.add_argument("--pod-auth", action="store_true")
     parser.add_argument("--publish-id")
-    parser.add_argument("--publish-prefix", default="silver/rebom/publish")
+    parser.add_argument("--publish-prefix")
     parser.add_argument("--publish", action="store_true")
     parser.add_argument("--publish-output", type=Path, help="Write the confirmed publish ID as JSON")
 
     args = parser.parse_args()
+
+    config = get_silver_environment(args.environment or "test")
+
+    expected = {
+        "notice_table": config.notice_table,
+        "photo_table": config.image_table,
+        "notice_prefix": config.s3_state_prefix,
+        "photo_prefix": config.photo_journal_prefix,
+        "publish_prefix": config.publish_prefix,
+    }
+
+    if args.bucket != "rebom-data-559987919299":
+        raise RuntimeError("SILVER_PUBLISH_BUCKET_MISMATCH")
+
+    for field, value in expected.items():
+        supplied = getattr(args, field)
+
+        if supplied is not None and supplied != value:
+            raise RuntimeError(
+                f"SILVER_PUBLISH_ENV_MISMATCH: {field}"
+            )
+
+        setattr(args, field, value)
+
     if args.publish_output is not None and not args.publish:
         parser.error("--publish-output requires --publish")
 
@@ -428,11 +453,34 @@ def main():
 
         print("BRONZE_RUN_ORDER: PASS")
 
+        sequence_options = {}
+
+        if args.environment == "prod":
+            from rebom.storage.silver.cutover_guard import (
+                load_cutover_baseline, ensure_after_cutover,
+            )
+
+            baseline = load_cutover_baseline(
+                s3,
+                args.bucket,
+                config.migration_record_key,
+            )
+
+            ensure_after_cutover(
+                args.bronze_run_id,
+                baseline["bronze_run_id"],
+            )
+
+            sequence_options["sequence_floor"] = baseline[
+                "previous_publish_seq"
+            ]
+
         record["publish_seq"] = reserve_publish_seq(
             s3,
             args.bucket,
             args.publish_prefix,
             args.publish_id,
+            **sequence_options,
         )
 
         saved = save_publish_record_s3(

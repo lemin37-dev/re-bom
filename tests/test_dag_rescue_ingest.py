@@ -38,11 +38,41 @@ def _pod_tasks() -> dict[str, dict[str, ast.expr]]:
 
 
 def _constants() -> dict[str, str]:
-    """DAG 파일 맨 위의 문자열 상수 (예: BRONZE_RUN_ID)."""
     out = {}
+
+    def resolve(node):
+        if isinstance(node, ast.Constant):
+            return node.value
+
+        if isinstance(node, ast.Name):
+            return out[node.id]
+
+        if isinstance(node, ast.Compare):
+            if len(node.ops) == 1 and isinstance(node.ops[0], ast.Eq):
+                return resolve(node.left) == resolve(node.comparators[0])
+
+        if isinstance(node, ast.IfExp):
+            branch = node.body if resolve(node.test) else node.orelse
+            return resolve(branch)
+
+        raise ValueError("UNSUPPORTED_CONSTANT_EXPRESSION")
+
     for node in _tree().body:
-        if isinstance(node, ast.Assign) and isinstance(node.value, ast.Constant) and isinstance(node.value.value, str):
-            out.update({t.id: node.value.value for t in node.targets if isinstance(t, ast.Name)})
+        if not isinstance(node, ast.Assign):
+            continue
+
+        try:
+            value = resolve(node.value)
+        except (ValueError, KeyError):
+            continue
+
+        if isinstance(value, str):
+            out.update({
+                target.id: value
+                for target in node.targets
+                if isinstance(target, ast.Name)
+            })
+
     return out
 
 
@@ -302,8 +332,15 @@ def test_text_embedding_plan_uses_same_run_ready_publication_without_writing():
     )
     for option in ("--gold-env", "--silver-env"):
         assert plan_args[plan_args.index(option) + 1] == "test"
+    from rebom.storage.silver.environment_config import get_silver_environment
+
+    publish_env = publish_args[publish_args.index("--environment") + 1]
+    silver_config = get_silver_environment(publish_env)
+
+    assert publish_env == "test"
+    assert plan_args[plan_args.index("--silver-env") + 1] == publish_env
     assert plan_args[plan_args.index("--publish-prefix") + 1] == (
-        publish_args[publish_args.index("--publish-prefix") + 1]
+        silver_config.publish_prefix
     )
     assert plan_args[plan_args.index("--publish-bucket") + 1] == publish_args[publish_args.index("--bucket") + 1]
 

@@ -114,9 +114,18 @@ def test_real_runner_reuses_immutable_prepared_snapshot_after_schema_evolution(
     history = catalog.create_table("test.history", schema=pa.schema([
         (field, pa.string()) for field in runner.HISTORY_KEYS
     ]))
-    monkeypatch.setattr(runner, "NOTICE_NAME", "test.notice")
-    monkeypatch.setattr(runner, "HISTORY_NAME", "test.history")
-    monkeypatch.setattr(runner, "get_tables", lambda: (
+    from dataclasses import replace
+
+    config = replace(
+        runner.get_silver_environment("test"),
+        notice_table="test.notice",
+        history_table="test.history",
+    )
+
+    monkeypatch.setattr(
+        runner, "get_silver_environment", lambda environment: config
+    )
+    monkeypatch.setattr(runner, "get_tables", lambda environment: (
         catalog, catalog.load_table("test.notice"), catalog.load_table("test.history"),
     ))
     monkeypatch.setattr(runner, "prepare_new", lambda *a, **kw: pytest.fail("must reuse PREPARED"))
