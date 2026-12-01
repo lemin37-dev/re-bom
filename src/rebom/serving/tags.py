@@ -5,13 +5,13 @@
 넣지 않는다(docs/data_contract.md 13.2, 11/17 결정). 고양이 태그는 고양이 특성에 맞게 따로 만들 예정이다. 그때 tag_codes 에
 코드를 더하고(강아지 코드와 겹치지 않게) TAG_SETS["cat"] 에 범주를 채우면 된다.
 
-태그는 거르는 조건이 아니라 순서다. 고른 범주마다(범주 안은 하나라도 맞으면 맞음) 아이의 태그를 맞음·반대·정보 없음으로
-보고, 아래 순서로 앞에 둔다. 태그가 없거나 다른 아이도 결과에 남는다(모델 태그가 틀리거나 비어 있을 수 있어서).
+태그는 보조 필터다(2026-11-30 결정, 지시서 7-1). 고른 범주마다(범주 안은 하나라도 맞으면 맞음) 아이의 태그를
+맞음·다름·정보 없음으로 본다. exclusive 범주에서 고른 것과 다른 태그가 붙은 아이는 결과에서 빼고, 태그가 없는 아이는
+남긴다(태깅이 안 됐거나 모델이 답하지 않았을 수 있어서). 남은 아이는 아래 순서로 앞에 둔다.
   all     고른 범주가 모두 맞음
   some    일부 범주만 맞음
   unknown 고른 범주의 태그가 없음 (태그 없는 아이, 다른 축종 포함)
-  other   태그는 있는데 고른 것과 다름
-exclusive 범주(강아지 털: 복슬복슬·짧은 털은 서로 반대)는 고른 것과 다른 태그가 붙은 아이를 결과에서 뺀다.
+  other   태그는 있는데 고른 것과 다름 (exclusive 가 아닌 범주만. 지금 강아지 범주는 모두 exclusive)
 """
 from __future__ import annotations
 
@@ -39,12 +39,11 @@ class Category:
 TAG_SETS: dict[Species, tuple[Category, ...]] = {
     "dog": (
         Category("fur", "털", ("fur.fluffy", "fur.short"), exclusive=True),
-        Category("ear", "귀 모양", ("ear.drop", "ear.semi", "ear.prick")),
-        Category("eye", "눈매", ("eye.round", "eye.sharp")),
+        Category("ear", "귀 모양", ("ear.drop", "ear.semi", "ear.prick"), exclusive=True),
+        Category("eye", "눈매", ("eye.round", "eye.sharp"), exclusive=True),
     ),
     "cat": (),  # 고양이 태그 세트는 준비 중
 }
-RECOMMENDED_COUNT = 4
 
 TagMatch = Literal["all", "some", "unknown", "other"]
 MATCH_RANK: dict[str, int] = {"all": 0, "some": 1, "unknown": 2, "other": 3}
@@ -75,7 +74,7 @@ def parse_tags(text: str | None) -> TagGroups:
 
 
 def tag_match(animal_tags: frozenset[str], groups: TagGroups) -> TagMatch | None:
-    """고른 태그에 대한 이 아이의 단계. 털이 반대라서 결과에서 뺄 아이는 None."""
+    """고른 태그에 대한 이 아이의 단계. exclusive 범주의 태그가 고른 것과 달라 결과에서 뺄 아이는 None."""
     matched = conflicted = 0
     for group in groups:
         category = _CATEGORY_OF[next(iter(group))]
@@ -126,7 +125,7 @@ def chips(codes: Iterable[str]) -> list[dict]:
 
 
 def catalog(species: Species, counts: Mapping[str, int]) -> dict:
-    """그 종의 범주별 상세 태그와 추천 태그. counts 는 태그별 동물 수(보호중). 태그 세트가 없는 종은 범주가 비어 있다."""
+    """그 종의 범주별 상세 태그. counts 는 태그별 동물 수(보호중). 태그 세트가 없는 종은 범주가 비어 있다."""
     cats = TAG_SETS[species]
     categories = [
         {
@@ -136,9 +135,7 @@ def catalog(species: Species, counts: Mapping[str, int]) -> dict:
         }
         for c in cats
     ]
-    codes = [code for c in cats for code in c.codes]
-    ranked = sorted((code for code in codes if counts.get(code, 0) > 0), key=lambda c: (-counts[c], codes.index(c)))
-    return {"species": species, "categories": categories, "recommended": ranked[:RECOMMENDED_COUNT]}
+    return {"species": species, "categories": categories}
 
 
 def count_tags(tag_sets: Iterable[frozenset[str]]) -> Counter:

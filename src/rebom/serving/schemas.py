@@ -50,7 +50,7 @@ class FilterHit(_Model):
 class TagCheck(_Model):
     category: str  # fur / ear / eye
     label: str
-    exclusive: bool  # True 면 반대일 때 결과에서 뺀다 (지금은 털만)
+    exclusive: bool  # True 면 다른 태그가 붙었을 때 결과에서 뺀다 (지금 강아지 범주는 모두)
     picked: list[str]  # 고른 태그
     have: list[str]  # 이 아이의 그 범주 태그
     result: Literal["match", "other", "unknown"]  # 맞음 / 다름 / 정보 없음
@@ -82,7 +82,7 @@ class QueryVectorInfo(_Model):
 
 
 class SimilarityStats(_Model):
-    """질의 벡터와의 similarity 분포. 필터를 통과한 공고 전체 기준(털 반대 제외 전)."""
+    """질의 벡터와의 similarity 분포. 필터를 통과한 공고 전체 기준(다른 태그 제외 전)."""
 
     scored: int  # 거리가 있는 공고 수
     missing: int  # 거리가 없는 공고 수 (벡터 없음 또는 종료 공고). 이 공고들은 맨 뒤
@@ -207,7 +207,6 @@ class TagCategory(_Model):
 class TagCatalog(_Model):
     species: str  # dog / cat
     categories: list[TagCategory]  # 이 종의 태그 세트. 아직 없는 종은 빈 목록
-    recommended: list[str]  # 추천 태그 코드 (보호중 동물이 많은 순)
 
 
 class BreedOption(_Model):

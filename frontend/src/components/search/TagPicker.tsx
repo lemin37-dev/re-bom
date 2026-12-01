@@ -7,7 +7,7 @@ import { useSearch } from '@/providers/SearchProvider'
 import type { TagOption } from '@/types/tags'
 
 /**
- * 사진 태그로 찾기: 추천 태그 → 큰 범주를 눌러 상세 태그 고르기 → 고른 태그.
+ * 사진 태그로 찾기: 큰 범주를 눌러 상세 태그 고르기 → 고른 태그.
  * 검색 탭(강아지·고양이)의 태그 세트를 보여 줍니다(고양이 태그 세트는 준비 중). 태그를 누르면 바로 다시 검색합니다.
  * 웹은 검색 카드 아래, 앱은 검색 박스 안에 놓이며 compact 로 크기만 맞춥니다.
  */
@@ -20,7 +20,6 @@ export function TagPicker({ compact = false }: { compact?: boolean }) {
   if (!catalogs) return null
   const catalog = catalogs[species]
   const categories = catalog?.categories ?? []
-  const recommended = catalog?.recommended ?? []
 
   const byCode = new Map<string, TagOption>(categories.flatMap(c => c.tags.map(t => [t.code, t] as const)))
   const openCategory = categories.find(c => c.key === open)
@@ -40,11 +39,6 @@ export function TagPicker({ compact = false }: { compact?: boolean }) {
 
     {!categories.length && <p className="tag-empty">고양이 태그는 준비 중이에요. 고양이 특성에 맞는 태그를 따로 만들고 있어요.</p>}
 
-    {recommended.length > 0 && <div className="tag-row tag-recommended">
-      <span className="tag-row-label">추천</span>
-      <div className="tag-chips">{recommended.map(code => byCode.get(code)).filter(t => t !== undefined).map(chip)}</div>
-    </div>}
-
     {categories.length > 0 && <div className="tag-row">
       <span className="tag-row-label">범주</span>
       <div className="tag-chips">
@@ -61,7 +55,7 @@ export function TagPicker({ compact = false }: { compact?: boolean }) {
 
     {openCategory && <div className="tag-panel" id={panelId} role="group" aria-label={`${openCategory.label} 상세 태그`}>
       <div className="tag-chips">{openCategory.tags.map(chip)}</div>
-      <p>고른 태그가 맞는 아이부터 보여 드려요. 같은 범주에서 여러 개를 고르면 그중 하나만 맞아도 돼요. 털은 고른 것과 반대인 아이만 빼요.</p>
+      <p>고른 것과 다른 태그가 붙은 아이는 빼고, 맞는 아이부터 보여 드려요. 태그가 아직 없는 아이는 뒤에 남겨요. 같은 범주에서 여러 개를 고르면 그중 하나만 맞아도 돼요.</p>
     </div>}
 
     {tags.length > 0 && <div className="tag-row tag-selected">

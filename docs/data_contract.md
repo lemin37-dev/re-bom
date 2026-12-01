@@ -701,3 +701,11 @@ python -m rebom.tagging.run_text_tags select --profile <프로필> --run-id <id>
 - **중성화** `GET /animals?neuter=Y|N`: `service_notice.neuter_code`. 모름(`U`)은 고를 수 없다.
 - **목록** `GET /breeds?species=dog|cat`: 품종마다 보호중인 아이 수 `count` 와 닮은 보호중 믹스견 수 `similarCount`. 강아지는 62종 빈도순, 고양이는 보호중 공고 품종 원문을 많은 순(`similarCount` 0).
 - 닮은 품종은 필터 안에서만 쓰고 상세 화면에는 보이지 않는다(지시서 7-4).
+
+### 16.6 검색 API 보조 필터 — 털색·털·귀·눈매 [2026-12-01, 11/30 작업 지시서 1절·7-1·7-2]
+
+보조 필터는 고른 것과 **다른** 값이 확인된 아이만 빼고, 정보가 없는 아이(태깅 전이거나 모델이 답하지 않음, 털색 원문이 비어 있음)는 남긴다.
+
+- **털색** `GET /animals?color=흰색계열,갈색계열`: `service_notice.color_tag`(공고 `colorCd` 를 정제 단계 `cleaning/color.py` 가 파싱한 계열 배열)와 하나라도 겹치면 남긴다. 값은 `흰색계열·검정계열·갈색계열·노랑계열·회색계열·기타`(DBML `color_group`), 밖이면 422. sample 모드는 같은 파서로 `colorCd` 를 읽는다.
+- **털·귀·눈매** `GET /animals?tags=`: 사진 태그(`serving/tags.py` `TAG_SETS`). 범주가 모두 `exclusive` 라 고른 범주에 다른 태그가 붙은 아이는 빼고, 그 범주 태그가 없는 아이는 남긴다. 같은 범주 안은 하나라도 맞으면 맞음. 남은 아이는 모두 맞음(`all`) → 일부 맞음(`some`) → 정보 없음(`unknown`) 순으로 앞에 둔다. 이전(11/23)에는 털만 뺐고 귀·눈매는 순서만 정했다.
+- 무늬(`color_pattern`)는 필터로 만들지 않는다(1절).
