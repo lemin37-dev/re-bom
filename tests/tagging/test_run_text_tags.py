@@ -271,6 +271,30 @@ def test_version_option_parses_and_defaults_to_registered():
             rtt.registered_versions(bad)
 
 
+def test_version_option_accepts_comma_list_for_dag_params():
+    """DAG params 한 칸(versions)으로 넘기려고 쉼표 목록도 받는다 (dags/text_tags.py)."""
+    assert rtt.registered_versions(["text_personality@1,text_health@1"]) == rtt.REGISTERED
+    assert rtt.registered_versions([" text_personality@2 , text_health@1 "]) == {P: "text_personality@2", H: "text_health@1"}
+    assert rtt.registered_versions([""]) == rtt.REGISTERED
+    with pytest.raises(ValueError):
+        rtt.registered_versions(["text_health@2,text_health@3"])
+
+
+def test_run_warns_when_targets_exceed_max_texts(tmp_path, monkeypatch, capsys):
+    """상한은 비용 안전장치: 넘치면 경고를 남기고 상한만큼만 한다(나머지는 다음 실행)."""
+    targets = [rtt.Target("1", rtt.text_hash("순함"), "순함", (P, H)), rtt.Target("2", rtt.text_hash("겁 많음"), "겁 많음", (P, H))]
+    path = tmp_path / "targets.json"
+    path.write_text(json.dumps({"versions": rtt.REGISTERED, "items": [t.__dict__ | {"tasks": list(t.tasks)} for t in targets]},
+                               ensure_ascii=False), encoding="utf-8")
+    monkeypatch.setattr(rtt, "_clients", lambda args: (None, None))
+    assert rtt.main(["run", "--targets", str(path), "--local-out", str(tmp_path / "out"), "--max-texts", "1", "--dry-run"]) == 0
+    out = capsys.readouterr()
+    assert "상한 초과: 요청 2번 중 1번만 처리" in out.err
+    assert "요청 1번" in out.out
+    assert rtt.main(["run", "--targets", str(path), "--local-out", str(tmp_path / "out"), "--max-texts", "0", "--dry-run"]) == 0
+    assert "상한 초과" not in capsys.readouterr().err
+
+
 def test_run_follows_target_file_versions():
     saved = {P: "text_personality@2", H: "text_health@1"}
     assert rtt.run_versions([], saved) == saved  # select 때 정한 버전을 따른다
