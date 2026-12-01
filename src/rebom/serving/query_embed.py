@@ -4,15 +4,20 @@
 - 사진: prep.to_jpeg(EXIF 회전·RGB·긴 변 1024·JPEG 90). Gold 사진 임베딩과 같은 전처리다.
 - 정규화는 하지 않는다. 코사인 거리는 벡터 크기와 상관없다.
 검색 API 는 요청마다 기다리므로 요청 1번 5초, 재요청 2번(gemini.GeminiEmbedder 설명)으로 부른다.
+키는 검색 질의 임베딩 전용 OpenRouter 키(SEARCH_EMBED_KEY_ENV, OpenRouter 키 이름 rebom-search-embed-prod)만 쓴다.
+Gold 임베딩 배치의 GEMINI_API_KEY 로 넘어가지 않는다(검색·배치 비용을 나눠 보려고, 2026-12-01 결정).
 """
 from __future__ import annotations
 
 from typing import Any, Callable, Protocol, Sequence
 
+from rebom.common.openrouter import load_key
 from rebom.embedding import gemini, prep
 from rebom.serving.repository import QueryVector, VectorSpec, VectorUnavailable
 
 MAX_IMAGE_BYTES = 10 * 1024 * 1024
+SEARCH_EMBED_KEY_ENV = "OPENROUTER_KEY_SEARCH_EMBED"
+USAGE_TAG = "rebom-search-embed"  # OpenRouter 사용 기록의 user (누가 부른 요청인지)
 
 
 class Embedder(Protocol):
@@ -26,7 +31,12 @@ class BadQueryImage(ValueError):
 
 
 def default_embedder(dim: int) -> Embedder:
-    return gemini.GeminiEmbedder(dim=dim, timeout=5, max_retries=2)
+    """검색 질의 임베딩 키로 OpenRouter(google/gemini-embedding-2)를 부르는 임베더. 키가 없으면 RuntimeError."""
+    key = load_key(SEARCH_EMBED_KEY_ENV)
+    if not gemini.is_openrouter_key(key):
+        raise RuntimeError(f"{SEARCH_EMBED_KEY_ENV} 는 OpenRouter 키(sk-or-...)여야 합니다")
+    client = gemini.OpenRouterClient(key, timeout=5, user=USAGE_TAG)
+    return gemini.GeminiEmbedder(dim=dim, client=client, timeout=5, max_retries=2)
 
 
 class QueryEmbedder:
@@ -44,10 +54,10 @@ class QueryEmbedder:
         if spec.dim not in self._by_dim:
             try:
                 self._by_dim[spec.dim] = self._factory(spec.dim)
-            except RuntimeError as exc:  # 키 없음·Secrets Manager 권한 없음 (gemini.load_api_key)
+            except RuntimeError as exc:  # 키 없음 (default_embedder)
                 raise VectorUnavailable(
-                    f"Gemini 키를 읽지 못했습니다({exc}). 사람에게 API 파드가 {gemini.DEFAULT_SECRET_ID}"
-                    "(또는 REBOM_GEMINI_SECRET_ID)를 읽을 수 있게 해 달라고 요청해 주세요.") from None
+                    f"검색 임베딩 키를 읽지 못했습니다({exc}). 사람에게 {SEARCH_EMBED_KEY_ENV} 에 OpenRouter 키 "
+                    "rebom-search-embed-prod 를 넣어 달라고 요청해 주세요(PC 는 .env, 배포는 Secret rebom-search).") from None
         return self._by_dim[spec.dim]
 
     def text(self, spec: VectorSpec, text: str) -> QueryVector:

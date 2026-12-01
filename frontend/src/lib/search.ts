@@ -1,7 +1,8 @@
 import type { AnimalSearchParams } from '@/lib/api'
 import type { Animal } from '@/types/animal'
-import { filterKeys } from '@/data/filters'
+import { filterKeys, filtersFor } from '@/data/filters'
 import type { Filters, SearchSpecies, SortOption } from '@/types/filters'
+import type { QueryRewrite } from '@/types/rewrite'
 import { TAG_MATCH_ORDER } from '@/types/tags'
 
 /** 화면의 지역 묶음 → 시·도 이름에 들어가는 단어 */
@@ -45,4 +46,31 @@ export function sortToParam(sort: SortOption): AnimalSearchParams['sort'] {
 export function availableFirstOrder(list: Animal[], isAvailable: (a: Animal) => boolean) {
   const rank = (a: Animal) => (a.tagMatch ? TAG_MATCH_ORDER.indexOf(a.tagMatch) : 0)
   return [...list].sort((a, b) => rank(a) - rank(b) || Number(isAvailable(b)) - Number(isAvailable(a)))
+}
+
+const SIZE_OPTION = { small: '소형 10kg 미만', medium: '중형 10~25kg', large: '대형 25kg 이상' } as const
+const SEX_OPTION = { M: '수컷', F: '암컷' } as const
+const NEUTER_OPTION = { Y: '중성화 함', N: '중성화 안 함' } as const
+
+export type SearchConditions = { species: SearchSpecies; filters: Filters; tags: string[] }
+
+/**
+ * 문장에서 뽑은 조건(Query Rewrite)을 지금 탭·조건·태그 위에 덮어씁니다. 뽑힌 칸만 바꾸고 나머지는 그대로 둡니다.
+ * 조건 창은 지역·털색을 하나만 고르므로 첫 번째 값만 씁니다. 품종은 닮은 믹스견도 함께 찾습니다.
+ */
+export function applyRewrite({ conditions: c }: QueryRewrite, current: SearchConditions): SearchConditions {
+  const species = c.species ?? current.species
+  const changed = species !== current.species
+  const base = changed ? filtersFor(species, current.filters) : current.filters
+  const filters: Filters = { ...base }
+  const region = Object.entries(REGION_WORDS).find(([, words]) => c.regions.some(r => words.includes(r)))?.[0]
+  if (region) filters.region = region
+  if (c.sex) filters.gender = SEX_OPTION[c.sex]
+  if (c.neuter) filters.neuter = NEUTER_OPTION[c.neuter]
+  if (c.size && filterKeys[species].includes('size')) filters.size = SIZE_OPTION[c.size]
+  if (c.breed) { filters.breed = c.breed; filters.withSimilar = species === 'dog' ? 'Y' : '' }
+  if (c.colors.length) filters.color = c.colors[0] === '기타' ? '기타' : c.colors[0].replace('계열', '')
+  const kept = changed ? [] : current.tags
+  const tags = species === 'dog' ? [...new Set([...kept, ...c.tags])] : kept
+  return { species, filters, tags }
 }

@@ -220,6 +220,25 @@ class BreedCatalog(_Model):
     breeds: list[BreedOption]
 
 
+class RewriteConditions(_Model):
+    species: str | None = None  # dog / cat
+    regions: list[str] = []  # 시·도 (예: 경기)
+    sex: str | None = None  # M / F
+    neuter: str | None = None  # Y / N
+    size: str | None = None  # small / medium / large (개만)
+    breed: str | None = None  # 강아지 62종 또는 고양이 공고 품종. 검색은 닮은 믹스견도 함께(with_similar)
+    colors: list[str] = []  # 털색 계열
+    tags: list[str] = []  # 사진 태그 코드 (털·귀·눈매)
+
+
+class QueryRewriteOut(_Model):
+    conditions: RewriteConditions
+    rest_text: str  # 조건을 뺀 남은 문장. 글 벡터 검색에 쓰고, 비면 조건만으로 찾는다
+    source: str  # model / fallback (원문 그대로)
+    reason: str | None = None  # fallback 이유: empty / no_key / model_error / bad_answer
+    version: dict  # prompt · model · provider · effort
+
+
 class Health(_Model):
     status: str
     data_mode: str

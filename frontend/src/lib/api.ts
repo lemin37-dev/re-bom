@@ -2,6 +2,7 @@ import type { Animal, AnimalShelter, ShelterSummary, SizeLabel, Species } from '
 import type { BreedCatalog } from '@/types/breeds'
 import type { SearchSpecies } from '@/types/filters'
 import type { PageDebug, RankDebug } from '@/types/rank'
+import type { QueryRewrite } from '@/types/rewrite'
 import type { PhotoTag, TagCatalog, TagMatch, TagSpecies } from '@/types/tags'
 
 /**
@@ -166,6 +167,11 @@ export async function fetchAnimal(id: string, signal?: AbortSignal) {
 
 export async function fetchTagCatalog(species: TagSpecies, signal?: AbortSignal) {
   return getJson<TagCatalog>(`/tags?species=${species}`, signal)
+}
+
+/** 검색창 문장을 조건과 남은 문장으로 나눔. 실패해도 200 (source=fallback) */
+export async function fetchQueryRewrite(text: string, signal?: AbortSignal) {
+  return getJson<QueryRewrite>(`/query/rewrite?${new URLSearchParams({ text })}`, signal)
 }
 
 export async function fetchBreedCatalog(species: SearchSpecies, signal?: AbortSignal) {
