@@ -233,7 +233,7 @@ class DbRepository:
         if query.vector:
             order = f"v.dist ASC NULLS LAST, {order}"
         select = f"SELECT n.desertion_no, {'v.dist' if query.vector else 'NULL::float8'} AS dist "                  f"FROM service_notice n {join} WHERE {cond} ORDER BY {order}"
-        start = (query.page - 1) * query.size
+        start = query.start
         if not query.tags:
             total = self._rows(f"SELECT count(*) AS n FROM service_notice n WHERE {cond}", args)[0]["n"]
             rows = self._rows(f"{select} LIMIT %s OFFSET %s", [*join_args, *args, *order_args, query.size, start])
@@ -258,11 +258,15 @@ class DbRepository:
         tjoin, targs = vector_join(query.vector, "vt")
         ijoin, iargs = vector_join(query.image_vector, "vi")
         idist = "vi.dist" if query.image_vector else "NULL::float8"
-        rows = self._rows(f"SELECT n.desertion_no, vt.dist AS tdist, {idist} AS idist FROM service_notice n "
-                          f"{tjoin} {ijoin} WHERE {cond} ORDER BY {order}", [*targs, *iargs, *args, *order_args])
+        njoin, nargs = vector_join(query.neg_vector, "vn")  # 부정(exclude) 글 벡터와의 거리
+        ndist = "vn.dist" if query.neg_vector else "NULL::float8"
+        rows = self._rows(f"SELECT n.desertion_no, vt.dist AS tdist, {idist} AS idist, {ndist} AS ndist FROM service_notice n "
+                          f"{tjoin} {ijoin} {njoin} WHERE {cond} ORDER BY {order}",
+                          [*targs, *iargs, *nargs, *args, *order_args])
         sims = [(r["desertion_no"], None if r["tdist"] is None else 1 - float(r["tdist"]),
                  None if r["idist"] is None else 1 - float(r["idist"])) for r in rows]
-        ranked = ranking.rank(sims, "fused" if query.image_vector else "text")
+        neg = {r["desertion_no"]: 1 - float(r["ndist"]) for r in rows if r.get("ndist") is not None}
+        ranked = ranking.rank(sims, "fused" if query.image_vector else "text", neg)
         matched, excluded, tags = None, 0, None
         if query.tags:
             tags = self._tags([r.no for r in ranked])
@@ -276,7 +280,7 @@ class DbRepository:
             step_of = {r.no: m for r, m in steps}
             matched = sum(1 for r in ranked if step_of[r.no] == "all")  # 상한을 건 뒤 실제로 보이는 수
         main = sum(1 for r in ranked if r.tier == "main")
-        start = (query.page - 1) * query.size
+        start = query.start
         # _similarity 는 임계치를 건 기준 유사도(글만 = 글 유사도)
         page = [{"desertion_no": r.no, "dist": 1 - r.base} for r in ranked[start:start + query.size]]
         return SearchPage(len(ranked), self._with_tags(page, tags), matched, excluded, main)

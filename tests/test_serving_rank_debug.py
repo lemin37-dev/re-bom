@@ -117,7 +117,7 @@ def test_dev_db_text_search_shows_distance_and_model(db_app):
     debug = body["debug"]
     assert debug["dataMode"] == "db" and debug["vector"] == {
         "kind": "text", "version": "text_embedding@3", "model": "gemini-embedding-2", "dim": DIM}
-    assert debug["order"][1].startswith("임계치: 글 유사도 ≥ 최고값 − 0.03") and "기본 노출 1마리" in debug["order"][1]
+    assert debug["order"][1].startswith("임계치: 글 점수 ≥ 최고값 − 0.03") and "기본 노출 1마리" in debug["order"][1]
     assert debug["order"][2] == "1순위 글 벡터 코사인 거리 가까운 순"
     assert debug["similarity"] == {"scored": 2, "missing": 1, "top": 0.9, "nthRank": 100, "nth": None, "median": 0.75}
 

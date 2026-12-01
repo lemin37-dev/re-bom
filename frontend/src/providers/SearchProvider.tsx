@@ -1,7 +1,7 @@
 'use client'
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { allFilters, filtersFor, initialFilters, initialSpecies, PAGE_SIZE } from '@/data/filters'
+import { allFilters, filtersFor, FIRST_PAGE_SIZE, initialFilters, initialSpecies, PAGE_SIZE } from '@/data/filters'
 import { isAvailable } from '@/lib/animal'
 import { ApiError, fetchAnimals, fetchQueryRewrite, type AnimalSearchParams } from '@/lib/api'
 import { applyRewrite, availableFirstOrder, filtersToParams, sortToParam, type SearchConditions } from '@/lib/search'
@@ -17,6 +17,8 @@ type SearchState = {
   setQuery: (value: string) => void
   /** 첨부 사진 미리보기 blob URL. 검색하면 사진 벡터로 줄 세움(문장보다 우선) */
   photo: string | null
+  /** 사진이 붙어 있으면 생김새(품종·털색·털·귀·눈매)는 사진이 대신 봄: 조건 창·태그에서 고를 수 없고 보내지 않음 */
+  photoCovers: boolean
   setPhoto: (file: File | null) => void
   filters: Filters
   setFilters: (value: Filters) => void
@@ -97,7 +99,8 @@ export function SearchProvider({ children }: { children: ReactNode }) {
   const [map, setMap] = useState(false)
   const [centerFilter, setCenterFilter] = useState<CenterFilter | null>(null)
   // 검색 버튼을 누른 시점의 검색어·조건 (입력 중인 값과 구분)
-  const [submitted, setSubmitted] = useState<{ query: string; filters: Filters; tags: string[]; photo: File | null; seq: number }>({ query: '', filters: initialFilters, tags: [], photo: null, seq: 0 })
+  // exclude: 문장에서 뽑은 '원하지 않는 것'(Query Rewrite). 문장 검색 순위를 내린다
+  const [submitted, setSubmitted] = useState<{ query: string; filters: Filters; tags: string[]; exclude: string[]; photo: File | null; seq: number }>({ query: '', filters: initialFilters, tags: [], exclude: [], photo: null, seq: 0 })
 
   // 불러온 결과는 어떤 조건(key)으로 받았는지와 함께 둡니다. key가 지금 조건과 다르면 '불러오는 중'입니다.
   type Result = { key: string; items: Animal[]; total: number; matched: number | null; main: number | null; debug: PageDebug | null; page: number; error: string | null }
@@ -113,8 +116,10 @@ export function SearchProvider({ children }: { children: ReactNode }) {
   const params = useMemo<AnimalSearchParams>(() => ({
     state: 'protect',
     sort: sortToParam(sort),
-    size: PAGE_SIZE,
-    ...(centerFilter ? { shelter: centerFilter.regNo } : searched ? { ...filtersToParams(species, submitted.filters), q: submitted.query, tags: submitted.tags } : { species }),
+    size: FIRST_PAGE_SIZE,
+    ...(centerFilter ? { shelter: centerFilter.regNo } : searched
+      ? { ...filtersToParams(species, submitted.filters, !!submitted.photo), q: submitted.query, tags: submitted.photo ? [] : submitted.tags, exclude: submitted.exclude }
+      : { species }),
   }), [sort, centerFilter, searched, submitted, species])
   const searchPhoto = !centerFilter && searched ? submitted.photo : null
   const key = `${JSON.stringify(params)}#${submitted.seq}#${retrySeq}#${searchPhoto ? 'photo' : ''}`
@@ -137,11 +142,12 @@ export function SearchProvider({ children }: { children: ReactNode }) {
     const controller = new AbortController()
     moreAbort.current = controller
     setLoadingMore(true)
-    fetchAnimals({ ...params, page: result.page + 1 }, controller.signal, searchPhoto)
+    // 첫 화면 20건 뒤로는 불러온 수부터 8건씩
+    fetchAnimals({ ...params, page: undefined, offset: result.items.length, size: PAGE_SIZE }, controller.signal, searchPhoto)
       .then(res => setResult(prev => prev.key !== key ? prev : { ...prev, items: [...prev.items, ...res.items.filter(a => !prev.items.some(p => p.id === a.id))], total: res.total, page: prev.page + 1 }))
       .catch(e => { if (!controller.signal.aborted) setResult(prev => ({ ...prev, error: e instanceof ApiError ? e.message : '목록을 더 불러오지 못했어요.' })) })
       .finally(() => setLoadingMore(false))
-  }, [loadingMore, searching, params, result.page, key, searchPhoto])
+  }, [loadingMore, searching, params, result.items.length, key, searchPhoto])
 
   const items = result.items
   const total = result.total
@@ -158,23 +164,25 @@ export function SearchProvider({ children }: { children: ReactNode }) {
     if (text !== undefined) setQuery(text)
     const base: SearchConditions = { species, filters: nextFilters ?? filters, tags: nextTags ?? tags }
     const photo = photoFile
-    const submit = (next: SearchConditions, sentence: string) => {
+    const submit = (next: SearchConditions, sentence: string, exclude: string[] = []) => {
       setSpecies(next.species)
       setFilters(next.filters)
       setTags(next.tags)
-      setSubmitted(prev => ({ query: sentence, filters: next.filters, tags: next.tags, photo, seq: prev.seq + 1 }))
+      setSubmitted(prev => ({ query: sentence, filters: next.filters, tags: next.tags, exclude, photo, seq: prev.seq + 1 }))
       setSearched(true)
     }
     const seq = ++rewriteSeq.current
     if (!q.trim()) { setRewriting(false); submit(base, q); return }
     setRewriting(true)
     fetchQueryRewrite(q)
-      .then(rw => rw.source === 'model' ? { next: applyRewrite(rw, base), sentence: rw.restText } : { next: base, sentence: q })
-      .catch(() => ({ next: base, sentence: q }))
-      .then(({ next, sentence }) => {
+      .then(rw => rw.source === 'model'
+        ? { next: applyRewrite(rw, base, !!photo), sentence: rw.restText, exclude: rw.conditions.exclude ?? [] }
+        : { next: base, sentence: q, exclude: [] as string[] })
+      .catch(() => ({ next: base, sentence: q, exclude: [] as string[] }))
+      .then(({ next, sentence, exclude }) => {
         if (seq !== rewriteSeq.current) return // 그사이 다시 검색했으면 버림
         setRewriting(false)
-        submit(next, sentence)
+        submit(next, sentence, exclude)
       })
   }
 
@@ -199,7 +207,7 @@ export function SearchProvider({ children }: { children: ReactNode }) {
   }
 
   const value: SearchState = {
-    query, setQuery, photo, setPhoto: setPhotoFile, filters, setFilters, sort, setSort,
+    query, setQuery, photo, photoCovers: photoFile !== null, setPhoto: setPhotoFile, filters, setFilters, sort, setSort,
     tags,
     species, chooseSpecies,
     toggleTag: code => refine(tags.includes(code) ? tags.filter(t => t !== code) : [...tags, code]),

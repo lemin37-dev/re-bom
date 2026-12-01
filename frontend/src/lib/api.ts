@@ -81,9 +81,13 @@ export type AnimalSearchParams = {
   weightLt?: number
   /** 사진 태그 코드 (예: ['ear.drop', 'fur.fluffy']). 같은 범주 안은 하나라도, 범주끼리는 모두 맞아야 함 */
   tags?: string[]
+  /** 원하지 않는 것 (Query Rewrite 의 exclude). 문장 검색에서 그 말과 비슷한 아이의 순위를 내림 */
+  exclude?: string[]
   sort?: 'latest' | 'notice_end'
   page?: number
   size?: number
+  /** 시작 위치(0부터). 주면 page 대신 씀 (첫 화면 20건 뒤 8건씩) */
+  offset?: number
 }
 
 export class ApiError extends Error {
@@ -140,14 +144,16 @@ function toQuery(p: AnimalSearchParams) {
   set('weight_min', p.weightMin)
   set('weight_lt', p.weightLt)
   set('tags', p.tags?.join(','))
+  set('exclude', p.exclude?.join(','))
   set('sort', p.sort)
   set('page', p.page)
   set('size', p.size)
+  set('offset', p.offset)
   return q.toString()
 }
 
-/** photo 가 있으면 사진 검색에 문장도 함께 보낸다(문장+사진은 글 0.7 · 사진 0.3 으로 결합, 사진만은 사진 거리 순). 없으면 문장은 글 벡터로.
- * 문장이 있으면 API 가 임계치로 기본 노출·더보기만 돌려준다(docs/search_threshold_v0.1_20261128.md). */
+/** photo 가 있으면 사진 검색에 문장도 함께 보낸다(문장+사진은 글 0.4 · 사진 0.6 으로 결합, 사진만은 사진 거리 순). 없으면 문장은 글 벡터로.
+ * 문장이 있으면 API 가 임계치로 기본 노출(최소 20건)·더보기만 돌려준다(docs/search_threshold_v0.2_20261201.md). */
 export async function fetchAnimals(params: AnimalSearchParams, signal?: AbortSignal, photo?: File | null) {
   const page = photo
     ? await postPhoto<ApiPage>(`/animals/photo-search?${toQuery(params)}`, photo, signal)

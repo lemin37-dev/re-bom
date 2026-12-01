@@ -56,3 +56,5 @@ export function filtersForSuggestion(text: string, filters: Filters): Filters {
 }
 
 export const PAGE_SIZE = 8
+/** 첫 화면에 불러올 수. 그 뒤는 PAGE_SIZE(8)씩 더 불러옴 (12-01 결정: 기본 노출 최소 20건과 맞춤) */
+export const FIRST_PAGE_SIZE = 20

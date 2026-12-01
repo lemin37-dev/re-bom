@@ -42,6 +42,7 @@ class FakeDb:
     def __init__(self, dist, idist=None):
         self.dist = dist  # desertion_no → 거리 (None 이면 벡터 없음). 넣은 순서가 거리 순
         self.idist = idist or {}  # 글+사진 검색의 사진 거리
+        self.ndist = {}  # 부정(exclude) 글 벡터와의 거리
         self.calls = []
         qc = {"model_id": "gemini-embedding-2", "dim": DIM}
         self.active = {"text_embedding": ("text_embedding@3", qc), "image_embedding": ("image_embedding@1", qc)}
@@ -61,8 +62,8 @@ class FakeDb:
         if sql.startswith("SELECT count(*)"):
             return [{"n": len(self.dist)}]
         if "AS tdist" in sql:  # 글 벡터 검색(임계치): 필터 통과 전체의 글·사진 거리
-            return [{"desertion_no": no, "tdist": d, "idist": self.idist.get(no) if "vi.dist" in sql else None}
-                    for no, d in self.dist.items()]
+            return [{"desertion_no": no, "tdist": d, "idist": self.idist.get(no) if "vi.dist" in sql else None,
+                     "ndist": self.ndist.get(no) if "vn.dist" in sql else None} for no, d in self.dist.items()]
         if "AS dist" in sql:
             has_vec = "v.dist" in sql
             hits = [{"desertion_no": no, "dist": d if has_vec else None} for no, d in self.dist.items()]
@@ -75,6 +76,14 @@ class FakeDb:
 @pytest.fixture()
 def db():
     return FakeDb({"1001": 0.1, "1002": 0.4, "1003": None})
+
+
+@pytest.fixture()
+def no_fill(monkeypatch):
+    """최소 20건 채우기를 끈다 (기본 노출·더보기 경계만 보는 테스트)."""
+    from rebom.serving import ranking
+
+    monkeypatch.setattr(ranking, "MIN_MAIN", 0)
 
 
 @pytest.fixture()
@@ -97,7 +106,7 @@ def _jpeg(color=(200, 50, 50), noise=True):
     return out.getvalue()
 
 
-def test_text_search_embeds_query_and_ranks_by_similarity(app, db):
+def test_text_search_embeds_query_and_ranks_by_similarity(app, db, no_fill):
     # 유사도 0.9·0.88 은 최고값 − 0.03(0.87) 위 → 기본 노출, 0.855 는 더보기(0.84~0.87), 0.8·벡터 없음은 빠짐
     db.dist = {"1005": None, "1004": 0.2, "1003": 0.145, "1002": 0.12, "1001": 0.1}
     body = TestClient(app).get("/animals", params={"text": "겁 많은 아이", "species": "dog"}).json()
@@ -149,7 +158,7 @@ def test_tags_rank_first_then_similarity(app, db):
     assert page.matched == 1 and page.main == 2
 
 
-def test_more_tier_stays_after_main_even_if_tags_match(app, db):
+def test_more_tier_stays_after_main_even_if_tags_match(app, db, no_fill):
     # 1002 는 태그가 맞지만 더보기 구간(0.855)이라 태그가 안 맞는 기본 노출(1001) 뒤
     db.dist = {"1001": 0.1, "1002": 0.145}
     repo = app.state.repo
@@ -158,17 +167,18 @@ def test_more_tier_stays_after_main_even_if_tags_match(app, db):
     assert [r["desertionNo"] for r in page.rows] == ["1001", "1002"] and page.main == 1
 
 
-def test_text_and_photo_fuse_with_z_sum(app, db):
-    # 글 0.75·사진 0.95 (기준 0.81, z 2.87) / 글 0.80·사진 0.75 (기준 0.785, z 1.89) / 글 0.70·사진 0.80 (기준 0.73 → 더보기)
+def test_text_and_photo_fuse_with_z_sum(app, db, no_fill):
+    # 기준 = 0.4×글 + 0.6×사진: 1002 0.4×0.75+0.6×0.95 = 0.87 / 1001 0.4×0.80+0.6×0.85 = 0.83 / 1003 0.4×0.70+0.6×0.88 = 0.808
+    # 최고 0.87 − 0.03 = 0.84 위가 기본 노출(1002), 0.81~0.84 가 더보기(1001), 1003 은 빠짐
     db.dist = {"1001": 0.20, "1002": 0.25, "1003": 0.30}
-    db.idist = {"1001": 0.25, "1002": 0.05, "1003": 0.20}
+    db.idist = {"1001": 0.15, "1002": 0.05, "1003": 0.12}
     r = TestClient(app).post("/animals/photo-search", params={"text": "흰색 진도 믹스"}, content=_jpeg(),
                              headers={"Content-Type": "image/png"})
     assert r.status_code == 200, r.text
     body = r.json()
-    assert [i["desertionNo"] for i in body["items"]] == ["1002", "1001", "1003"]
-    assert [i["similarity"] for i in body["items"]] == [0.81, 0.785, 0.73]
-    assert body["main"] == 2 and body["total"] == 3
+    assert [i["desertionNo"] for i in body["items"]] == ["1002", "1001"]
+    assert [i["similarity"] for i in body["items"]] == [0.87, 0.83]
+    assert body["main"] == 1 and body["total"] == 2
     sql, args = next(c for c in db.calls if "AS tdist" in c[0])
     assert "vi.dist AS idist" in sql and args[1] == "text_embedding@3" and args[3] == "image_embedding@1"
 
@@ -244,3 +254,30 @@ def test_repository_without_vector_query_has_no_join():
     repo._rows = db.rows
     repo.search(AnimalQuery())
     assert all("LEFT JOIN" not in sql for sql, _ in db.calls)
+
+
+def test_fewer_than_twenty_main_are_filled_from_more(app, db):
+    """기본 노출이 20건 미만이면 더보기에서 기준 유사도 순으로 채워 main 에 센다."""
+    db.dist = {"1001": 0.1, "1002": 0.12, "1003": 0.145, "1004": 0.2}  # 0.9·0.88 기본, 0.855 더보기, 0.8 빠짐
+    body = TestClient(app).get("/animals", params={"text": "겁 많은 아이"}).json()
+    assert [i["desertionNo"] for i in body["items"]] == ["1001", "1002", "1003"] and body["main"] == 3
+
+
+def test_exclude_embeds_terms_and_lowers_matching_notices(app, db, no_fill):
+    """부정: exclude 말을 글로 임베딩해 그 유사도의 0.3 배를 글 점수에서 뺀다. 공고는 빼지 않고 순위만 내린다."""
+    db.dist = {"1001": 0.10, "1002": 0.12}  # 글 유사도 0.90 · 0.88
+    db.ndist = {"1001": 0.70, "1002": 0.90}  # '피부병' 유사도 0.30 · 0.10 → 점수 0.81 · 0.85
+    r = TestClient(app).get("/animals", params={"text": "털이 깨끗한", "exclude": "피부병, 질병"})
+    body = r.json()
+    assert [i["desertionNo"] for i in body["items"]] == ["1002", "1001"] and body["main"] == 1  # 1001 은 더보기로 내려감
+    assert app.state.embedder._by_dim[DIM].texts == ["task: search result | query: 털이 깨끗한",
+                                                      "task: search result | query: 피부병 질병"]
+    sql, args = next(c for c in db.calls if "AS tdist" in c[0])
+    assert "vn.dist AS ndist" in sql and args.count("text_embedding@3") == 2
+
+
+def test_offset_starts_page_at_that_position(app, db, no_fill):
+    """첫 화면 20건 뒤 8건씩: offset 을 주면 page 대신 그 위치부터 size 만큼."""
+    db.dist = {"1001": 0.10, "1002": 0.11, "1003": 0.12}
+    body = TestClient(app).get("/animals", params={"text": "겁 많은 아이", "offset": 1, "size": 1}).json()
+    assert [i["desertionNo"] for i in body["items"]] == ["1002"]

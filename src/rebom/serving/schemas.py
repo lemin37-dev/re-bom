@@ -226,9 +226,12 @@ class RewriteConditions(_Model):
     sex: str | None = None  # M / F
     neuter: str | None = None  # Y / N
     size: str | None = None  # small / medium / large (개만)
-    breed: str | None = None  # 강아지 62종 또는 고양이 공고 품종. 검색은 닮은 믹스견도 함께(with_similar)
+    breed: str | None = None  # 첫 품종 (조건 창은 품종 하나). breed_mode 가 similar 면 닮은 믹스견도 함께(with_similar)
     colors: list[str] = []  # 털색 계열
     tags: list[str] = []  # 사진 태그 코드 (털·귀·눈매)
+    breeds: list[str] = []  # 뽑은 품종 전부
+    breed_mode: str | None = None  # exact(그 품종만) / similar(닮은 믹스견까지)
+    exclude: list[str] = []  # 원하지 않는 것. 검색 GET /animals 의 exclude 로 보내면 순위를 내린다
 
 
 class QueryRewriteOut(_Model):

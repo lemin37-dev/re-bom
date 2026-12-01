@@ -1,0 +1,26 @@
+{
+  "template_version": "A3",
+  "description": "필터로 거르는 항목(품종·나이·성별·중성화·체중/크기·털색 계열·털/귀/눈매 태그·건강정보 이름표)을 뺀 카드: 공고 털색 원문 + 성격 태그 + 특징 글. 12-01 결정(docs/search_threshold_v0.2_20261201.md)",
+  "fields": [
+    {
+      "value": "color_raw",
+      "text": "털색 {}"
+    },
+    {
+      "value": "tags"
+    }
+  ],
+  "separator": ", ",
+  "tail": {
+    "value": "note",
+    "text": ". 특징: {}"
+  },
+  "params": {
+    "size_small_max_inclusive": false,
+    "note_source": "info_text",
+    "allow_soci": false,
+    "tag_tasks": [
+      "text_personality"
+    ]
+  }
+}

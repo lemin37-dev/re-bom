@@ -132,17 +132,19 @@ def build_cards(notices, photos, tags, template: str, versions: dict[str, str]) 
         jev_hash = text_tag_hash(row)
         values = []
         used_versions = {}
-        if spec.uses_tags:
+        if "photo_trait" in spec.tag_tasks:
             traits = sorted(index.get(("photo_trait", photo_hash, photo_hash), ()))
             for code in traits:
                 if code in TAGS:
                     values.append((PHOTO_LABELS[code.partition(".")[0]], TAGS[code].label))
                     used_versions["photo_trait"] = versions["photo_trait"]
+        if "text_personality" in spec.tag_tasks:
             personality = index.get(("text_personality", notice, jev_hash), ())
             labels = [label for code, label in PERSONALITY.items() if f"personality.{code}" in personality]
             if labels:
                 values.append(("성격", "·".join(labels)))
                 used_versions["text_personality"] = versions["text_personality"]
+        if "text_health" in spec.tag_tasks:
             health = index.get(("text_health", notice, jev_hash), ())
             if len(health) == 1:
                 label = HEALTH.get(next(iter(health)))
@@ -231,8 +233,8 @@ def run(catalog, gold, silver, version: str, *, limit: int, write: bool, embedde
         or any(not isinstance(value, str) or not value for value in versions.values())
     ):
         raise ValueError("tag_versions must map supported tag tasks to version strings")
-    if spec.uses_tags and set(versions) != TAG_SOURCES.keys():
-        raise ValueError(f"{template} requires versions for photo_trait, text_personality and text_health")
+    if spec.uses_tags and set(versions) != set(spec.tag_tasks):
+        raise ValueError(f"{template} requires versions for {', '.join(spec.tag_tasks)}")
     fingerprint = verify_template(catalog, gold, config, write=write)
     if limit < 1:
         raise ValueError("limit must be positive")

@@ -79,15 +79,15 @@ def write(folder: Path, version: str, change=None, lock=True, base="A2"):
 
 
 def test_new_template_needs_only_a_file_and_a_lock(folder):
-    """A3: 문구·순서·항목은 파일만으로 바꾼다 (코드 수정 없음)."""
+    """새 템플릿(A4): 문구·순서·항목은 파일만으로 바꾼다 (코드 수정 없음)."""
     def change(c):
         c["fields"] = [{"value": "tags"}, {"value": "breed", "text": "품종 {}"}, {"value": "sex", "map": {"M": "남아", "F": "여아"}}]
         c["tail"] = {"value": "note", "text": " / {}"}
 
-    write(folder, "A3", change)
-    assert ct.available(folder) == ("A1", "A2", "A3")
+    write(folder, "A4", change)
+    assert ct.available(folder) == ("A1", "A2", "A3", "A4")
     row = {"kindNm": "믹스견", "sexCd": "F", "weight": "3(Kg)", "specialMark": "순함 010-1234-5678"}
-    assert ct.render(ct.load_from(folder, "A3"), row, [("털", "복슬복슬")]) == "털 복슬복슬, 품종 믹스견, 여아 / 순함 [번호]"
+    assert ct.render(ct.load_from(folder, "A4"), row, [("털", "복슬복슬")]) == "털 복슬복슬, 품종 믹스견, 여아 / 순함 [번호]"
     a2 = ct.render(ct.load_from(folder, "A2"), row, [("털", "복슬복슬")])
     assert a2 == "믹스견, 암컷, 3kg 소형, 털 복슬복슬. 특징: 순함 [번호]"  # 기존 템플릿은 그대로
 
@@ -105,9 +105,9 @@ def test_whitespace_and_line_endings_do_not_matter(folder):
 
 
 def test_template_without_lock_or_unknown_is_rejected(folder):
-    write(folder, "A3", lock=False)
+    write(folder, "A4", lock=False)
     with pytest.raises(ct.TemplateError, match="lock.json 에 지문이 없음"):
-        ct.load_from(folder, "A3")
+        ct.load_from(folder, "A4")
     with pytest.raises(ct.TemplateError, match="Unsupported"):
         ct.load_from(folder, "B1")
 
@@ -131,9 +131,9 @@ def test_template_without_lock_or_unknown_is_rejected(folder):
     (lambda c: c.update(template_version="A9"), "파일 이름"),
 ])
 def test_bad_template_is_rejected_before_use(folder, change, message):
-    write(folder, "A3", change)
+    write(folder, "A4", change)
     with pytest.raises(ct.TemplateError) as error:
-        ct.load_from(folder, "A3")
+        ct.load_from(folder, "A4")
     assert message in str(error.value)
 
 
@@ -249,3 +249,22 @@ def test_cli_config_register_history(registry, monkeypatch, tmp_path, capsys):
     assert tv.main(["register", "--version", "text_embedding@3", "--config", str(path)]) == 2
     with pytest.raises(ValueError, match="--tag"):
         tv.main(["config", "--template", "A2", "--tag", "photo_color=1"])
+
+
+def test_a3_drops_filter_fields_and_keeps_shade_personality_note():
+    """A3(12-01): 필터로 거르는 항목은 빼고 공고 털색 원문 + 성격 태그 + 특징 글만. 태그는 성격만."""
+    spec = ct.load("A3")
+    assert spec.tag_tasks == ("text_personality",)
+    row = {"kindNm": "믹스견", "age": "2023(년생)", "sexCd": "F", "neuterYn": "Y", "weight": "7.5(Kg)",
+           "colorCd": "크림&흰색", "specialMark": "사람을 잘 따름 010-1234-5678"}
+    card = ct.render(spec, row, [("성격", "순함·친화적")])
+    assert card == "털색 크림&흰색, 성격 순함·친화적. 특징: 사람을 잘 따름 [번호]"
+    for dropped in ("믹스견", "2023", "암컷", "중성화", "kg", "흰색계열"):
+        assert dropped not in card
+    assert ct.load("A2").tag_tasks == ct.TAG_TASKS and ct.load("A1").tag_tasks == ()
+
+
+def test_unknown_tag_task_is_rejected(folder):
+    write(folder, "A4", lambda c: c["params"].update(tag_tasks=["photo_breed"]))
+    with pytest.raises(ct.TemplateError, match="tag_tasks"):
+        ct.load_from(folder, "A4")

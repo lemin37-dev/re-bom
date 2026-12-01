@@ -1,25 +1,32 @@
-"""검색 결합 방식·임계치 (docs/search_threshold_v0.1_20261128.md 에서 질의 100개로 정한 값).
+"""검색 결합 방식·임계치 (v0.2, 2026-12-01 결정: docs/search_threshold_v0.2_20261201.md).
 
-글 벡터가 있는 검색에만 쓴다(db 모드). 사진만 검색은 이번에 재지 않아 임계치 없이 사진 거리 순 그대로다.
-- 글만: 질의마다 최고 글 유사도가 0.685~0.820 으로 달라 고정값 대신 '최고값 − 0.03' 위를 기본 노출로 한다.
-- 글+사진: z합 0.7:0.3 으로 줄 세우고, 기준 유사도(0.7×글 + 0.3×사진) ≥ 0.75 를 기본 노출로 한다.
-- 둘 다 기본 노출 바로 아래 0.03 구간을 '더보기'로 이어 붙이고, 기본 노출·더보기를 각각 500건에서 끊는다.
+글 벡터가 있는 검색에만 쓴다(db 모드). 사진만 검색은 재지 않아 임계치 없이 사진 거리 순 그대로다.
+- 글만: 질의마다 최고 점수가 달라 고정값 대신 '최고값 − 0.03' 위를 기본 노출로 한다(60질의 실측, v0.1 과 같은 값).
+- 글+사진: 기준 유사도(0.4×글 + 0.6×사진, 있는 것만 가중 평균)에 '최고값 − 0.03' 을 걸고, z합 0.4:0.6 으로 줄 세운다.
+  사진을 넣는 사용자는 '이 사진과 닮은 아이'를 원하므로 사진 쪽을 60% 로 둔다(72질의 실측, 품종 적중률 36.9% → 45.5%).
+  v0.1 의 고정 ≥ 0.75 는 가중치를 바꾸면 노출 수가 크게 흔들려(4:6 에서 중앙값 1,040건) 상대값으로 바꿨다.
+- 기본 노출이 20건 미만이면 더보기에서 기준 유사도 순으로 20건까지 채운다. 그 아래 0.03 구간이 더보기(화면은 8건씩).
+- 기본 노출·더보기는 각각 500건에서 끊는다.
+- 부정(질의 리라이트의 exclude: '피부병 없이' → 피부병): 글 점수 = 글 유사도 − 0.3 × (제외 말 유사도).
+  임베딩 유사도는 '없이'를 읽지 못해 피부병 공고를 위로 올린다. 공고를 빼지 않고 순위만 내린다(규칙 오탐으로 사라지지 않게).
 값을 바꾸면 보고서도 함께 고친다. 임베딩 버전이 바뀌면 유사도 분포가 달라지므로 같은 방법으로 다시 잰다.
 """
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Literal, Sequence
+from typing import Literal, Mapping, Sequence
 
-TEXT_WEIGHT, IMAGE_WEIGHT = 0.7, 0.3
-# z합의 평균·표준편차 (11-25 비교에서 잰 고정값. 후보마다 다시 재면 품종 적중률이 36.9% → 31.0% 로 떨어졌다)
+TEXT_WEIGHT, IMAGE_WEIGHT = 0.4, 0.6
+# z합의 평균·표준편차 (11-25 비교에서 잰 고정값. 12-01 A3 분포로 다시 잰 값은 품종 적중률이 2~5%p 낮아 유지)
 Z_TEXT = (0.6662, 0.0522)
 Z_IMAGE = (0.7322, 0.0605)
-FUSED_THRESHOLD = 0.75  # 글+사진 기준 유사도. 72질의 기본 노출 중앙값 256건
-TEXT_BELOW_TOP = 0.03  # 글만: 최고값에서 뺀 값. 28질의 기본 노출 중앙값 274건, 0건 질의 없음
+TEXT_BELOW_TOP = 0.03  # 글만: 최고값에서 뺀 값. 60질의 기본 노출 중앙값 36건(A3), 성격 일치 88%
+FUSED_BELOW_TOP = 0.03  # 글+사진: 기준 유사도 최고값에서 뺀 값. 72질의 기본 노출 중앙값 34건, 500 초과 0
 MORE_BAND = 0.03  # 더보기 = 임계치 바로 아래 이 폭
+MIN_MAIN = 20  # 기본 노출이 이보다 적으면 더보기에서 기준 유사도 순으로 채운다
 MAX_MAIN = 500  # 기본 노출 상한 (진도견·믹스견처럼 비슷한 아이가 수천 마리인 경우)
 MAX_MORE = 500  # 더보기 상한
+NEG_ALPHA = 0.3  # 부정 처리: 글 점수에서 뺄 제외 말 유사도의 비율 (0.5 이상은 점수 분포가 크게 흔들림)
 
 Tier = Literal["main", "more"]
 Mode = Literal["text", "fused"]
@@ -29,10 +36,11 @@ Mode = Literal["text", "fused"]
 class Ranked:
     no: str  # 구조번호
     tier: Tier  # main = 기본 노출, more = 더보기
-    score: float  # 줄 세우는 값 (글만 = 글 유사도, 글+사진 = z합)
+    score: float  # 줄 세우는 값 (글만 = 글 점수, 글+사진 = z합)
     base: float  # 임계치를 거는 기준 유사도
-    text: float | None  # 글 유사도
+    text: float | None  # 글 점수 (부정 처리 뒤)
     image: float | None  # 사진 유사도 (가장 닮은 칸)
+    filled: bool = False  # 기본 노출이 MIN_MAIN 보다 적어 더보기에서 올린 아이
 
 
 def base_similarity(text: float | None, image: float | None) -> float | None:
@@ -44,41 +52,54 @@ def base_similarity(text: float | None, image: float | None) -> float | None:
 
 
 def z_sum(text: float | None, image: float | None) -> float:
-    """z합 0.7:0.3. 없는 쪽은 평균(z=0)으로 본다."""
+    """z합 0.4:0.6. 없는 쪽은 평균(z=0)으로 본다."""
     zt = 0.0 if text is None else (text - Z_TEXT[0]) / Z_TEXT[1]
     zi = 0.0 if image is None else (image - Z_IMAGE[0]) / Z_IMAGE[1]
     return TEXT_WEIGHT * zt + IMAGE_WEIGHT * zi
 
 
-def threshold(mode: Mode, top_text: float | None) -> float | None:
-    """기본 노출 임계치. 글만인데 글 유사도가 하나도 없으면 None(보여 줄 것이 없음)."""
-    if mode == "fused":
-        return FUSED_THRESHOLD
-    return None if top_text is None else top_text - TEXT_BELOW_TOP
+def threshold(mode: Mode, top: float | None) -> float | None:
+    """기본 노출 임계치 = 최고 기준 유사도 − 0.03. 점수가 하나도 없으면 None(보여 줄 것이 없음)."""
+    if top is None:
+        return None
+    return top - (FUSED_BELOW_TOP if mode == "fused" else TEXT_BELOW_TOP)
 
 
-def rank(rows: Sequence[tuple[str, float | None, float | None]], mode: Mode) -> list[Ranked]:
+def text_score(text: float | None, neg: float | None) -> float | None:
+    """부정 처리: 글 유사도 − 0.3 × 제외 말 유사도 (제외 말이 없으면 글 유사도 그대로)."""
+    if text is None or neg is None:
+        return text
+    return text - NEG_ALPHA * neg
+
+
+def rank(rows: Sequence[tuple[str, float | None, float | None]], mode: Mode,
+         neg: Mapping[str, float] | None = None) -> list[Ranked]:
     """(구조번호, 글 유사도, 사진 유사도) → 기본 노출·더보기만 남겨 줄 세운 목록. 임계치 −0.03 아래는 버린다.
-    rows 의 순서는 같은 점수일 때의 순서로 남는다(안정 정렬). 상한은 태그 순서를 정한 뒤 cap() 으로 건다."""
-    top = max((t for _, t, _ in rows if t is not None), default=None)
-    cut = threshold(mode, top)
-    if cut is None:
-        return []
-    out: list[Ranked] = []
+    neg: 구조번호 → 제외 말 유사도 (질의에 부정이 있을 때). rows 의 순서는 같은 점수일 때의 순서로 남는다(안정 정렬).
+    상한은 태그 순서를 정한 뒤 cap() 으로 건다."""
+    scored = []
     for no, text, image in rows:
+        t = text_score(text, (neg or {}).get(no))
         if mode == "text":
-            if text is None:
+            if t is None:
                 continue
-            base, score = text, text
+            scored.append((no, t, t, t, image))
         else:
-            b = base_similarity(text, image)
+            b = base_similarity(t, image)
             if b is None:
                 continue
-            base, score = b, z_sum(text, image)
-        if base >= cut:
-            out.append(Ranked(no, "main", score, base, text, image))
-        elif base >= cut - MORE_BAND:
-            out.append(Ranked(no, "more", score, base, text, image))
+            scored.append((no, z_sum(t, image), b, t, image))
+    cut = threshold(mode, max((b for _, _, b, _, _ in scored), default=None))
+    if cut is None:
+        return []
+    main = [Ranked(no, "main", s, b, t, i) for no, s, b, t, i in scored if b >= cut]
+    more = [Ranked(no, "more", s, b, t, i) for no, s, b, t, i in scored if cut - MORE_BAND <= b < cut]
+    if len(main) < MIN_MAIN:  # 더보기에서 기준 유사도 순으로 채운다
+        fill = sorted(more, key=lambda r: -r.base)[:MIN_MAIN - len(main)]
+        up = {r.no for r in fill}
+        main += [Ranked(r.no, "main", r.score, r.base, r.text, r.image, filled=True) for r in fill]
+        more = [r for r in more if r.no not in up]
+    out = main + more
     out.sort(key=lambda r: (r.tier != "main", -r.score))
     return out
 

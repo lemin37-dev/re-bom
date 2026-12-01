@@ -640,6 +640,11 @@ python -m rebom.tagging.run_text_tags select --profile <프로필> --run-id <id>
 
 - **검색창 문장**: `GET /animals?text=…` 는 글 벡터(`text_embedding`)와만 비교한다. 프론트 검색창은 이 값을 보낸다(`frontend/src/lib/api.ts`). sample 모드는 벡터가 없어 단어 포함(`q`)으로 거른다.
 - **사진**: `POST /animals/photo-search` 는 사진 벡터(`image_embedding`)와 비교한다. 공고마다 지금 칸 sha256 과 같은 칸 중 가장 가까운 거리.
+- **임계치·결합 [v0.2, 2026-12-01]** (`serving/ranking.py`, 근거 `docs/search_threshold_v0.2_20261201.md`):
+  - 글만: 글 점수 최고값 − 0.03 위가 기본 노출(`main`), 그 아래 0.03 이 더보기. 기본 노출이 20건 미만이면 더보기에서 점수순으로 20건까지 채운다. 각각 최대 500.
+  - 글+사진: 기준 유사도 = 0.4×글 + 0.6×사진(있는 것만), 그 최고값 − 0.03 위가 기본 노출(최소 20건), 순서는 z합 0.4:0.6(z 기준 11-25 고정). v0.1 의 고정 ≥ 0.75 는 쓰지 않는다.
+  - 부정: `exclude=피부병,질병` 을 주면 그 말을 글로 임베딩해 글 점수 = 글 유사도 − 0.3 × (제외 말 유사도). 공고를 빼지 않고 순위만 내린다.
+  - `offset`: 주면 `page` 대신 그 위치부터 `size` 만큼. 화면은 첫 화면 20건, 그 뒤 8건씩(`offset=20&size=8`).
 - **질의 임베딩 = 활성 버전**: 질의는 `active_version.query_config` 의 `model_id`·`dim` 으로만 임베딩하고, 벡터 표에서는 `version` 이 활성 버전인 행만 비교한다. `query_config` 는 동기화(`photo_vector`·`text_vector`)가 같은 트랜잭션에서 그 버전의 Gold 레지스트리 설정으로 채운다. 활성 행의 `config_hash` 가 레지스트리와 같을 때만 쓰고, 손으로 넣지 않는다.
   - 값이 비었거나, 모델이 검색 API 가 부를 수 있는 모델(`gemini.MODEL`)이 아니면 임베딩하지 않고 503 을 돌려준다. 짐작한 값으로 임베딩하지 않는다.
   - 질의 접두어는 `gemini.query_text`(글), 전처리는 `prep.to_jpeg`(사진)로 Gold 와 같다.
@@ -714,7 +719,7 @@ python -m rebom.tagging.run_text_tags select --profile <프로필> --run-id <id>
 메인 필터라 조건에 안 맞는 아이는 결과에서 뺀다(`serving/breeds.py`).
 
 - **품종** `GET /animals?breed=푸들,말티즈`: 공고 품종(`service_notice.breed_name_raw`)이 그 계열인 아이. 강아지는 사진 품종 후보와 같은 62종이고, 한 종이 여러 원문을 묶는다(예: 푸들 = 푸들·토이 푸들·미니어쳐 푸들…, `tagging/data/breed_candidates_3y.json` 의 `kindNm`). 62종에 없는 이름(고양이 품종)은 원문과 그대로 맞춘다.
-- **닮은 믹스견도 함께** `&with_similar=true`: 고른 강아지 62종마다 믹스견(`is_mix`)이고 사진 품종 태그 `breed.<품종>`(닮은 품종 강 신호, `searchable`)이 붙은 아이도 남긴다. 유사품종을 따로 고르는 목록은 없다. 필터 창은 품종을 고른 뒤 체크로 켜고(기본 끔), 자연어 검색(Query Rewrite)은 품종을 뽑으면 묻지 않고 켠다[2026-12-01 결정]. 고양이는 사진 품종 태그가 없어 영향이 없다.
+- **닮은 믹스견도 함께** `&with_similar=true`: 고른 강아지 62종마다 믹스견(`is_mix`)이고 사진 품종 태그 `breed.<품종>`(닮은 품종 강 신호, `searchable`)이 붙은 아이도 남긴다. 유사품종을 따로 고르는 목록은 없다. 필터 창은 품종을 고른 뒤 체크로 켜고(기본 끔), 자연어 검색(Query Rewrite)은 '같은·처럼·닮은'이 붙은 품종(breed_mode similar)일 때 켠다[2026-12-01 결정, v2]. 고양이는 사진 품종 태그가 없어 영향이 없다.
 - **중성화** `GET /animals?neuter=Y|N`: `service_notice.neuter_code`. 모름(`U`)은 고를 수 없다.
 - **목록** `GET /breeds?species=dog|cat`: 품종마다 보호중인 아이 수 `count` 와 닮은 보호중 믹스견 수 `similarCount`. 강아지는 62종 빈도순, 고양이는 보호중 공고 품종 원문을 많은 순(`similarCount` 0).
 - 닮은 품종은 필터 안에서만 쓰고 상세 화면에는 보이지 않는다(지시서 7-4).
@@ -731,8 +736,13 @@ python -m rebom.tagging.run_text_tags select --profile <프로필> --run-id <id>
 
 `GET /query/rewrite?text=` 가 검색창 문장을 필터 조건과 남은 문장(`restText`)으로 나눈다(`serving/query_rewrite.py`). 화면은 뽑힌 조건을 탭·조건 칩·사진 태그에 넣고(사용자가 보고 지울 수 있음) 남은 문장으로 `GET /animals?text=` 를 부른다. 남은 문장이 비면 조건만으로 찾는다.
 
-- **뽑는 조건**: 필터 결정표 항목만(12/1 결정). `species`(dog·cat), `regions`(시·도), `sex`(M·F), `neuter`(Y·N), `size`(small·medium·large, 개만), `breed`(강아지 62종 + 별칭 정규화, 고양이는 보호중 공고 품종 원문), `colors`(털색 계열), `tags`(털·귀·눈매 사진 태그, 개만). 나이·성격·건강·생활환경·'귀염'은 뽑지 않고 남은 문장에 둔다. 목록 밖 값은 버린다.
-- **품종**: 뽑히면 닮은 믹스견도 함께 찾는다(`with_similar=true`, 묻지 않음, 12/1 결정). 필터 창에서는 체크로 고른다(16.5).
-- **모델**: OpenRouter `anthropic/claude-haiku-5.5`, 공급자 `anthropic` 고정(`allow_fallbacks: false`, `require_parameters: true`), 응답은 JSON 스키마 강제(구조화 출력, 모든 칸 필수·`additionalProperties: false`). temperature 등 샘플링 값은 이 모델이 기본값 밖을 거절해 보내지 않고, effort 도 OpenRouter 의 Anthropic 전달 방식을 실제 호출로 확인하기 전까지 보내지 않는다(모델 기본값). 재현용 버전은 응답 `version`(질문지 `query-rewrite-v1`·모델·공급자·effort). 키는 `OPENROUTER_KEY_QUERY_REWRITE` 에 OpenRouter 키 `rebom-search-llm-prod`(검색 LLM 키, 나중의 챗봇도 같이 씀)를 넣는다. 시간 제한 8초, 재시도 없음.
+- **뽑는 조건**: 필터 결정표 항목만(12/1 결정). `species`(dog·cat), `regions`(시·도), `sex`(M·F), `neuter`(Y·N), `size`(small·medium·large, 개만), `breeds`(강아지 62종 + 별칭 정규화, 고양이는 보호중 공고 품종 원문, `breed` = 첫 품종), `colors`(털색 계열), `tags`(털·귀·눈매 사진 태그, 개만), `exclude`(원하지 않는 것). 나이·성격·건강·생활환경·'귀염'은 뽑지 않고 남은 문장에 둔다. 목록 밖 값은 버린다.
+- **v2 [2026-12-01, `query-rewrite-v2`]**: 실측(`docs/search_threshold_v0.2_20261201.md`)에서 v1 의 문제를 고쳤다.
+  - 구체 색(크림·베이지·초코·치즈 …)은 계열 필터와 함께 남은 문장에도 둔다(공고 털색 원문과 글로 맞춤). 모델이 '기타'로 잡아도 남은 문장의 구체 색으로 계열을 바로잡는다.
+  - 품종 `breed_mode`: 품종만 쓰면 `exact`(그 품종만), '같은·처럼·닮은'·믹스견이 붙으면 `similar`(닮은 믹스견까지, `with_similar=true`).
+  - 부정 `exclude`: '피부병 없이' → 피부병. 남은 문장에서 빼고, 화면이 `GET /animals?exclude=` 로 보내 순위를 내린다(16.2).
+  - 뽑은 조건의 말(지역의 '~에 사는' 포함)은 남은 문장에서 지운다.
+- **사진이 있을 때 [2026-12-01 결정]**: 생김새(품종·털색·털·귀·눈매)는 사진이 대신 본다. 화면은 문장에서 뽑혀도 이 조건을 넣지 않고, 조건 창·태그에서도 고를 수 없게 한다. 일반 조건(지역·성별·중성화·크기)만 쓴다.
+- **모델**: OpenRouter `anthropic/claude-haiku-5.5`, 공급자 `anthropic` 고정(`allow_fallbacks: false`, `require_parameters: true`), 응답은 JSON 스키마 강제(구조화 출력, 모든 칸 필수·`additionalProperties: false`). temperature 등 샘플링 값은 이 모델이 기본값 밖을 거절해 보내지 않고, effort 도 OpenRouter 의 Anthropic 전달 방식을 실제 호출로 확인하기 전까지 보내지 않는다(모델 기본값). 재현용 버전은 응답 `version`(질문지 `query-rewrite-v2`·모델·공급자·effort). 키는 `OPENROUTER_KEY_QUERY_REWRITE` 에 OpenRouter 키 `rebom-search-llm-prod`(검색 LLM 키, 나중의 챗봇도 같이 씀)를 넣는다. 시간 제한 8초, 재시도 없음.
 - **검색 API 키 나누기 [2026-12-01 결정]**: 검색 LLM(Query Rewrite·챗봇)은 `rebom-search-llm-prod`, 검색 질의 임베딩(이미지·텍스트)은 `rebom-search-embed-prod`. 변수명은 용도 이름으로 둔다(`OPENROUTER_KEY_QUERY_REWRITE`, `OPENROUTER_KEY_SEARCH_EMBED`). 검색 API 의 질의 임베딩(`serving/query_embed.py`)은 `OPENROUTER_KEY_SEARCH_EMBED` 만 쓰고 Gold 임베딩 키(`GEMINI_API_KEY`·Secrets Manager)로 넘어가지 않는다. 배포는 Secret `rebom-search`(`infra/k8s/web/README.md`).
 - **실패**: 키가 없거나 호출 실패·시간 초과·답이 깨지면 200 으로 `source: fallback`, 조건 없이 원문이 `restText` 다. 화면은 원문으로 지금처럼 문장 검색한다.
