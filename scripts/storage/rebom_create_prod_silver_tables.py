@@ -105,7 +105,9 @@ def validate_created_table(source, target, expected_location):
         raise RuntimeError("TARGET_TABLE_NOT_EMPTY")
 
 
-def create_empty_table(catalog, source, target_name, target_location):
+def create_empty_table(
+    catalog, source, target_name, target_location, *, migration_id=None
+):
     if catalog.table_exists(target_name):
         raise RuntimeError(f"TARGET_ALREADY_EXISTS: {target_name}")
 
@@ -118,11 +120,18 @@ def create_empty_table(catalog, source, target_name, target_location):
     if source.sort_order().fields:
         raise RuntimeError("SORTED_SOURCE_REQUIRES_REVIEW")
 
+    properties = {"format-version": "2"}
+
+    if migration_id is not None:
+        if not isinstance(migration_id, str) or not migration_id.strip():
+            raise RuntimeError("INVALID_MIGRATION_ID")
+        properties["rebom.migration.id"] = migration_id
+
     target = catalog.create_table(
         identifier=target_name,
         schema=source.schema(),
         location=target_location,
-        properties={"format-version": "2"},
+        properties=properties,
     )
 
     validate_created_table(source, target, target_location)

@@ -226,3 +226,111 @@ def test_partial_failure_recovery(local_migration):
         assert source.scan().to_arrow().num_rows == 1
         assert target.scan().to_arrow().num_rows == 1
         assert source.current_snapshot().snapshot_id == row["source_snapshot_id"]
+
+
+def test_owned_table_migration_and_retry(local_migration):
+    catalog, expected, plan = local_migration
+
+    migration_id = "silver-prod-local-test"
+
+    migrate = MIGRATION["migrate_all_tables"]
+    validate = MIGRATION["validate_target_ownership"]
+
+    def create_owned(catalog, source, name, location):
+        return CREATOR["create_empty_table"](
+            catalog, source, name, location,
+            migration_id=migration_id,
+        )
+
+    assert validate(catalog, plan, migration_id)
+
+    first = migrate(catalog, plan, expected, create_owned)
+
+    assert len(first) == 5
+    assert all(row["action"] == "COPIED" for row in first)
+    assert validate(catalog, plan, migration_id)
+
+    second = migrate(catalog, plan, expected, create_owned)
+
+    assert all(row["action"] == "REUSED" for row in second)
+
+    for before, after in zip(first, second):
+        assert before["checksum"] == after["checksum"]
+        assert before["target_snapshot_id"] == after["target_snapshot_id"]
+
+    for row in plan:
+        target = catalog.load_table(row["target_table"])
+        assert target.properties["rebom.migration.id"] == migration_id
+
+    with pytest.raises(
+        RuntimeError,
+        match="TARGET_MIGRATION_OWNER_MISMATCH",
+    ):
+        validate(catalog, plan, "different-migration")
+
+
+def test_execute_migration_full_flow(local_migration, tmp_path):
+    from unittest.mock import Mock, patch
+
+    catalog, expected, plan = local_migration
+    migration_id = "silver-prod-integration-test"
+
+    plan_path = tmp_path / "migration-plan.json"
+    MIGRATION["save_migration_plan"](plan_path, plan)
+
+    s3 = Mock()
+    s3.put_object.return_value = {"ETag": '"test-etag"'}
+
+    baseline = {
+        "bronze_run_id": "20261201T030013-a7fbd2",
+        "notice_run_id": "20261201T030013-a7fbd2",
+        "photo_run_id": "20261201T030653-96ce32",
+        "shelter_run_id": "20261201T030013-a7fbd2",
+        "previous_publish_seq": 8,
+        "status": "BASELINE_CANDIDATE",
+        "activation_status": "BLOCKED",
+    }
+
+    def load_evidence():
+        assert s3.put_object.called
+        s3.delete_object.assert_not_called()
+        return {}
+
+    evidence_loader = Mock(side_effect=load_evidence)
+    save_record = Mock(return_value="CREATED")
+    execute = MIGRATION["execute_migration"]
+
+    with patch.dict(execute.__globals__, {
+        "validate_target_storage": Mock(return_value=True),
+        "build_cutover_baseline": Mock(return_value=baseline),
+        "save_migration_record": save_record,
+    }):
+        result = execute(
+            s3,
+            catalog,
+            plan_path,
+            migration_id,
+            CREATOR["create_empty_table"],
+            expected,
+            baseline_evidence=evidence_loader,
+        )
+
+    assert result["status"] == "PASS"
+    assert result["table_count"] == 5
+    assert result["source_count"] == result["target_count"] == 5
+    assert result["activation_status"] == "BLOCKED"
+
+    evidence_loader.assert_called_once()
+    save_record.assert_called_once()
+    s3.delete_object.assert_called_once()
+
+    record = save_record.call_args.args[2]
+
+    assert record["status"] == "MIGRATION_VERIFIED"
+    assert record["activation_status"] == "BLOCKED"
+    assert record["cutover_baseline"] == baseline
+
+    for row in plan:
+        target = catalog.load_table(row["target_table"])
+        assert target.properties["rebom.migration.id"] == migration_id
+        assert target.scan().to_arrow().num_rows == 1

@@ -497,6 +497,44 @@ def validate_target_storage(s3, catalog, plan):
     return True
 
 
+def validate_target_ownership(catalog, plan, migration_id):
+    if not isinstance(migration_id, str) or not migration_id.strip():
+        raise RuntimeError("INVALID_MIGRATION_ID")
+
+    for row in plan:
+        if not catalog.table_exists(row["target_table"]):
+            continue
+
+        target = catalog.load_table(row["target_table"])
+        target.refresh()
+
+        owner = target.properties.get("rebom.migration.id")
+
+        if owner != migration_id:
+            raise RuntimeError(
+                f"TARGET_MIGRATION_OWNER_MISMATCH: {row['target_table']}"
+            )
+
+    return True
+
+
+def validate_source_snapshots_current(catalog, plan):
+    for row in plan:
+        source = catalog.load_table(row["source_table"])
+        source.refresh()
+        snapshot = source.current_snapshot()
+
+        if (
+            snapshot is None
+            or snapshot.snapshot_id != row["source_snapshot_id"]
+        ):
+            raise RuntimeError(
+                f"SOURCE_SNAPSHOT_CHANGED: {row['kind']}"
+            )
+
+    return True
+
+
 def execute_migration(
     s3,
     catalog,
@@ -514,6 +552,7 @@ def execute_migration(
         MIGRATION_BUCKET,
         migration_id,
     ):
+        validate_source_snapshots_current(catalog, plan)
         validate_saved_plan(
             catalog, plan, expected_plan
         )
@@ -524,20 +563,46 @@ def execute_migration(
             s3, catalog, plan
         )
 
+        validate_target_ownership(catalog, plan, migration_id)
+
         print("MIGRATION_TARGET_PREFLIGHT: PASS")
 
+        evidence = (
+            baseline_evidence()
+            if callable(baseline_evidence)
+            else baseline_evidence
+        )
+
         baseline = build_cutover_baseline(
-            plan, **baseline_evidence
+            plan, **evidence
         )
 
         print("CUTOVER_BASELINE_PREFLIGHT: PASS")
+
+        validate_source_snapshots_current(catalog, plan)
+
+        def create_owned_table(catalog, source, name, location):
+            target = create_empty_table(
+                catalog, source, name, location,
+                migration_id=migration_id,
+            )
+            target.refresh()
+            if target.properties.get("rebom.migration.id") != migration_id:
+                raise RuntimeError("TARGET_MIGRATION_OWNER_MISMATCH")
+            return target
+
+        validate_target_ownership(catalog, plan, migration_id)
 
         results = migrate_all_tables(
             catalog,
             plan,
             expected_plan,
-            create_empty_table,
+            create_owned_table,
         )
+
+        validate_target_ownership(catalog, plan, migration_id)
+
+        validate_source_snapshots_current(catalog, plan)
 
         if len(results) != 5:
             raise RuntimeError("INCOMPLETE_MIGRATION")
