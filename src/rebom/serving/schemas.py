@@ -210,6 +210,17 @@ class TagCatalog(_Model):
     recommended: list[str]  # 추천 태그 코드 (보호중 동물이 많은 순)
 
 
+class BreedOption(_Model):
+    name: str  # 예: 푸들 (강아지는 62종 이름, 고양이는 공고 품종 원문)
+    count: int  # 이 품종인 보호중 동물 수
+    similar_count: int  # 이 품종을 닮은 보호중 믹스견 수 (with_similar 로 함께 볼 때 더해짐, 고양이는 0)
+
+
+class BreedCatalog(_Model):
+    species: str  # dog / cat
+    breeds: list[BreedOption]
+
+
 class Health(_Model):
     status: str
     data_mode: str

@@ -1,4 +1,6 @@
 import type { Animal, AnimalShelter, ShelterSummary, SizeLabel, Species } from '@/types/animal'
+import type { BreedCatalog } from '@/types/breeds'
+import type { SearchSpecies } from '@/types/filters'
 import type { PageDebug, RankDebug } from '@/types/rank'
 import type { PhotoTag, TagCatalog, TagMatch, TagSpecies } from '@/types/tags'
 
@@ -62,6 +64,11 @@ export type AnimalSearchParams = {
   species?: Species
   state?: 'protect' | 'ended'
   sex?: 'M' | 'F' | 'Q'
+  neuter?: 'Y' | 'N'
+  /** 품종 (강아지 62종 이름, 고양이는 공고 품종). 맞지 않는 아이는 빠짐 */
+  breed?: string
+  /** 고른 품종을 사진으로 닮은 믹스견도 함께 (강아지 62종만 해당) */
+  withSimilar?: boolean
   /** 시·도 단어 여러 개 (예: ['서울', '경기']) */
   region?: string[]
   /** 보호소 등록번호 */
@@ -120,6 +127,9 @@ function toQuery(p: AnimalSearchParams) {
   set('species', p.species)
   set('state', p.state)
   set('sex', p.sex)
+  set('neuter', p.neuter)
+  set('breed', p.breed)
+  set('with_similar', p.withSimilar ? 'true' : undefined)
   set('region', p.region?.join(','))
   set('shelter', p.shelter)
   set('text', p.q?.trim()) // 검색창 문장은 글 벡터와 비교한다(API text). sample 모드 API 는 단어 포함으로 거른다
@@ -153,6 +163,10 @@ export async function fetchAnimal(id: string, signal?: AbortSignal) {
 
 export async function fetchTagCatalog(species: TagSpecies, signal?: AbortSignal) {
   return getJson<TagCatalog>(`/tags?species=${species}`, signal)
+}
+
+export async function fetchBreedCatalog(species: SearchSpecies, signal?: AbortSignal) {
+  return getJson<BreedCatalog>(`/breeds?species=${species}`, signal)
 }
 
 export async function fetchShelters(signal?: AbortSignal) {

@@ -2,13 +2,14 @@
 from __future__ import annotations
 
 import json
-from collections import defaultdict
+from collections import Counter, defaultdict
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
 from typing import Any, Literal, Protocol
 
 from rebom.common.config import DataMode, Settings
+from rebom.serving import breeds
 from rebom.serving.derive import age_years, sido, weight_kg
 from rebom.serving.tags import MATCH_RANK, TagGroups, count_tags, load_sample_tags, tag_match
 
@@ -45,6 +46,10 @@ class AnimalQuery:
     species: str | None = None  # dog / cat / etc
     state: str | None = None  # protect(보호중) / ended(종료)
     sex: str | None = None  # M / F / Q
+    neuter: str | None = None  # Y / N (중성화)
+    # 품종 (serving/breeds.py). breeds: 공고 품종이 이 계열. similar: 그중 닮은 믹스견도 함께 볼 품종(믹스견 + 사진 품종 태그)
+    breeds: tuple[str, ...] = ()
+    similar: tuple[str, ...] = ()
     # 시·도 이름에 들어가는 단어 중 하나라도 맞으면 통과 (예: ("서울", "경기"))
     regions: tuple[str, ...] = ()
     shelter: str | None = None  # 보호소 등록번호(careRegNo), 쉼표로 여러 개 (같은 건물에 시·군마다 따로 등록된 곳)
@@ -102,6 +107,10 @@ class AnimalRepository(Protocol):
 
     def tag_counts(self) -> dict[str, int]: ...
 
+    def breed_counts(self, species: str) -> tuple[dict[str, int], dict[str, int]]:
+        """보호중인 아이 기준 (공고 품종 원문별 수, 믹스견의 사진 품종 태그 코드별 수). 품종 필터 목록용."""
+        ...
+
     def tags_of(self, desertion_no: str) -> frozenset[str]: ...
 
     def vector_spec(self, kind: VectorKind) -> VectorSpec:
@@ -135,8 +144,18 @@ def _words(q: str | None) -> list[str]:
     return [w for w in (q or "").split() if len(w) >= 2]
 
 
-def _matches(raw: dict[str, Any], query: AnimalQuery, today: date) -> bool:
+def _breed_ok(raw: dict[str, Any], query: AnimalQuery, tags: frozenset[str]) -> bool:
+    if raw.get("kindNm") in breeds.kind_names(query.breeds):
+        return True
+    return breeds.is_mix(raw.get("kindCd"), raw.get("kindNm")) and bool(tags & set(breeds.similar_codes(query.similar)))
+
+
+def _matches(raw: dict[str, Any], query: AnimalQuery, today: date, tags: frozenset[str] = frozenset()) -> bool:
     if query.species and raw.get("upKindCd") != SPECIES_CODES[query.species]:
+        return False
+    if (query.breeds or query.similar) and not _breed_ok(raw, query, tags):
+        return False
+    if query.neuter and raw.get("neuterYn") != query.neuter:
         return False
     state = raw.get("processState") or ""
     if query.state == "protect" and state != "보호중":
@@ -209,7 +228,7 @@ class SampleRepository:
 
     def search(self, query: AnimalQuery, today: date | None = None) -> SearchPage:
         today = today or date.today()
-        hits = [r for r in self._rows if _matches(r, query, today)]
+        hits = [r for r in self._rows if _matches(r, query, today, self.tags_of(r["desertionNo"]))]
         key, reverse = _sort_key(query.sort, today)
         hits.sort(key=key, reverse=reverse)
         matched, excluded = None, 0
@@ -228,7 +247,7 @@ class SampleRepository:
 
     def places(self, query: AnimalQuery, today: date | None = None) -> list[tuple[str, int]]:
         today = today or date.today()
-        hits = [r for r in self._rows if _matches(r, query, today)]
+        hits = [r for r in self._rows if _matches(r, query, today, self.tags_of(r["desertionNo"]))]
         return count_places([(r.get("careRegNo"), self.tags_of(r["desertionNo"])) for r in hits], query)
 
     def shelters(self) -> list[tuple[dict[str, Any], int]]:
@@ -251,6 +270,13 @@ class SampleRepository:
 
     def tags_of(self, desertion_no: str) -> frozenset[str]:
         return self._tags.get(desertion_no, frozenset())
+
+    def breed_counts(self, species: str) -> tuple[dict[str, int], dict[str, int]]:
+        rows = [r for r in self._rows if r.get("processState") == "보호중" and r.get("upKindCd") == SPECIES_CODES[species]]
+        kinds = Counter(r.get("kindNm") for r in rows if r.get("kindNm"))
+        similar = Counter(c for r in rows if breeds.is_mix(r.get("kindCd"), r.get("kindNm"))
+                          for c in self.tags_of(r["desertionNo"]) if c.startswith("breed."))
+        return dict(kinds), dict(similar)
 
     def tag_counts(self) -> dict[str, int]:
         """태그별 보호중 동물 수 (검색 화면은 보호중만 보여 준다)."""

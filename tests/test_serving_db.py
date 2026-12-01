@@ -143,3 +143,23 @@ def test_places_and_several_shelters(client):
     assert places["total"] == client.get("/animals", params={"state": "protect"}).json()["total"]
     regs = ",".join(p["regNo"] for p in places["items"])
     assert client.get("/animals", params={"state": "protect", "shelter": regs}).json()["total"] == places["total"]
+
+
+def test_breed_similar_and_neuter(client):
+    rows = [_notice("2001", breed_name_raw="토이 푸들", is_mix=False),
+            _notice("2002", breed_name_raw="믹스견", is_mix=True, neuter_code="N"),
+            _notice("2003", breed_name_raw="진도견", is_mix=False)]
+    cols = list(rows[0])
+    with psycopg.connect(DSN, autocommit=True) as c, c.cursor() as cur:
+        cur.executemany(f"INSERT INTO service_notice ({', '.join(cols)}) VALUES ({', '.join(['%s'] * len(cols))})",
+                        [tuple(r[k] for k in cols) for r in rows])
+        cur.executemany("INSERT INTO service_notice_tag (desertion_no, subject_type, subject_key, task, tag_code, tag_label, "
+                        "version, source, searchable, displayable) VALUES (%s, 'photo', %s, 'photo_breed', 'breed.푸들', "
+                        "'푸들', 'photo_breed@1', 'photo', true, false)",
+                        [("2002", "d" * 64), ("2003", "e" * 64)])
+    get = lambda **p: set(ids(client.get("/animals", params={"species": "dog", **p}).json()))  # noqa: E731
+    assert get(breed="푸들") == {"2001"}  # 토이 푸들도 푸들 계열
+    assert get(breed="푸들", with_similar="true") == {"2001", "2002"}  # 순종 진도견의 푸들 태그는 닮은 믹스견이 아니다
+    assert get(neuter="N") == {"2002"}
+    poodle = next(b for b in client.get("/breeds", params={"species": "dog"}).json()["breeds"] if b["name"] == "푸들")
+    assert (poodle["count"], poodle["similarCount"]) == (1, 1)

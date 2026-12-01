@@ -23,7 +23,7 @@ from rebom.serving.repository import (
     MATCH_RANK, SPECIES_CODES, STATS_NTH, AnimalQuery, count_places, shelter_list, QueryVector, SearchPage, VectorKind,
     VectorSpec, VectorStats, VectorUnavailable, _words,
 )
-from rebom.serving import ranking
+from rebom.serving import breeds, ranking
 from rebom.serving.tags import tag_match
 
 VISIBLE = "(n.status_group = 'PROTECTING' OR (n.visible_until IS NOT NULL AND n.visible_until > now()))"
@@ -114,6 +114,13 @@ def where(query: AnimalQuery, today: date) -> tuple[str, list[Any]]:
     if query.sex:
         cond.append("n.sex_code = %s")
         args.append(query.sex)
+    if query.neuter:
+        cond.append("n.neuter_code = %s")
+        args.append(query.neuter)
+    if query.breeds or query.similar:  # 순종 계열 OR (믹스견 AND 닮은 품종 태그). serving/breeds.py
+        cond.append("(n.breed_name_raw = ANY(%s) OR (n.is_mix AND EXISTS (SELECT 1 FROM service_notice_tag t "
+                    "WHERE t.desertion_no = n.desertion_no AND t.searchable AND t.tag_code = ANY(%s))))")
+        args += [list(breeds.kind_names(query.breeds)), list(breeds.similar_codes(query.similar))]
     if query.shelter:
         cond.append("n.care_reg_no = ANY(%s)")
         args.append(list(shelter_list(query.shelter)))
@@ -344,6 +351,17 @@ class DbRepository:
 
     def count(self) -> int:
         return self._rows(f"SELECT count(*) AS n FROM service_notice n WHERE {VISIBLE}")[0]["n"]
+
+    def breed_counts(self, species: str) -> tuple[dict[str, int], dict[str, int]]:
+        code = SPECIES_CODES[species]
+        kinds = self._rows("SELECT breed_name_raw AS name, count(*) AS n FROM service_notice "
+                           "WHERE status_group = 'PROTECTING' AND species_code = %s AND breed_name_raw IS NOT NULL "
+                           "GROUP BY breed_name_raw", [code])
+        similar = self._rows("SELECT t.tag_code, count(DISTINCT t.desertion_no) AS n FROM service_notice_tag t "
+                             "JOIN service_notice n USING (desertion_no) WHERE t.searchable AND n.is_mix "
+                             "AND n.status_group = 'PROTECTING' AND n.species_code = %s AND t.tag_code LIKE 'breed.%%' "
+                             "GROUP BY t.tag_code", [code])
+        return {r["name"]: r["n"] for r in kinds}, {r["tag_code"]: r["n"] for r in similar}
 
     def tag_counts(self) -> dict[str, int]:
         """태그별 보호중 동물 수."""
