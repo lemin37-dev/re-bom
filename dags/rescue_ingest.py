@@ -11,6 +11,8 @@
                            이 실행의 Silver READY 발행본의 보호중 사진 중 새·바뀐 사진 → Gold 표
   sync_notice_status     → python -m rebom.serving.sync notice_status --run-id <run_id>        Silver 공고 → RDS 공고
   sync_photo_vector      → python -m rebom.serving.sync photo_vector --publish-id silver_<run_id> 사진 칸·사진 벡터 → RDS
+  embed_text             → python -m rebom.embedding.cli embed-text --publish-id <READY> --version text_embedding@3 --limit 5000 --write
+                           이 실행의 발행본의 보호중 공고 중 카드가 새로 생기거나 바뀐 공고 → Gold 글 벡터
   sync_tag / sync_text_vector → python -m rebom.serving.sync tag | text_vector --publish-id ...  태그·글 벡터 → RDS
 
 - run_id 는 XCom 으로 넘긴다. 수집이 성공하면 /airflow/xcom/return.json 에 {"run_id", "dt", "manifest"} 를 쓰고
@@ -54,7 +56,8 @@
   - sync_photo_vector: 발행(silver_gold_publish)·임베딩(embed_photos)·공고 반영이 끝나면(all_done) 이 실행의 READY 발행으로
     사진 칸과 사진 벡터를 반영한다. 임베딩이 실패해도 사진은 반영하고, 벡터가 없는 칸은 다음 날 채운다.
     발행이 실패해 이 실행의 READY 기록이 없으면 실패한다(직전 완료본이 RDS 에 남아 있음).
-  - sync_tag·sync_text_vector: 사진 반영 뒤. 활성 버전은 RDS active_version 에서 읽고, 없는 작업은 건너뛴다.
+  - sync_tag·sync_text_vector: 사진 반영 뒤. 글 벡터는 글 임베딩(embed_text)도 끝난 뒤. 활성 버전은 RDS active_version 에서
+    읽고, 없는 작업은 건너뛴다.
   - Gold 는 임베딩과 같은 GOLD_ENV 를, Silver 경로(발행·공고 완료 기록·보호소 표)는 --silver-env SILVER_ENV 의 값을 읽는다.
     운영 기록 env 도 SILVER_ENV 를 따른다(12/1 prod 전환).
   - 경로마다 RDS sync_state 의 순번보다 오래된 입력은 쓰지 않고 실패한다(종료 코드 4). 접속은 노드 역할로 rebom/dev/rebom-db.
@@ -422,7 +425,9 @@ with DAG(
             "--publish-id", SILVER_PUBLISH_ID,
             "--publish-bucket", DATA_BUCKET,
             "--publish-prefix", SILVER_PUBLISH_PREFIX,
-            "--limit", "2",
+            # 상한. 평소 하루 새·바뀐 카드 수백 개(글이라 5000개도 약 $0.05). 시험할 때는 "--write" 를 뺀다(계획만)
+            "--limit", "5000",
+            "--write",
         ],
     )
 
@@ -436,6 +441,7 @@ with DAG(
     silver_gold_publish >> check_embedding_drift >> embed_photos
     [rds_sync_enabled, silver_notice_apply] >> sync_notice_status
     [silver_gold_publish, embed_photos, sync_notice_status] >> sync_photo_vector >> [sync_tag, sync_text_vector]
+    embed_text >> sync_text_vector  # 이번 실행의 글 벡터까지 RDS 에 올린다 (12-01)
 
     # 운영 기록 요약 (docs/data_contract.md 16.3). 다른 task 가 모두 끝난 뒤(성공·실패·건너뜀 상관없이) 한 번.
     # Bronze·사진 manifest, Silver 건수 기록, 발행, Gold 로그를 모아 RDS ops_* 에 쓴다. 기록이 실패해도 종료 코드 0.
