@@ -1,6 +1,7 @@
 import type { AnimalSearchParams } from '@/lib/api'
 import type { Animal } from '@/types/animal'
-import type { Filters, SortOption } from '@/types/filters'
+import { filterKeys } from '@/data/filters'
+import type { Filters, SearchSpecies, SortOption } from '@/types/filters'
 import { TAG_MATCH_ORDER } from '@/types/tags'
 
 /** 화면의 지역 묶음 → 시·도 이름에 들어가는 단어 */
@@ -14,14 +15,13 @@ const REGION_WORDS: Record<string, string[]> = {
   제주: ['제주'],
 }
 
-/** 생활 조건 → 검색 API 조건 */
-export function filtersToParams(filters: Filters): AnimalSearchParams {
-  const p: AnimalSearchParams = {}
+/** 검색 탭 + 생활 조건 → 검색 API 조건. 탭에 없는 조건(고양이의 크기)은 보내지 않습니다. */
+export function filtersToParams(species: SearchSpecies, filters: Filters): AnimalSearchParams {
+  const p: AnimalSearchParams = { species }
   if (filters.region !== '전국') p.region = REGION_WORDS[filters.region]
-  if (filters.type === '개') p.species = 'dog'
-  else if (filters.type === '고양이') p.species = 'cat'
   if (filters.gender === '수컷') p.sex = 'M'
   else if (filters.gender === '암컷') p.sex = 'F'
+  if (!filterKeys[species].includes('size')) return p
   // 크기: Silver size 경계와 같게 몸무게(weight_kg, 범위는 큰 값)로 거름
   if (filters.size.startsWith('소형')) p.weightLt = 10
   else if (filters.size.startsWith('중형')) { p.weightMin = 10; p.weightLt = 25 }
