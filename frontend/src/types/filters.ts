@@ -1,6 +1,8 @@
+/** 검색 탭. 강아지·고양이를 나눠 찾습니다 (기타 축종은 검색하지 않음). */
+export type SearchSpecies = 'dog' | 'cat'
+
 export type Filters = {
   region: string
-  type: string
   size: string
   gender: string
 }

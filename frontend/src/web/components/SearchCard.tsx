@@ -2,18 +2,19 @@
 
 import { useRef } from 'react'
 import { Icon } from '@/components/icons/Icon'
+import { SpeciesTabs } from '@/components/search/SpeciesTabs'
 import { TagPicker } from '@/components/search/TagPicker'
-import { filterLabels } from '@/data/filters'
+import { filterKeys, filterLabels } from '@/data/filters'
 import { useSearch } from '@/providers/SearchProvider'
-import type { FilterKey } from '@/types/filters'
 
-/** 웹 검색 카드: 문장 입력 · 사진 첨부 · 조건 칩 · 사진 태그 */
+/** 웹 검색 카드: 강아지·고양이 탭 · 문장 입력 · 사진 첨부 · 조건 칩 · 사진 태그 */
 export function SearchCard() {
-  const { query, setQuery, photo, setPhoto, filters, tags, openFilters, search, searching } = useSearch()
+  const { query, setQuery, photo, setPhoto, filters, species, tags, openFilters, search, searching } = useSearch()
   const fileRef = useRef<HTMLInputElement>(null)
   const pickPhoto = () => fileRef.current?.click()
 
   return <section className="search-card" aria-label="입양 친구 검색">
+    <SpeciesTabs />
     <form className="search-top" onSubmit={e => { e.preventDefault(); search() }}>
       <div className="sentence-input"><Icon name="search" size={23} /><input aria-label="찾고 싶은 친구를 문장으로 입력" value={query} onChange={e => setQuery(e.target.value)} placeholder="아파트에서 함께 지낼, 조용하고 산책을 좋아하는 중형견" /></div>
       {photo
@@ -29,7 +30,7 @@ export function SearchCard() {
     </form>
     <div className="search-bottom">
       <div className="filter-chips">
-        {(Object.keys(filters) as FilterKey[]).map(key => <button key={key} className="filter-chip" onClick={openFilters}><span>{filterLabels[key]}</span> {filters[key]}</button>)}
+        {filterKeys[species].map(key => <button key={key} className="filter-chip" onClick={openFilters}><span>{filterLabels[key]}</span> {filters[key]}</button>)}
         <button className="add-filter" onClick={openFilters}><Icon name="plus" size={13} />조건 추가</button>
       </div>
       <div className="search-sources"><span>함께 검색 중</span><b className={`source green ${!query ? 'muted-source' : ''}`}><i />문장</b>{photo && <b className="source peach"><i />사진</b>}<b className="source sage"><i />조건</b>{tags.length > 0 && <b className="source sage"><i />태그</b>}</div>
