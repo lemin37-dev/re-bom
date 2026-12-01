@@ -5,15 +5,15 @@ import { Icon } from '@/components/icons/Icon'
 import { SearchPlaceMap } from '@/screens/common/SearchPlaceMap'
 import { MascotState } from '@/components/mascot/MascotState'
 import { RankOrderNote } from '@/components/search/RankOrderNote'
-import { filterLabels, sortOptions } from '@/data/filters'
+import { filterKeys, filterLabels, filterText, sortOptions } from '@/data/filters'
 import { useExperience } from '@/providers/ExperienceProvider'
 import { useSearch } from '@/providers/SearchProvider'
-import type { FilterKey, SortOption } from '@/types/filters'
+import type { SortOption } from '@/types/filters'
 import { MobilePetCard } from './MobilePetCard'
 
 /** 앱 검색 결과: 제목·지도 전환 → 정렬 → 적용 조건 → (지도) → 세로 카드 목록 */
 export function MobileResults() {
-  const { visible, total, hasMore, searched, searching, loadingMore, error, retry, sort, setSort, availableFirst, toggleAvailableFirst, map, toggleMap, filters, openFilters, loadMore, resetAndSearch, matched, main, rankDebug } = useSearch()
+  const { visible, total, hasMore, searched, searching, loadingMore, error, retry, sort, setSort, availableFirst, toggleAvailableFirst, map, toggleMap, filters, species, openFilters, loadMore, resetAndSearch, matched, main, rankDebug } = useSearch()
   const { openAnimal } = useExperience()
   // 지도 보기에서는 첫 한 마리만 카드로 보여 줍니다.
   const cards = map ? visible.slice(0, 1) : visible
@@ -24,7 +24,7 @@ export function MobileResults() {
     {!searching && matched !== null && <p className="tag-match-note">고른 태그가 모두 맞는 아이 <b>{matched}마리</b>를 먼저 보여 드려요. 나머지 아이도 그 뒤에 이어져요.</p>}
     {!searching && main !== null && <p className="tier-note">아주 비슷한 아이 <b>{main}마리</b>를 먼저 보여 드려요.{total > main && <> 그 뒤 {total - main}마리는 조금 덜 비슷한 아이예요.</>}</p>}
     <RankOrderNote debug={rankDebug} />
-    {searched && <div className="mobile-applied-filters">{(Object.keys(filters) as FilterKey[]).map(key => <button key={key} onClick={openFilters}><span>{filterLabels[key]}</span>{filters[key]}</button>)}</div>}
+    {searched && <div className="mobile-applied-filters">{filterKeys[species].map(key => <button key={key} onClick={openFilters}><span>{filterLabels[key]}</span>{filterText(key, filters)}</button>)}</div>}
     {!searching && !error && map && visible.length > 0 && <div className="mobile-search-map">
       <SearchPlaceMap onOpen={openAnimal} compact />
     </div>}

@@ -27,6 +27,7 @@ from rebom.serving.repository import (
 from rebom.serving.schemas import (
     AnimalDetail,
     AnimalPage,
+    BreedCatalog,
     Health,
     PageDebug,
     PlaceCount,
@@ -39,6 +40,7 @@ from rebom.serving.schemas import (
     to_detail,
     to_summary,
 )
+from rebom.serving import breeds
 from rebom.serving.tags import catalog, parse_tags, tag_match
 
 log = logging.getLogger(__name__)
@@ -50,6 +52,10 @@ def filters(
     species: Literal["dog", "cat", "etc"] | None = None,
     state: Literal["protect", "ended"] | None = None,
     sex: Literal["M", "F", "Q"] | None = None,
+    neuter: Literal["Y", "N"] | None = Query(None, description="중성화 여부"),
+    breed: str | None = Query(None, max_length=300, description="품종, 쉼표로 여러 개. 강아지는 62종 이름(GET /breeds), "
+                              "고양이는 공고 품종 원문. 맞지 않는 아이는 뺀다"),
+    with_similar: bool = Query(False, description="breed 의 강아지 62종을 사진으로 닮은 믹스견도 함께 남긴다"),
     region: str | None = Query(None, max_length=100, description="시·도 단어, 쉼표로 여러 개 (예: 서울,경기)"),
     shelter: str | None = Query(None, max_length=600, description="보호소 등록번호(careRegNo), 쉼표로 여러 개"),
     q: str | None = Query(None, max_length=200, description="띄어쓰기로 나눈 단어 중 하나라도 포함"),
@@ -66,12 +72,14 @@ def filters(
     size: int = Query(20, ge=1, le=100),
 ) -> AnimalQuery:
     regions = tuple(t.strip() for t in (region or "").split(",") if t.strip())
+    breed_names = breeds.parse_names(breed)
     try:
         tag_groups = parse_tags(tags)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from None
     return AnimalQuery(
-        species=species, state=state, sex=sex, regions=regions, shelter=shelter, q=q,
+        species=species, state=state, sex=sex, neuter=neuter, breeds=breed_names,
+        similar=breeds.similar_of(breed_names) if with_similar else (), regions=regions, shelter=shelter, q=q,
         age_min=age_min, age_max=age_max, weight_min=weight_min, weight_lt=weight_lt,
         tags=tag_groups, sort=sort, page=page, size=size,
     )
@@ -211,6 +219,13 @@ def create_app(settings: Settings | None = None,
         r: AnimalRepository = Depends(repo),
     ) -> TagCatalog:
         return TagCatalog(**catalog(species, r.tag_counts()))
+
+    @app.get("/breeds", response_model=BreedCatalog, response_model_by_alias=True)
+    def list_breeds(
+        species: Literal["dog", "cat"] = Query("dog", description="품종 목록을 볼 종"),
+        r: AnimalRepository = Depends(repo),
+    ) -> BreedCatalog:
+        return BreedCatalog(**breeds.catalog(species, *r.breed_counts(species)))
 
     @app.get("/shelters", response_model=ShelterList, response_model_by_alias=True)
     def list_shelters(r: AnimalRepository = Depends(repo)) -> ShelterList:

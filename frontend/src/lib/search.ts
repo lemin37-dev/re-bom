@@ -21,6 +21,12 @@ export function filtersToParams(species: SearchSpecies, filters: Filters): Anima
   if (filters.region !== '전국') p.region = REGION_WORDS[filters.region]
   if (filters.gender === '수컷') p.sex = 'M'
   else if (filters.gender === '암컷') p.sex = 'F'
+  if (filters.neuter === '중성화 함') p.neuter = 'Y'
+  else if (filters.neuter === '중성화 안 함') p.neuter = 'N'
+  if (filters.breed !== '무관') {
+    p.breed = filters.breed
+    if (filters.withSimilar === 'Y') p.withSimilar = true
+  }
   if (!filterKeys[species].includes('size')) return p
   // 크기: Silver size 경계와 같게 몸무게(weight_kg, 범위는 큰 값)로 거름
   if (filters.size.startsWith('소형')) p.weightLt = 10

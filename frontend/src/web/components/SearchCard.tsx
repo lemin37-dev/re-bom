@@ -4,7 +4,7 @@ import { useRef } from 'react'
 import { Icon } from '@/components/icons/Icon'
 import { SpeciesTabs } from '@/components/search/SpeciesTabs'
 import { TagPicker } from '@/components/search/TagPicker'
-import { filterKeys, filterLabels } from '@/data/filters'
+import { filterKeys, filterLabels, filterText } from '@/data/filters'
 import { useSearch } from '@/providers/SearchProvider'
 
 /** 웹 검색 카드: 강아지·고양이 탭 · 문장 입력 · 사진 첨부 · 조건 칩 · 사진 태그 */
@@ -30,7 +30,7 @@ export function SearchCard() {
     </form>
     <div className="search-bottom">
       <div className="filter-chips">
-        {filterKeys[species].map(key => <button key={key} className="filter-chip" onClick={openFilters}><span>{filterLabels[key]}</span> {filters[key]}</button>)}
+        {filterKeys[species].map(key => <button key={key} className="filter-chip" onClick={openFilters}><span>{filterLabels[key]}</span> {filterText(key, filters)}</button>)}
         <button className="add-filter" onClick={openFilters}><Icon name="plus" size={13} />조건 추가</button>
       </div>
       <div className="search-sources"><span>함께 검색 중</span><b className={`source green ${!query ? 'muted-source' : ''}`}><i />문장</b>{photo && <b className="source peach"><i />사진</b>}<b className="source sage"><i />조건</b>{tags.length > 0 && <b className="source sage"><i />태그</b>}</div>

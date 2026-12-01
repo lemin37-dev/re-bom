@@ -691,3 +691,13 @@ python -m rebom.tagging.run_text_tags select --profile <프로필> --run-id <id>
 - **스키마 비교**: 층마다 타입 표기가 달라(DBML·Iceberg·PostgreSQL) 칼럼 **이름**만 비교하고(`missingInReal`·`extraInReal`), 실제 지문·`schema_id`·바뀐 횟수는 관측값 그대로 보여 준다. 문서 쪽은 API 이미지에 docs/ 가 없어 `src/rebom/serving/ops_schema_catalog.json` 으로 옮겨 둔다. DBML·마이그레이션을 고치면 `python scripts/schema/build_schema_catalog.py` 로 다시 만들고, 안 만들면 `tests/test_ops_api.py` 와 PR CI(`schema-version.yml`)가 실패한다.
 - **화면**: `frontend/` 의 `/ops` (`src/screens/ops/`). 서비스 화면 틀 없이 그리고 메뉴에 넣지 않는다. 탭1 수집·처리 현황(수집 상태, 카드, 단계 띠, 실패 원인 → 건별 → 증거, 공고 하나 추적, 최근 실행 추이), 탭2 테이블 흐름(`/ops/erd`)·스키마 비교·마이그레이션. 원인 코드·단계 설명은 DBML Enum(`ops_reason_code`) note 를 그대로 쓴다. 로그인 쿠키를 보내려고 요청마다 `credentials: 'include'`, 로컬 개발(웹 3000 → API 8000)을 위해 API CORS 는 `allow_credentials` 를 켠다(허용 주소는 `REBOM_CORS_ORIGINS` 목록만).
 - **아직 안 하는 것**: Gold 건별 실패·모델 추적(작업·버전·비용, API 이미지에 Iceberg 읽기 없음).
+
+### 16.5 검색 API 품종·중성화 필터 [2026-12-01, 11/30 작업 지시서 작업 1]
+
+메인 필터라 조건에 안 맞는 아이는 결과에서 뺀다(`serving/breeds.py`).
+
+- **품종** `GET /animals?breed=푸들,말티즈`: 공고 품종(`service_notice.breed_name_raw`)이 그 계열인 아이. 강아지는 사진 품종 후보와 같은 62종이고, 한 종이 여러 원문을 묶는다(예: 푸들 = 푸들·토이 푸들·미니어쳐 푸들…, `tagging/data/breed_candidates_3y.json` 의 `kindNm`). 62종에 없는 이름(고양이 품종)은 원문과 그대로 맞춘다.
+- **닮은 믹스견도 함께** `&with_similar=true`: 고른 강아지 62종마다 믹스견(`is_mix`)이고 사진 품종 태그 `breed.<품종>`(닮은 품종 강 신호, `searchable`)이 붙은 아이도 남긴다. 유사품종을 따로 고르는 목록은 없다. 필터 창은 품종을 고른 뒤 체크로 켜고(기본 끔), 자연어 검색(Query Rewrite)은 품종을 뽑으면 묻지 않고 켠다[2026-12-01 결정]. 고양이는 사진 품종 태그가 없어 영향이 없다.
+- **중성화** `GET /animals?neuter=Y|N`: `service_notice.neuter_code`. 모름(`U`)은 고를 수 없다.
+- **목록** `GET /breeds?species=dog|cat`: 품종마다 보호중인 아이 수 `count` 와 닮은 보호중 믹스견 수 `similarCount`. 강아지는 62종 빈도순, 고양이는 보호중 공고 품종 원문을 많은 순(`similarCount` 0).
+- 닮은 품종은 필터 안에서만 쓰고 상세 화면에는 보이지 않는다(지시서 7-4).
