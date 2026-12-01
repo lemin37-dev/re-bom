@@ -29,6 +29,9 @@ spec:
           env:
             - name: REBOM_DATA_MODE
               value: db
+            # 운영 화면(/ops)이 기본으로 보는 운영 기록 env. 12/1 Silver·Gold·RDS prod 전환 뒤 DAG·동기화가 prod 로 쓴다
+            - name: REBOM_OPS_ENV
+              value: prod
             # 브라우저는 같은 주소(/api)로 부르므로 CORS 는 필요 없다. 로컬 개발 기본값만 둔다
             - name: REBOM_CORS_ORIGINS
               value: http://localhost:3000
