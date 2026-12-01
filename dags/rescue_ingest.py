@@ -35,8 +35,9 @@
     코사인 0.99 이상인지 본다. 미만이면 실패(embed·동기화 벡터 갱신 안 함)하고, 이번 벡터를 모델 이름·날짜 경로에 저장하고,
     로그에 대응 방법을 남긴다(src/rebom/embedding/canary.py). 확인 전에는 이 task 를 '성공'으로 표시하지 않는다.
   - 결과 원본은 Gold Iceberg 임베딩 묶음 표다(--gold-env GOLD_ENV, docs/data_contract.md 13.4).
-    GOLD_ENV 는 Silver 환경을 따른다. 임베딩 코드가 'test 발행본으로 Gold prod 에 쓰지 않음'을 검사하므로(cli._check_publish_env),
-    Silver 가 test 인 동안은 test 이고, Silver 운영 표가 열리면 prod 로 바꾼다(그동안 Gold prod 사진 증분은 멈추고, 바꾼 뒤 첫 실행이 따라잡는다).
+    GOLD_ENV 는 Silver 환경을 따른다. 임베딩 코드가 'test 발행본으로 Gold prod 에 쓰지 않음'을 검사한다(cli._check_publish_env).
+    12/1 Silver·Gold·RDS 를 함께 prod 로 바꿨다(Silver 운영 이관 silver-prod-20261201, Gold test → prod 복사 gold_promote).
+    Silver prod 는 REBOM_SILVER_PROD_ENABLED=1 인 파드에서만 열리므로 Silver·임베딩·동기화·운영 기록 파드에 이 값을 준다.
     embed 는 결과·처리 기록·요청 기록 표에 쓰고 S3 parquet 도 같이 써 둔다(되돌릴 때용, 읽지 않음).
     canary 는 결과를 canary 표와 요청 기록 표에 남긴다. 파드는 노드 역할의 Glue·S3 권한으로 표에 쓴다.
     요청 기록은 요청 1번 = 1행(태깅과 같은 뜻)이라, embed·canary 는 사진을 1장씩 보낸다(--image-batch 1, 11-23 결정).
@@ -54,7 +55,8 @@
     사진 칸과 사진 벡터를 반영한다. 임베딩이 실패해도 사진은 반영하고, 벡터가 없는 칸은 다음 날 채운다.
     발행이 실패해 이 실행의 READY 기록이 없으면 실패한다(직전 완료본이 RDS 에 남아 있음).
   - sync_tag·sync_text_vector: 사진 반영 뒤. 활성 버전은 RDS active_version 에서 읽고, 없는 작업은 건너뛴다.
-  - Gold 는 임베딩과 같은 GOLD_ENV 를 읽는다(11/25 결정은 test). 사진·글 임베딩과 동기화가 같은 환경을 본다.
+  - Gold 는 임베딩과 같은 GOLD_ENV 를, Silver 경로(발행·공고 완료 기록·보호소 표)는 --silver-env SILVER_ENV 의 값을 읽는다.
+    운영 기록 env 도 SILVER_ENV 를 따른다(12/1 prod 전환).
   - 경로마다 RDS sync_state 의 순번보다 오래된 입력은 쓰지 않고 실패한다(종료 코드 4). 접속은 노드 역할로 rebom/dev/rebom-db.
 - 운영 기록(write_ops_summary, docs/data_contract.md 16.3): 맨 마지막(all_done)에 이 실행의 단계별 건수·실패 원인을 RDS ops_* 에 쓴다.
   RDS 동기화 task 는 끝날 때 자기 단계(rds_<경로>)를 직접 쓴다. 마이그레이션 008 적용 전에는 쓰기만 건너뛰고 성공으로 끝난다.
@@ -98,11 +100,11 @@ SILVER_TEST_PUBLISH_PREFIX = "bench_tmp/b-storage-test/publish"
 SILVER_PUBLISH_ID = "{{ ti.xcom_pull(task_ids='silver_gold_publish')['publish_id'] }}"
 # silver_gold_publish 가 쓰는 발행 id (rebom_publish_silver_gold.py 기본값 silver_<bronze_run_id>)
 PUBLISH_ID = "silver_{{ ti.xcom_pull(task_ids='rescue_incremental')['run_id'] }}"
-# 임베딩이 쓰고 RDS 동기화·운영 기록이 읽는 Gold 환경. Silver 발행본과 같은 환경이어야 한다(Silver 가 test 인 동안 test).
-# Silver 운영 표가 열리면 이 값을 "prod" 로 바꾼다 (docs/data_contract.md 16절).
-SILVER_ENV = "test"
-GOLD_ENV = "test"
-
+# 임베딩이 쓰고 RDS 동기화·운영 기록이 읽는 Gold 환경. Silver 발행본과 같은 환경이어야 한다(12/1 prod 전환).
+# 되돌릴 때는 둘 다 "test" 로 (docs/data_contract.md 13.4).
+SILVER_ENV = "prod"
+GOLD_ENV = "prod"
+# Silver prod 는 이 값이 "1" 인 파드에서만 열린다(storage.silver.environment_config.get_silver_environment)
 SILVER_PROD_ENABLED = "1" if SILVER_ENV == "prod" else "0"
 SILVER_PUBLISH_PREFIX = (
     "bench_tmp/b-storage-test/publish"
@@ -382,8 +384,9 @@ with DAG(
             image=EMBED_IMAGE,
             image_pull_policy="Always",
             cmds=["python", "-m", "rebom.serving.sync"],
-            arguments=[route, *ref, "--gold-env", GOLD_ENV],  # 시험할 때는 "--dry-run" 추가
-            env_vars={"REBOM_S3_BUCKET": DATA_BUCKET, "AWS_DEFAULT_REGION": "ap-northeast-2"},
+            arguments=[route, *ref, "--silver-env", SILVER_ENV, "--gold-env", GOLD_ENV],  # 시험할 때는 "--dry-run" 추가
+            env_vars={"REBOM_S3_BUCKET": DATA_BUCKET, "AWS_DEFAULT_REGION": "ap-northeast-2",
+                      "REBOM_SILVER_PROD_ENABLED": SILVER_PROD_ENABLED},
             node_selector={"rebom/pool": "main"},
             # 사진 벡터 전체(4만 장 × 768)를 메모리에 읽는다. 실측 뒤 조정
             container_resources=k8s.V1ResourceRequirements(

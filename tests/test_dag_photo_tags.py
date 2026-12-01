@@ -75,7 +75,8 @@ def test_select_then_run_with_same_run_id():
     assert tasks["select_targets"][0] == "select" and tasks["tag_photos"][0] == "run"
     for args in tasks.values():
         assert args[args.index("--run-id") + 1] == "{{ run_id }}"
-        assert args[args.index("--gold-env") + 1] == "test"
+        assert args[args.index("--gold-env") + 1] == "prod"  # 12/1 prod 전환
+        assert args[args.index("--silver-env") + 1] == "prod"
     run = tasks["tag_photos"]
     assert run[run.index("--max-photos") + 1] == "{{ params.max_photos }}"
     assert run[run.index("--concurrency") + 1] == "{{ params.concurrency }}"
