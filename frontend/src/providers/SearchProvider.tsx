@@ -64,6 +64,10 @@ type SearchState = {
   search: (text?: string, nextFilters?: Filters, nextTags?: string[]) => void
   /** 조건을 모두 풀고 다시 검색 */
   resetAndSearch: () => void
+  /** 조건이 하나라도 '무관'이 아님 (검색 영역의 '조건 초기화' 버튼을 보일지) */
+  filtersChanged: boolean
+  /** 조건만 처음으로 되돌림. 문장·사진·태그·탭은 그대로, 검색한 뒤라면 다시 찾음 */
+  resetFilters: () => void
   /** 특정 보호센터의 아이들만 보기 */
   focusCenter: (center: CenterFilter) => void
   /** 보호센터 조건 해제 (조건·검색 상태도 처음으로) */
@@ -181,6 +185,8 @@ export function SearchProvider({ children }: { children: ReactNode }) {
     centerFilter, listParams: params, listPhoto: searchPhoto, visible, total, matched: searching ? null : result.matched, main: searching ? null : result.main, rankDebug: searching ? null : result.debug, hasMore: items.length < total, loadMore,
     search,
     resetAndSearch: () => search('', allFilters, []),
+    filtersChanged: JSON.stringify(filters) !== JSON.stringify(allFilters),
+    resetFilters: () => { if (searched) search(undefined, allFilters); else setFilters(allFilters) },
     focusCenter: center => { setCenterFilter(center); setFilters(allFilters); setTags([]); setQuery(''); setSubmitted(prev => ({ ...prev, query: '' })); setSearched(true); setMap(false) },
     clearCenter: () => { setCenterFilter(null); setFilters(initialFilters); setTags([]); setSearched(false) },
     setCenterFilter,
