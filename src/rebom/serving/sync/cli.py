@@ -152,8 +152,12 @@ class Runner:
         if "image_embedding" in active:
             version, config = self.config(active, "image_embedding")
             in_rds = db.notice_numbers(conn)  # RDS 에 없는 공고(보호중 아님)의 사진 벡터는 읽지 않는다
-            shas = {p["sha256"] for (no, _), p in photos.items() if no in in_rds and p.get("sha256")}
-            progress(f"Gold 사진 벡터 읽는 중 (필요한 사진 {len(shas)}장)")
+            # 이 버전 벡터가 RDS 에 같은 sha256 으로 이미 있는 칸은 plan 이 '그대로'로 두므로 읽지 않는다.
+            # 넣거나 바꿀 칸의 sha256 만 읽는다(매일 수백 장. 전부 읽으면 파드 2Gi 를 넘었다, 12/1 OOMKilled)
+            existing = db.existing_image_vectors(conn, version)
+            shas = {p["sha256"] for key, p in photos.items()
+                    if key[0] in in_rds and p.get("sha256") and existing.get(key) != p["sha256"]}
+            progress(f"Gold 사진 벡터 읽는 중 (새로 넣을 사진 {len(shas)}장, RDS 에 이미 있는 칸 {len(existing)})")
             vector = (version, inputs.image_vectors(self.catalog, self.gold_env, version, config, shas,
                                                     legacy=self.args.legacy))
         pos = db.Position(publish_seq=rec["publish_seq"], silver_run_id=rec.get("bronze_run_id"),

@@ -155,9 +155,15 @@ def gold_rows(catalog, env, base_table: str, task: str, version: str, config: di
                 row_filter=version_filter(task, version, config, legacy=legacy, has_model=has_model))
 
 
+IN_FILTER_MAX = 5000  # 이보다 적으면 Gold 스캔에서 sha256 으로 미리 거른다(파일에서 읽는 행 자체를 줄임)
+
+
 def image_vectors(catalog, env, version: str, config: dict[str, Any], shas: set[str], *,
                   legacy: bool = True) -> dict[str, dict[str, Any]]:
-    """sha256 → {embedding(float 목록), gold_run_id}. 필요한 sha256 만 남긴다."""
+    """sha256 → {embedding(float32 array), gold_run_id}. 필요한 sha256 만 남긴다.
+
+    벡터는 파이썬 float 목록으로 풀지 않는다(4만 장 × 768 을 풀면 약 1GB, 12/1 파드 2Gi 에서 OOMKilled).
+    to_vector_literal·plan 은 순회만 하므로 array 그대로 쓴다."""
     from rebom.common import gold_catalog as gc
     from rebom.embedding.gold_store import vectors_of
 
@@ -165,8 +171,14 @@ def image_vectors(catalog, env, version: str, config: dict[str, Any], shas: set[
     import pyarrow as pa
     import pyarrow.compute as pc
 
-    arrow = table.scan(row_filter=version_filter("image_embedding", version, config, legacy=legacy),
-                       selected_fields=("subject_key", "gold_run_id", "embedding")).to_arrow()
+    if not shas:
+        return {}
+    from pyiceberg.expressions import And, In
+
+    row_filter = version_filter("image_embedding", version, config, legacy=legacy)
+    if len(shas) <= IN_FILTER_MAX:
+        row_filter = And(row_filter, In("subject_key", sorted(shas)))
+    arrow = table.scan(row_filter=row_filter, selected_fields=("subject_key", "gold_run_id", "embedding")).to_arrow()
     # 벡터를 파이썬 값으로 바꾸기 전에 필요한 사진만 남긴다 (전체 벡터를 다 바꾸면 느리다)
     arrow = arrow.filter(pc.is_in(arrow.column("subject_key"), value_set=pa.array(sorted(shas), pa.string())))
     out: dict[str, dict[str, Any]] = {}
@@ -175,7 +187,7 @@ def image_vectors(catalog, env, version: str, config: dict[str, Any], shas: set[
         if sha in shas:
             if sha in out:
                 raise RuntimeError(f"같은 버전에 같은 사진 벡터가 두 개 있음: {sha}")
-            out[sha] = {"embedding": list(vec), "gold_run_id": run}
+            out[sha] = {"embedding": vec, "gold_run_id": run}
     return out
 
 
@@ -188,7 +200,8 @@ def text_vectors(catalog, env, version: str, config: dict[str, Any], *, legacy: 
                        selected_fields=("subject_key", "source_hash", "gold_run_id", "gold_updated_at",
                                         "embedding")).to_arrow()
     cols = {c: arrow.column(c).to_pylist() for c in ("subject_key", "source_hash", "gold_run_id", "gold_updated_at")}
-    return [{**{c: cols[c][i] for c in cols}, "embedding": list(v)} for i, v in enumerate(vectors_of(arrow))]
+    # 벡터는 float32 array 그대로 둔다 (image_vectors 와 같은 이유)
+    return [{**{c: cols[c][i] for c in cols}, "embedding": v} for i, v in enumerate(vectors_of(arrow))]
 
 
 def text_tag_inputs(catalog, env, task: str, version: str, config: dict[str, Any], *,
