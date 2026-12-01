@@ -25,6 +25,8 @@ PROMPT_VERSION = "query-rewrite-v1"
 MODEL = "anthropic/claude-haiku-5.5"
 PROVIDER = "anthropic"
 EFFORT = None  # OpenRouter 가 Anthropic 에 effort 를 어떻게 넘기는지 실제 호출로 확인하기 전까지 보내지 않는다(모델 기본값)
+# 변수명과 OpenRouter 키 이름이 다르다: 이 변수에는 검색 LLM 키 rebom-search-llm-prod 를 넣는다(나중의 챗봇과 같이 씀).
+# 검색 질의 임베딩은 따로 rebom-search-embed-prod 키를 쓴다(.env.example OPENROUTER_KEY_SEARCH_EMBED)
 KEY_ENV = "OPENROUTER_KEY_QUERY_REWRITE"
 APP_NAME = "rebom-query-rewrite"
 TIMEOUT_SEC = 8.0

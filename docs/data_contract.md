@@ -627,7 +627,7 @@ python -m rebom.tagging.run_text_tags select --profile <프로필> --run-id <id>
   - 값이 비었거나, 모델이 검색 API 가 부를 수 있는 모델(`gemini.MODEL`)이 아니면 임베딩하지 않고 503 을 돌려준다. 짐작한 값으로 임베딩하지 않는다.
   - 질의 접두어는 `gemini.query_text`(글), 전처리는 `prep.to_jpeg`(사진)로 Gold 와 같다.
 - **종료 공고**: 거리는 보호중 공고에만 붙인다. 종료 공고(상세 노출 30일)는 벡터 순위에 섞이지 않고 결과 뒤에 원래 정렬로 남는다(`similarity` 는 null).
-- **Gemini 키**: API 파드는 `GEMINI_API_KEY` 또는 Secrets Manager `rebom/embed/prod/gemini_api_key`(`REBOM_GEMINI_SECRET_ID`)를 읽는다. 못 읽으면 503 과 함께 로그에 사람에게 권한을 요청하라고 남긴다.
+- **질의 임베딩 키**: API 파드는 검색 전용 OpenRouter 키 `OPENROUTER_KEY_SEARCH_EMBED`(OpenRouter 키 이름 `rebom-search-embed-prod`, Secret `rebom-search`)만 읽고 OpenRouter `google/gemini-embedding-2` 로 임베딩한다[2026-12-01 변경, 이전에는 Gold 와 같은 `GEMINI_API_KEY`·Secrets Manager `rebom/embed/prod/gemini_api_key`]. 못 읽으면 503 과 함께 로그에 사람에게 키를 넣어 달라고 남긴다.
 - **probe**: liveness 는 `/livez`(DB 안 봄), readiness 는 `/health`(DB 봄).
 
 **활성 버전을 바꾸는 순서 (사람이)**
@@ -716,5 +716,6 @@ python -m rebom.tagging.run_text_tags select --profile <프로필> --run-id <id>
 
 - **뽑는 조건**: 필터 결정표 항목만(12/1 결정). `species`(dog·cat), `regions`(시·도), `sex`(M·F), `neuter`(Y·N), `size`(small·medium·large, 개만), `breed`(강아지 62종 + 별칭 정규화, 고양이는 보호중 공고 품종 원문), `colors`(털색 계열), `tags`(털·귀·눈매 사진 태그, 개만). 나이·성격·건강·생활환경·'귀염'은 뽑지 않고 남은 문장에 둔다. 목록 밖 값은 버린다.
 - **품종**: 뽑히면 닮은 믹스견도 함께 찾는다(`with_similar=true`, 묻지 않음, 12/1 결정). 필터 창에서는 체크로 고른다(16.5).
-- **모델**: OpenRouter `anthropic/claude-haiku-5.5`, 공급자 `anthropic` 고정(`allow_fallbacks: false`, `require_parameters: true`), 응답은 JSON 스키마 강제(구조화 출력, 모든 칸 필수·`additionalProperties: false`). temperature 등 샘플링 값은 이 모델이 기본값 밖을 거절해 보내지 않고, effort 도 OpenRouter 의 Anthropic 전달 방식을 실제 호출로 확인하기 전까지 보내지 않는다(모델 기본값). 재현용 버전은 응답 `version`(질문지 `query-rewrite-v1`·모델·공급자·effort). 키는 `OPENROUTER_KEY_QUERY_REWRITE`, 시간 제한 8초, 재시도 없음.
+- **모델**: OpenRouter `anthropic/claude-haiku-5.5`, 공급자 `anthropic` 고정(`allow_fallbacks: false`, `require_parameters: true`), 응답은 JSON 스키마 강제(구조화 출력, 모든 칸 필수·`additionalProperties: false`). temperature 등 샘플링 값은 이 모델이 기본값 밖을 거절해 보내지 않고, effort 도 OpenRouter 의 Anthropic 전달 방식을 실제 호출로 확인하기 전까지 보내지 않는다(모델 기본값). 재현용 버전은 응답 `version`(질문지 `query-rewrite-v1`·모델·공급자·effort). 키는 `OPENROUTER_KEY_QUERY_REWRITE` 에 OpenRouter 키 `rebom-search-llm-prod`(검색 LLM 키, 나중의 챗봇도 같이 씀)를 넣는다. 시간 제한 8초, 재시도 없음.
+- **검색 API 키 나누기 [2026-12-01 결정]**: 검색 LLM(Query Rewrite·챗봇)은 `rebom-search-llm-prod`, 검색 질의 임베딩(이미지·텍스트)은 `rebom-search-embed-prod`. 변수명은 용도 이름으로 둔다(`OPENROUTER_KEY_QUERY_REWRITE`, `OPENROUTER_KEY_SEARCH_EMBED`). 검색 API 의 질의 임베딩(`serving/query_embed.py`)은 `OPENROUTER_KEY_SEARCH_EMBED` 만 쓰고 Gold 임베딩 키(`GEMINI_API_KEY`·Secrets Manager)로 넘어가지 않는다. 배포는 Secret `rebom-search`(`infra/k8s/web/README.md`).
 - **실패**: 키가 없거나 호출 실패·시간 초과·답이 깨지면 200 으로 `source: fallback`, 조건 없이 원문이 `restText` 다. 화면은 원문으로 지금처럼 문장 검색한다.
