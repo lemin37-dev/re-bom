@@ -352,6 +352,28 @@ def test_sync_ops_rows():
     assert sync_cli.ops_rows(dry, AT, result={}) == ([], [])
 
 
+def test_sync_silver_env_sets_paths_and_ops_env(monkeypatch):
+    """--silver-env 가 Silver 경로·보호소 표의 기본값과 운영 기록 env 를 정한다 (12/1 prod 전환)."""
+    sync_cli = pytest.importorskip("rebom.serving.sync.cli")
+    from rebom.storage.silver import environment_config as ec
+
+    monkeypatch.delenv("REBOM_OPS_ENV", raising=False)
+    monkeypatch.delenv("REBOM_SILVER_PROD_ENABLED", raising=False)
+    test = sync_cli.parse_args(["notice_status"])
+    assert (test.publish_prefix, test.notice_completion_prefix, test.shelter_table) == (
+        ec.TEST.publish_prefix, ec.TEST.notice_completion_prefix, ec.TEST.shelter_table)
+    with pytest.raises(RuntimeError, match="PROD_DISABLED"):
+        sync_cli.parse_args(["notice_status", "--silver-env", "prod"])
+    monkeypatch.setenv("REBOM_SILVER_PROD_ENABLED", "1")
+    prod = sync_cli.parse_args(["tag", "--silver-env", "prod", "--publish-id", f"silver_{RUN}"])
+    assert (prod.publish_prefix, prod.notice_completion_prefix, prod.shelter_table) == (
+        "silver/rescue/publish", "silver/rescue/notice_completion", "rebom_silver.silver_shelter")
+    (stage,), _ = sync_cli.ops_rows(prod, AT, result={"publish_id": f"silver_{RUN}"})
+    assert stage["env"] == "prod"
+    given = sync_cli.parse_args(["tag", "--silver-env", "prod", "--publish-prefix", "x/publish"])
+    assert given.publish_prefix == "x/publish"  # 직접 준 값이 우선
+
+
 # ───────── DAG ─────────
 
 def test_dag_has_ops_summary_last():

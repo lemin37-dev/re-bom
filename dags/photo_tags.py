@@ -13,7 +13,7 @@ Silver 가 매일 apply 로 바뀌고 200마리 시험이 끝나면 Silver task 
   tag_photos     → python -m rebom.tagging.run_photo_tags run      대상 목록을 읽어 OpenRouter 로 태깅하고 Gold 에 쓴다
 
 - 두 task 는 같은 --run-id(Airflow run_id)를 받는다. 대상 목록 위치는 그 값으로 정해진다
-  (s3://rebom-data-559987919299/gold/_work_test/photo_tags/<run_id>/targets.json).
+  (s3://rebom-data-559987919299/gold/_work/photo_tags/<run_id>/targets.json).
 - select 에 등록된 작업 버전(VERSION_ARGS, gold_version_registry)을 넘긴다. run 은 대상 목록에 적힌 버전을 그대로 쓰고,
   Gold 에 쓰기 전에 지금 코드의 설정이 등록된 config_hash 와 같은지 확인한다(다르면 실패).
   버전을 올릴 때는 새 버전을 먼저 등록한 뒤 이 상수를 바꾼다.
@@ -45,7 +45,10 @@ DATA_BUCKET = "rebom-data-559987919299"
 RUN_ID = "{{ run_id }}"
 # 등록된 작업 버전(2026-11-24 등록). 버전을 올릴 때는 등록 먼저, 그다음 이 값을 바꾼다.
 VERSION_ARGS = ["--version", "photo_trait@1", "--version", "photo_breed@1"]
-COMMON_ARGS = ["--run-id", RUN_ID, "--bucket", DATA_BUCKET, "--silver-env", "test", "--gold-env", "test"]
+# Silver·Gold 환경 (12/1 prod 전환, rescue_ingest 의 SILVER_ENV·GOLD_ENV 와 같게). 되돌릴 때는 둘 다 "test"
+SILVER_ENV = "prod"
+GOLD_ENV = "prod"
+COMMON_ARGS = ["--run-id", RUN_ID, "--bucket", DATA_BUCKET, "--silver-env", SILVER_ENV, "--gold-env", GOLD_ENV]
 
 
 def tag_task(task_id: str, name: str, arguments: list[str], **kwargs):
@@ -58,6 +61,8 @@ def tag_task(task_id: str, name: str, arguments: list[str], **kwargs):
         image=TAG_IMAGE,
         image_pull_policy="Always",  # develop 태그를 덮어쓰므로 매번 새로 받는다
         arguments=arguments,
+        # Silver prod 는 이 값이 "1" 인 파드에서만 열린다(storage.silver.environment_config)
+        env_vars={"REBOM_SILVER_PROD_ENABLED": "1" if SILVER_ENV == "prod" else "0"},
         env_from=[k8s.V1EnvFromSource(secret_ref=k8s.V1SecretEnvSource(name="rebom-tag-img"))],
         node_selector={"rebom/pool": "main"},
         container_resources=k8s.V1ResourceRequirements(

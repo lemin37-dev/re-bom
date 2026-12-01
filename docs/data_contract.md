@@ -321,6 +321,7 @@ Gold 모델 결과 테이블은 공고번호 대신 **무엇을 처리했는지*
 - 요청 기록(`gold_model_request_log`) [11-23 결정]: 태깅 요청 기록과 같은 뜻으로 **요청 1번 = 1행**입니다. 매일 실행(11-24 03:00부터)은 사진을 1장씩 보내 요청 1행 = 사진 1장이고, `batch_size` = 1, 비용·토큰은 요청 값 그대로입니다(장당 과금이라 묶어도 비용은 같음, 11-21 실측 장당 $0.000116). 전체 재임베딩처럼 시간이 중요할 때만 `--image-batch 6` 으로 묶고, 그때도 요청 1행(`subject_key` = 첫 사진, `batch_size` = 장수, 비용은 요청 전체)이며 사진 → 요청 연결은 처리 기록 OK 행의 `detail` `{"request_id", "batch_size"}` 로 합니다. canary 도 1장씩 6번 보내 6행입니다(`gold_run_id = canary-<시각>`).
 - 쓰는 곳(11-23 전환): `embed --gold-env prod` 가 결과·처리 기록·요청 기록 표에 쓰고, `load --gold-env prod` 가 결과 표를 읽어 RDS 에 넣고, `canary --gold-env prod` 가 canary 표와 요청 기록 표에 남깁니다(`src/rebom/embedding/gold_store.py`). embed 는 되돌릴 때를 위해 S3 parquet 도 같이 씁니다(읽지 않음). 처리 기록의 `READ_ERROR` 는 `detail` 에 Bronze 키를 두고 `attempts` 로 연속 실패 수를 셉니다.
 - 환경: DAG 매일 실행은 **prod 에만** 씁니다. test 는 표 구조·옮기기·조회 확인용이고 DAG 가 쓰지 않습니다. 임베딩 입력은 Bronze manifest 라 Silver prod 와 관계없이 Gold prod 를 만들 수 있습니다.
+  - **12/1 prod 전환**: DAG(`rescue_ingest`·`photo_tags`·`text_tags`)의 `SILVER_ENV`·`GOLD_ENV` 를 prod 로 바꿨습니다. Silver prod 는 `REBOM_SILVER_PROD_ENABLED=1` 인 파드에서만 열려 Silver·임베딩·태깅·동기화·운영 기록 파드에 이 값을 줍니다. 되돌릴 때는 DAG 상수를 test 로 바꿉니다(Gold test 는 12/1 까지의 값이 남아 있음).
   - test → prod 복사는 `python -m rebom.common.gold_promote --profile rebom [--write | --verify-only]` 입니다(사람이 실행, append only: prod 에 없는 키만 더하고 prod 행은 바꾸지 않음. 기본은 확인만).
 - 표 만들기(사람이 실행): test `python -m rebom.common.gold_catalog --env test --create --profile rebom`, prod 는 묶음별로 `python -m rebom.common.gold_catalog --env prod --create --group log --profile rebom`(공용 로그 2개), `--group embedding`(임베딩 결과 표 3개). 다른 묶음의 표는 만들거나 바꾸지 않습니다.
 - 종료 공고(11-20 결정): 종료 뒤 **30일**이 지나면 `load` 가 RDS 벡터를 지웁니다. Bronze·Gold 에는 남아 있어 복귀하면 Gemini 를 다시 부르지 않고 다시 넣습니다. RDS 쓰기라 승인 뒤에 켭니다.
@@ -384,7 +385,7 @@ Canary 점검 결과는 전용 테이블에 저장하고 공용 요청 로그의
 - RDS의 공고 상태는 공고 전용 `COMPLETED` 신호로 별도 반영합니다. 보호 종료 공고는 검색에서 제외하고, 상세 30일은 최초 보호중 → 종료를 관측한 `fetched_at`부터 계산합니다. 같은 전환을 재처리해도 만료 시각은 유지합니다.
 
 - **공유 키 [확정, 11/25 Silver·임베딩]**: Gold·RDS는 `publish_id`(= `silver_` + `bronze_run_id`)를 따릅니다. `photo_run_id`는 Bronze·Silver 안의 수집·처리·복구용이고 Gold·RDS에서는 쓰지 않습니다(Silver 이력 표의 `run_id`도 `photo_run_id`와 같은 값).
-- **사진 임베딩의 READY 입력 (11/25)**: `embed --publish-id <ID> --publish-bucket <버킷> --publish-prefix <경로> --gold-env <환경>`은 발행본이 고정한 공고·현재 사진 스냅샷에서 **보호중 공고의 사진**만 대상으로 합니다. 사진 파일은 Silver가 가리키는 Bronze 원본(`original_s3_key`)에서 읽습니다. 실행마다 `gold_run_input`에 한 행을 남기고, 새로 만들 사진이 0장이어도 남깁니다(시작 기록이며 완료 표시는 아님). 이미 만든 벡터는 sha256으로 재사용합니다. 쓸 때는 발행본의 표가 같은 환경의 Silver 표여야 하므로, Gold prod 쓰기는 Silver prod가 열린 뒤 됩니다. 매일 DAG는 아직 Bronze 입력입니다.
+- **사진 임베딩의 READY 입력 (11/25)**: `embed --publish-id <ID> --publish-bucket <버킷> --publish-prefix <경로> --gold-env <환경>`은 발행본이 고정한 공고·현재 사진 스냅샷에서 **보호중 공고의 사진**만 대상으로 합니다. 사진 파일은 Silver가 가리키는 Bronze 원본(`original_s3_key`)에서 읽습니다. 실행마다 `gold_run_input`에 한 행을 남기고, 새로 만들 사진이 0장이어도 남깁니다(시작 기록이며 완료 표시는 아님). 이미 만든 벡터는 sha256으로 재사용합니다. 쓸 때는 발행본의 표가 같은 환경의 Silver 표여야 하므로, Gold prod 쓰기는 Silver prod가 열린 뒤 됩니다. 매일 DAG는 READY 입력이고, 12/1부터 Silver·Gold 모두 prod 입니다.
 - **태그 버전 이름이 바뀐 경우 (11/25)**: `embed-text`는 등록된 버전의 태그가 한 건도 없고 다른 버전만 있으면 모델을 부르기 전에 멈춥니다(계획에는 `missing_tags`로 표시). `_test`의 Jev 태그가 `text_health@1`·`text_personality@1`로 바뀌어 `text_embedding@3`은 쓰기가 멈추며, 저장된 `@3` 벡터는 그대로 씁니다(새 이름으로 만든 카드 18,730건이 저장된 글과 같음). 다음 글 적재는 새 이름으로 등록한 버전으로 합니다.
 - **v0.1(11/23)**: READY 이전이라 공고 스냅샷 `9071221286505043399`, 사진 스냅샷 `5477718773468639493`(Bronze 실행 `20261123T030014-aebb34`)을 기준선으로 따로 관리합니다.
 
@@ -623,7 +624,7 @@ python -m rebom.tagging.run_text_tags select --profile <프로필> --run-id <id>
 - **태그**: 사진 태그는 공고 대표 사진(RDS 사진 칸 중 가장 작은 칸)의 sha256 과 같은 `subject_key`, 글 태그는 그 공고·작업의 처리 기록 중 가장 늦은 행이 `OK`·`NO_RESULT` 일 때 그 `input_hash` 와 같은 `source_hash`(15.5). 활성에서 빠진 작업의 행은 지운다. `tag_label` 은 `tagging/tag_codes.py`·`text_tags.py` 이름표, 품종은 `breed.` 뒤 이름. 귀염은 검색 태그로 넣지 않는다.
 - **글 벡터**: 활성 `text_embedding` 버전에서 공고마다 `gold_updated_at` 이 가장 늦은 행.
 - **활성 버전**: RDS `active_version` 을 시작할 때 읽고, `config_hash` 가 Gold 레지스트리(`--gold-env`)의 값과 다르면 멈춘다. 없는 작업은 건너뛴다(사진 칸·공고는 반영). Gold 행의 `version` 칸이 빈 옛 행은 레지스트리 설정의 옛 키(모델·`prompt_version`)로 읽는다(13.6, 끄려면 `--no-legacy`). RDS 행의 `version` 에는 활성 버전 이름을 넣는다.
-- **Gold 환경**: 기본 test(11/25 결정, 사진 벡터도 test 로 옮기는 중). `--gold-env prod` 로 바꿀 수 있다. Silver 는 test 경로(DAG 와 같은 값)다.
+- **환경**: CLI 기본은 test 다. DAG 는 12/1 부터 `--silver-env prod --gold-env prod` 를 준다. `--silver-env` 가 Silver 경로(발행·공고 완료 기록)·보호소 표의 기본값(`storage/silver/environment_config.py`)과 운영 기록 env(`REBOM_OPS_ENV` 가 없을 때)를 정한다. prod 는 `REBOM_SILVER_PROD_ENABLED=1` 이어야 열린다.
 - **DAG**: `rescue_ingest` 의 `sync_notice_status`(Silver 공고 적재 뒤) → `sync_photo_vector`(발행·임베딩·공고 반영 뒤, all_done) → `sync_tag`·`sync_text_vector`. Variable `rebom_rds_sync_enabled = true` 일 때만 돈다. 예전 `load_photo_embeddings` 는 뺐다(`embedding/store.py`·`cli load` 는 v0.1 표와 맞지 않아 쓰지 않음, 코드는 담당자 리뷰 뒤 정리).
 - 시험: `tests/test_serving_sync_plan.py`(규칙), `tests/test_serving_sync_db.py`(실제 PostgreSQL, `REBOM_TEST_PG_DSN` 이 있을 때만).
 
@@ -631,7 +632,7 @@ python -m rebom.tagging.run_text_tags select --profile <프로필> --run-id <id>
 
 - `active_version` 첫 값 넣기(사람이, 각 작업의 레지스트리 등록 뒤). 글 태그(`text_personality`·`text_health`)는 아직 등록 버전이 없어 등록해야 동기화된다.
 - 종료 30일이 지난 공고의 RDS 화면용 행 정리 배치(주기 미정). Gold 결과는 보존.
-- Silver prod 경로가 정해지면 동기화 기본 경로·DAG 값을 바꾼다. 사진·글 임베딩과 동기화는 DAG 상수 `GOLD_ENV` 하나를 같이 쓴다(12-01, 사진 임베딩도 READY 입력으로 바꾸며 test 로 맞춤). Silver prod 가 열리면 이 값을 prod 로 바꾼다.
+- 사진·글 임베딩과 동기화는 DAG 상수 `GOLD_ENV` 하나를 같이 쓰고, Silver 는 `SILVER_ENV` 를 쓴다. 12/1 둘 다 prod 로 바꿨다(Silver 운영 이관 `silver-prod-20261201`, Gold test → prod 복사 `gold_promote`). 검색 API 의 운영 화면 기본 env 도 `REBOM_OPS_ENV=prod`(`infra/k8s/web/api.yaml`).
 - 기존 `embedding/store.py`·`cli load`·`smoke` 의 RDS 코드 정리(담당자와 리뷰).
 
 ### 16.2 검색 API 벡터 검색과 활성 버전 [v0.1, 2026-11-25]

@@ -172,7 +172,7 @@ def test_silver_uses_storage_image_and_apply():
     assert ast.literal_eval(kw["cmds"]) == [
         "python", "-m", "rebom.storage.silver.run_silver_once"
     ]
-    assert args[args.index("--environment") + 1] == "test"
+    assert args[args.index("--environment") + 1] == "prod"  # 12/1 prod 전환
     assert "--apply" in args
     assert "--apply-image" not in args
     assert "--check-image" not in args
@@ -293,9 +293,9 @@ def test_photo_embedding_reads_same_ready_publication_as_text():
 
 def test_embedding_and_sync_use_one_gold_env():
     """임베딩(사진·글·canary)이 쓰는 Gold 와 동기화·운영 기록이 읽는 Gold 는 같은 GOLD_ENV 다.
-    임베딩 코드가 test 발행본으로 Gold prod 에 쓰지 않으므로, Silver 가 test 인 동안은 test (Silver prod 가 열리면 prod)."""
+    임베딩 코드가 test 발행본으로 Gold prod 에 쓰지 않으므로 Silver 와 같은 환경이다 (12/1 둘 다 prod)."""
     consts = _constants()
-    assert consts["GOLD_ENV"] == "test"
+    assert consts["GOLD_ENV"] == consts["SILVER_ENV"] == "prod"
     for task in ("check_embedding_drift", "embed_photos", "embed_text"):
         args = _arguments(_embed_tasks()[task])
         assert args[args.index("--gold-env") + 1] == consts["GOLD_ENV"], task
@@ -305,7 +305,7 @@ def test_embedding_and_sync_use_one_gold_env():
     assert "RDS_SYNC_GOLD_ENV" not in src
 
 
-def test_text_embedding_plan_uses_same_run_ready_publication_without_writing():
+def test_text_embedding_plan_uses_same_run_ready_publication_without_writing(monkeypatch):
     source = DAG_FILE.read_text(encoding="utf-8")
     publisher = next(
         {kw.arg: kw.value for kw in node.keywords}
@@ -331,13 +331,15 @@ def test_text_embedding_plan_uses_same_run_ready_publication_without_writing():
         "{{ ti.xcom_pull(task_ids='silver_gold_publish')['publish_id'] }}"
     )
     for option in ("--gold-env", "--silver-env"):
-        assert plan_args[plan_args.index(option) + 1] == "test"
+        assert plan_args[plan_args.index(option) + 1] == "prod"
     from rebom.storage.silver.environment_config import get_silver_environment
+
+    monkeypatch.setenv("REBOM_SILVER_PROD_ENABLED", "1")
 
     publish_env = publish_args[publish_args.index("--environment") + 1]
     silver_config = get_silver_environment(publish_env)
 
-    assert publish_env == "test"
+    assert publish_env == "prod"
     assert plan_args[plan_args.index("--silver-env") + 1] == publish_env
     assert plan_args[plan_args.index("--publish-prefix") + 1] == (
         silver_config.publish_prefix
@@ -372,7 +374,7 @@ def test_rds_sync_tasks_routes_and_order():
     for t in ("sync_photo_vector", "sync_tag", "sync_text_vector"):
         assert refs[t] == ["--publish-id", consts["PUBLISH_ID"]], t
     assert consts["PUBLISH_ID"] == "silver_" + consts["BRONZE_RUN_ID"]
-    assert consts["GOLD_ENV"] == "test"
+    assert consts["GOLD_ENV"] == "prod"
     src = DAG_FILE.read_text(encoding="utf-8")
     assert "[rds_sync_enabled, silver_notice_apply] >> sync_notice_status" in src
     assert "[silver_gold_publish, embed_photos, sync_notice_status] >> sync_photo_vector >> [sync_tag, sync_text_vector]" in src
@@ -504,3 +506,30 @@ def test_nothing_waits_for_check():
 
 def test_webhook_is_not_in_dag():
     assert "hooks.slack.com" not in DAG_FILE.read_text(encoding="utf-8")
+
+
+def test_prod_pods_open_silver_prod_and_sync_reads_silver_env():
+    """Silver prod 는 REBOM_SILVER_PROD_ENABLED=1 파드에서만 열린다(environment_config). Silver·임베딩·동기화·운영 기록
+    파드가 모두 이 값을 받고, 동기화는 Silver 경로를 --silver-env 로 정한다(12/1 prod 전환)."""
+    consts = _constants()
+    assert consts["SILVER_PROD_ENABLED"] == "1"
+    opened, closed = [], []
+    for node in ast.walk(_tree()):
+        if isinstance(node, ast.Call) and getattr(node.func, "id", None) == "KubernetesPodOperator":
+            kw = {k.arg: k.value for k in node.keywords}
+            task = kw["task_id"]
+            name = ast.literal_eval(task) if isinstance(task, ast.Constant) else task.id
+            env = kw.get("env_vars")
+            keys = [ast.literal_eval(k) for k in env.keys] if isinstance(env, ast.Dict) else []
+            if "REBOM_SILVER_PROD_ENABLED" in keys:
+                v = env.values[keys.index("REBOM_SILVER_PROD_ENABLED")]
+                assert consts[v.id] == "1", name
+                opened.append(name)
+            else:
+                closed.append(name)
+    # task_id 2개 = embed_task(canary·embed·embed_text) 와 sync_task(동기화 4경로) 안의 파드
+    assert sorted(opened) == sorted(["silver_shelter_apply", "silver_notice_apply", "silver_photo_apply",
+                                     "silver_gold_publish", "write_ops_summary", "task_id", "task_id"])
+    assert closed == ["task_id"]  # 수집 이미지(pod_task): Silver 를 읽지 않는다
+    src = DAG_FILE.read_text(encoding="utf-8")
+    assert 'arguments=[route, *ref, "--silver-env", SILVER_ENV, "--gold-env", GOLD_ENV]' in src

@@ -15,9 +15,11 @@
 
 - silver_as_of 기본값은 2026-11-23 이다. 서비스는 지금 11/23 기준 데이터(MVP v0.1)만 쓰므로(2026-12-01),
   기본 실행은 v0.1 대상만 보고 이미 끝났으면 아무것도 쓰지 않는다. v0.2 로 넘어갈 때 기본값을 비워(현재 Silver) 매일 증분으로 바꾼다.
-  그 전에 11/23 이후 증분을 Gold test 에 쓰면 글이 바뀐 공고에 새 태그 행이 더해진다(이전 행은 남음).
+  그 전에 11/23 이후 증분을 Gold 에 쓰면 글이 바뀐 공고에 새 태그 행이 더해진다(이전 행은 남음).
+  12/1 prod 전환 뒤 Silver prod 표는 12/1 이관 때 만든 스냅샷부터 있어, 11/23 기준으로 돌리면 '이전 스냅샷이 없습니다'로
+  멈춘다(쓰지 않음). v0.1 태그는 test 에서 만든 것을 gold_promote 로 prod 에 복사해 두었다.
 - 두 task 는 같은 --run-id(Airflow run_id)를 받는다. 대상 목록 위치는 그 값으로 정해진다
-  (s3://rebom-data-559987919299/gold/_work_test/text_tags/<run_id>/targets.json).
+  (s3://rebom-data-559987919299/gold/_work/text_tags/<run_id>/targets.json).
 - versions 는 select 에만 넘긴다. run 은 대상 목록에 적힌 버전을 쓰고, Gold 에 쓰기 전에 지금 코드의 설정이
   레지스트리 등록값과 같은지 확인한다(다르면 실패).
 - max_texts 는 이번 실행의 요청(서로 다른 글) 상한이다. 비용 안전장치라 평소 양의 10배 이상으로 둔다(기본 2000, 약 $0.33).
@@ -45,7 +47,10 @@ RUN_ID = "{{ run_id }}"
 REGISTERED_VERSIONS = "text_personality@1,text_health@1"
 # 서비스가 쓰는 MVP v0.1 기준일(2026-12-01). v0.2 로 넘어갈 때 "" 로 바꾼다.
 SERVICE_SILVER_AS_OF = "2026-11-23"
-COMMON_ARGS = ["--run-id", RUN_ID, "--bucket", DATA_BUCKET, "--silver-env", "test", "--gold-env", "test"]
+# Silver·Gold 환경 (12/1 prod 전환, rescue_ingest 의 SILVER_ENV·GOLD_ENV 와 같게). 되돌릴 때는 둘 다 "test"
+SILVER_ENV = "prod"
+GOLD_ENV = "prod"
+COMMON_ARGS = ["--run-id", RUN_ID, "--bucket", DATA_BUCKET, "--silver-env", SILVER_ENV, "--gold-env", GOLD_ENV]
 # 대상 축종: MVP v0.1 적재(2026-11-24, run mvp-v01-text)와 같이 개·고양이·기타 (run_text_tags 기본값은 개·고양이)
 SPECIES = "417000,422400,429900"
 
@@ -60,6 +65,8 @@ def tag_task(task_id: str, name: str, arguments: list[str], **kwargs):
         image=TAG_IMAGE,
         image_pull_policy="Always",  # develop 태그를 덮어쓰므로 매번 새로 받는다
         arguments=arguments,
+        # Silver prod 는 이 값이 "1" 인 파드에서만 열린다(storage.silver.environment_config)
+        env_vars={"REBOM_SILVER_PROD_ENABLED": "1" if SILVER_ENV == "prod" else "0"},
         env_from=[k8s.V1EnvFromSource(secret_ref=k8s.V1SecretEnvSource(name="rebom-tag-jev-prod"))],
         node_selector={"rebom/pool": "main"},
         container_resources=k8s.V1ResourceRequirements(

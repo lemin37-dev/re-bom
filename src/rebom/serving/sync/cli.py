@@ -16,6 +16,8 @@
   채운다(검색 API 가 사용자 입력을 같은 모델·차원으로 임베딩하도록). 사람이 손으로 넣지 않는다.
 - --dry-run 은 같은 계산과 쓰기를 트랜잭션 안에서 해 보고 되돌린다(숫자만 출력).
 - 종료 코드: 0 성공, 4 이미 반영한 것보다 오래된 입력(StaleInput), 그 밖의 오류는 1.
+- 환경: --silver-env 가 Silver 경로·보호소 표의 기본값과 운영 기록 env 를, --gold-env 가 Gold 표를 정한다(기본 둘 다 test,
+  DAG 는 12/1 부터 prod). Silver prod 는 REBOM_SILVER_PROD_ENABLED=1 이어야 열린다.
 - 접속: Secrets Manager rebom/dev/rebom-db. PC 에서는 SSM 포트포워딩 뒤 REBOM_DB_HOST=127.0.0.1, REBOM_DB_PORT=15432.
 """
 from __future__ import annotations
@@ -31,10 +33,6 @@ from typing import Any
 from rebom.serving.sync import db, inputs, plan
 
 DATA_BUCKET = "rebom-data-559987919299"
-# Silver test 경로 (rescue_ingest DAG 의 silver_* task 와 같은 값). Silver prod 가 정해지면 바꾼다
-NOTICE_COMPLETION_PREFIX = "bench_tmp/b-storage-test/notice_completion"
-PUBLISH_PREFIX = "bench_tmp/b-storage-test/publish"
-SHELTER_TABLE = "rebom_silver.silver_shelter_b_test"
 PHOTO_FIELDS = ("desertion_no", "image_slot", "original_s3_key", "serving_s3_key", "thumb_s3_key", "sha256")
 TAG_TASKS = ("photo_trait", "photo_breed", "text_personality", "text_health")
 TEXT_TAG_TASKS = ("text_personality", "text_health")
@@ -249,15 +247,32 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument("--dry-run", action="store_true", help="계산·쓰기를 해 보고 되돌린다 (사진·글 벡터는 올리지 않고 건수만)")
     ap.add_argument("--run-id", help="notice_status: Silver 공고 완료 기록의 bronze_run_id (기본: 가장 늦은 것)")
     ap.add_argument("--publish-id", help="photo_vector·tag·text_vector: READY 발행 id (기본: 가장 큰 순번)")
-    ap.add_argument("--gold-env", default="test", choices=("test", "prod"), help="Gold 표 환경 (기본 test, 11/25 결정)")
+    ap.add_argument("--gold-env", default="test", choices=("test", "prod"), help="Gold 표 환경 (기본 test)")
+    ap.add_argument("--silver-env", default="test", choices=("test", "prod"),
+                    help="Silver 환경. 아래 세 경로의 기본값과 운영 기록 env 를 정한다 (prod 는 REBOM_SILVER_PROD_ENABLED=1)")
     ap.add_argument("--bucket", default=os.environ.get("REBOM_S3_BUCKET", DATA_BUCKET))
-    ap.add_argument("--notice-completion-prefix", default=NOTICE_COMPLETION_PREFIX)
-    ap.add_argument("--publish-prefix", default=PUBLISH_PREFIX)
-    ap.add_argument("--shelter-table", default=SHELTER_TABLE)
+    ap.add_argument("--notice-completion-prefix", default=None, help="기본: Silver 환경의 공고 완료 기록 경로")
+    ap.add_argument("--publish-prefix", default=None, help="기본: Silver 환경의 발행 기록 경로")
+    ap.add_argument("--shelter-table", default=None, help="기본: Silver 환경의 보호소 표")
     ap.add_argument("--no-legacy", dest="legacy", action="store_false",
                     help="version 칸이 빈 옛 Gold 행을 레지스트리 설정의 옛 키로 읽지 않는다")
     ap.add_argument("--profile", default=None, help="AWS 프로필 (PC). 파드는 노드 역할")
     return ap
+
+
+def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
+    """비워 둔 Silver 경로·표를 --silver-env 의 값으로 채운다 (environment_config 가 원본)."""
+    from rebom.storage.silver.environment_config import get_silver_environment
+
+    args = build_parser().parse_args(argv)
+    fields = {"notice_completion_prefix": "notice_completion_prefix", "publish_prefix": "publish_prefix",
+              "shelter_table": "shelter_table"}
+    if any(getattr(args, a) is None for a in fields):
+        silver = get_silver_environment(args.silver_env)  # prod 는 REBOM_SILVER_PROD_ENABLED=1 이어야 한다
+        for a, f in fields.items():
+            if getattr(args, a) is None:
+                setattr(args, a, getattr(silver, f))
+    return args
 
 
 _T0 = time.time()
@@ -282,7 +297,7 @@ def ops_rows(args: argparse.Namespace, started_at: str, result: dict[str, Any] |
         run_id = publish_id[len("silver_"):]
     if not run_id:
         return [], []
-    env, stage, at = os.environ.get("REBOM_OPS_ENV", "test"), f"rds_{args.route}", ops_log.now()
+    env, stage, at = os.environ.get("REBOM_OPS_ENV", args.silver_env), f"rds_{args.route}", ops_log.now()
     failures = []
     if exc is None:
         status = "ok"
@@ -317,7 +332,7 @@ def _record_ops(args: argparse.Namespace, started_at: str, result=None, exc=None
 def main(argv: list[str] | None = None) -> int:
     from rebom.common.ops_log import now
 
-    args = build_parser().parse_args(argv)
+    args = parse_args(argv)
     runner = Runner(args)
     t0, started_at = time.time(), now()
     try:

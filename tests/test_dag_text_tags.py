@@ -95,8 +95,8 @@ def test_select_then_run_with_same_run_id():
     assert tasks["select_texts"][0] == "select" and tasks["tag_texts"][0] == "run"
     for args in tasks.values():
         assert args[args.index("--run-id") + 1] == "{{ run_id }}"
-        assert args[args.index("--gold-env") + 1] == "test"
-        assert args[args.index("--silver-env") + 1] == "test"
+        assert args[args.index("--gold-env") + 1] == "prod"  # 12/1 prod 전환
+        assert args[args.index("--silver-env") + 1] == "prod"
     select, run = tasks["select_texts"], tasks["tag_texts"]
     assert select[select.index("--version") + 1] == "{{ params.versions }}"
     assert select[select.index("--silver-as-of") + 1] == "{{ params.silver_as_of }}"

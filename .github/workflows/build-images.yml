@@ -98,6 +98,8 @@ jobs:
               - "src/rebom/embedding/**"
               - "src/rebom/common/**" # Gold 표 정의 (gold_catalog.py)
               - "src/rebom/storage/silver/aws_catalog.py" # Glue 카탈로그 접속
+              - "src/rebom/storage/silver/environment_config.py" # Silver 표 이름·경로 (임베딩·동기화의 --silver-env)
+              - "src/rebom/serving/sync/**" # RDS 동기화도 이 이미지에서 돈다 (dags/rescue_ingest.py sync_task)
               - "src/rebom/__init__.py"
               - "pyproject.toml"
               - "infra/docker/embed*"
