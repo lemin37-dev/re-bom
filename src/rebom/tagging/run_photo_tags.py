@@ -6,6 +6,8 @@
 
 대상과 대표 사진 (2026-11-19 결정, docs/data_contract.md 13절):
 - 개(species_code 417000)이고 status_group 이 PROTECTING 인 공고.
+- 품종 질문지(photo_breed)는 그중 믹스견(Silver is_mix)만 묻는다(2026-11-30 결정). 순종은 공고 품종이 이미 있다.
+  같은 사진을 믹스견·순종 공고가 함께 쓰면 그 사진은 품종도 묻는다.
 - 대표 사진 = Silver 이미지 테이블(칸마다 최신 정상 버전만 둠)에서 original_s3_key·sha256 이 있는 가장 작은 칸.
   화면 썸네일(검색 API photos[0])과 같은 기준이다. S3 키는 만들지 않고 테이블에 적힌 키를 그대로 읽는다.
 - 사진이 한 장도 없으면 호출하지 않고 처리 기록에 NO_PHOTO 로 남긴다.
@@ -33,7 +35,7 @@ import hashlib
 import json
 import logging
 import sys
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, date, datetime, time, timedelta, timezone
@@ -157,8 +159,13 @@ def _photo_key(sha: str, task: str, version: str) -> tuple:
     return log_key(SUBJECT_PHOTO, sha, task, version, sha)
 
 
+def tasks_for(is_mix: bool, versions: dict[str, str] = VERSIONS) -> dict[str, str]:
+    """공고에 물을 질문지와 버전. 품종은 믹스견만."""
+    return {t: v for t, v in versions.items() if is_mix or t != breed_tags.TASK}
+
+
 def select_targets(
-    dog_nos: Iterable[str],
+    dogs: Mapping[str, bool],
     image_rows: Iterable[dict],
     log_rows: Iterable[dict],
     *,
@@ -167,24 +174,28 @@ def select_targets(
 ) -> tuple[list[Target], list[str]]:
     """(부를 사진, 새로 NO_PHOTO 로 적을 공고).
 
-    보호중 개마다 대표 사진을 고른 뒤 sha256 으로 묶는다. 같은 사진은 한 번만 부르고, 그 사진·질문지 버전으로 이미 끝났으면
+    dogs: 보호중 개 공고번호 → 믹스견 여부(Silver is_mix).
+    보호중 개마다 대표 사진을 고른 뒤 sha256 으로 묶는다. 사진마다 그 사진을 쓰는 공고의 질문지를 합친다(품종은 믹스견만). 같은 사진은 한 번만 부르고, 그 사진·질문지 버전으로 이미 끝났으면
     부르지 않는다. 사진 순서는 그 사진을 쓰는 가장 작은 공고번호 순이라 재실행해도 같다.
     """
     reps = representative_photos(image_rows)
     done = log_index(log_rows)
-    photos: dict[str, dict] = {}  # sha256 -> {"s3_key", "nos"}
+    photos: dict[str, dict] = {}  # sha256 -> {"s3_key", "nos", "tasks"}
     no_photo: list[str] = []
-    for no in sorted({str(n) for n in dog_nos}):
+    for no, is_mix in sorted((str(n), bool(m)) for n, m in dogs.items()):
+        wanted = tasks_for(is_mix, versions)
         rep = reps.get(no)
         if rep is None:
-            if not all(is_done(done.get(log_key(SUBJECT_ANIMAL, no, t, v, NO_PHOTO_HASH))) for t, v in versions.items()):
+            if not all(is_done(done.get(log_key(SUBJECT_ANIMAL, no, t, v, NO_PHOTO_HASH))) for t, v in wanted.items()):
                 no_photo.append(no)
             continue
         sha = str(rep["sha256"]).lower()
-        photos.setdefault(sha, {"s3_key": rep["original_s3_key"], "nos": []})["nos"].append(no)
+        p = photos.setdefault(sha, {"s3_key": rep["original_s3_key"], "nos": [], "tasks": set()})
+        p["nos"].append(no)
+        p["tasks"] |= set(wanted)
     targets: list[Target] = []
     for sha, p in photos.items():
-        tasks = tuple(t for t, v in versions.items() if not is_done(done.get(_photo_key(sha, t, v))))
+        tasks = tuple(t for t, v in versions.items() if t in p["tasks"] and not is_done(done.get(_photo_key(sha, t, v))))
         if tasks:
             targets.append(Target(sha, p["s3_key"], tasks, tuple(p["nos"])))
     if limit:
@@ -460,8 +471,9 @@ def inference_rows(outcomes: Sequence[PhotoOutcome], previous: dict[tuple, dict]
     return rows
 
 
-def no_photo_rows(nos: Iterable[str], run_id: str, ts: datetime,
+def no_photo_rows(nos: Iterable[str], dogs: Mapping[str, bool], run_id: str, ts: datetime,
                   versions: dict[str, str] = VERSIONS) -> list[dict]:
+    """사진 없는 공고마다 그 공고에 물을 질문지(품종은 믹스견만)의 NO_PHOTO 기록."""
     return [
         {
             "subject_type": SUBJECT_ANIMAL, "subject_key": no, "task": task, "version": version,
@@ -469,8 +481,19 @@ def no_photo_rows(nos: Iterable[str], run_id: str, ts: datetime,
             "gold_updated_at": ts,
         }
         for no in nos
-        for task, version in versions.items()
+        for task, version in tasks_for(dogs[no], versions).items()
     ]
+
+
+def non_mix_breed_photos(dog_rows: Iterable[dict], image_rows: Iterable[dict], breed_shas: Iterable[str]) -> list[str]:
+    """품종 태그가 붙은 사진 중 믹스견 공고가 한 번도 쓰지 않은 사진 sha256 (2026-11-30 결정으로 지울 대상).
+
+    dog_rows: 상태와 상관없는 모든 개 공고(desertion_no, is_mix). image_rows: 모든 사진 칸(desertion_no, sha256).
+    믹스견 공고의 어느 칸에라도 있으면 남긴다(대표 사진이 바뀌었어도 지우지 않게 넓게 본다).
+    """
+    mixed = {str(r["desertion_no"]) for r in dog_rows if r.get("is_mix")}
+    keep = {str(r["sha256"]).lower() for r in image_rows if r.get("sha256") and str(r["desertion_no"]) in mixed}
+    return sorted({str(s).lower() for s in breed_shas} - keep)
 
 
 def replaced_tag_rows(outcomes: Sequence[PhotoOutcome],
@@ -625,8 +648,8 @@ def _snapshot_id(table, name: str, cutoff: tuple[datetime, bool] | None, used: d
 
 
 def read_silver(catalog, silver_env, cutoff: tuple[datetime, bool] | None = None,
-                used: dict | None = None) -> tuple[list[str], list[dict]]:
-    """(보호중 개 공고번호, 이미지 현재 행). cutoff 를 주면 두 표 모두 그 시각의 스냅샷을 읽는다.
+                used: dict | None = None) -> tuple[dict[str, bool], list[dict]]:
+    """(보호중 개 공고번호 → 믹스견 여부, 이미지 현재 행). cutoff 를 주면 두 표 모두 그 시각의 스냅샷을 읽는다.
 
     used 를 주면 읽은 표별 snapshot_id·커밋 시각을 채운다(대상 목록에 남겨 어느 Silver 로 골랐는지 확인용).
     """
@@ -635,10 +658,10 @@ def read_silver(catalog, silver_env, cutoff: tuple[datetime, bool] | None = None
     notice_table = catalog.load_table(silver_env.notice_table)
     notices = notice_table.scan(
         row_filter=And(EqualTo("species_code", DOG_SPECIES_CODE), EqualTo("status_group", PROTECTING)),
-        selected_fields=("desertion_no",),
+        selected_fields=("desertion_no", "is_mix"),
         snapshot_id=_snapshot_id(notice_table, silver_env.notice_table, cutoff, used),
     ).to_arrow().to_pylist()
-    dogs = [r["desertion_no"] for r in notices]
+    dogs = {r["desertion_no"]: bool(r["is_mix"]) for r in notices}
     image_table = catalog.load_table(silver_env.image_table)
     images = image_table.scan(
         selected_fields=("desertion_no", "image_slot", "original_s3_key", "sha256"),
@@ -739,7 +762,7 @@ def cmd_select(args) -> int:
     summary = {
         "run_id": args.run_id, "selected_at": _now().isoformat(), "silver_env": args.silver_env,
         "silver_as_of": cutoff[0].isoformat() if cutoff else None, "silver_snapshots": snapshots,
-        "protecting_dogs": len(set(dogs)), "targets": len(targets), "target_dogs": sum(len(t.desertion_nos) for t in targets),
+        "protecting_dogs": len(dogs), "mix_dogs": sum(dogs.values()), "targets": len(targets), "target_dogs": sum(len(t.desertion_nos) for t in targets),
         "no_photo_new": len(no_photo), "calls": calls,
         "prompt_versions": VERSIONS, "items": [asdict(t) for t in targets],
     }
@@ -747,14 +770,14 @@ def cmd_select(args) -> int:
         summary["versions"] = registered
     for name, snap in snapshots.items():
         print(f"Silver {name}: snapshot {snap['snapshot_id']} ({snap['committed_at']})")
-    print(f"보호중 개 {summary['protecting_dogs']}마리, 대상 사진 {len(targets)}장({summary['target_dogs']}마리, 호출 {calls}번), "
+    print(f"보호중 개 {summary['protecting_dogs']}마리(믹스견 {summary['mix_dogs']}), 대상 사진 {len(targets)}장({summary['target_dogs']}마리, 호출 {calls}번), "
           f"새 NO_PHOTO {len(no_photo)}마리")
     if args.dry_run:
         print("dry-run: 목록·처리 기록을 쓰지 않습니다")
         return 0
     _write_json(_default_targets(args), summary, s3)
     if no_photo:
-        sink.write([], [], no_photo_rows(no_photo, args.run_id or "manual", _now(), versions), [])
+        sink.write([], [], no_photo_rows(no_photo, dogs, args.run_id or "manual", _now(), versions), [])
     return 0
 
 
@@ -806,10 +829,40 @@ def cmd_run(args) -> int:
     return 0
 
 
+def cmd_drop_non_mix_breed(args) -> int:
+    """믹스견이 아닌 공고 사진의 기존 photo_breed 태그를 Gold 에서 지운다. --apply 없이는 세기만 한다.
+    RDS service_notice_tag 는 다음 동기화가 Gold 에 맞춰 지운다. 처리 기록(gold_inference_log)은 이력이라 남긴다."""
+    from pyiceberg.expressions import And, EqualTo, In
+
+    from rebom.common import gold_catalog as gc
+    from rebom.storage.silver.environment_config import get_silver_environment
+
+    catalog, _ = _clients(args)
+    silver = get_silver_environment(args.silver_env)
+    dogs = catalog.load_table(silver.notice_table).scan(
+        row_filter=EqualTo("species_code", DOG_SPECIES_CODE), selected_fields=("desertion_no", "is_mix")).to_arrow().to_pylist()
+    images = catalog.load_table(silver.image_table).scan(selected_fields=("desertion_no", "sha256")).to_arrow().to_pylist()
+    tag = catalog.load_table(gc.get_gold_environment(args.gold_env).table(gc.TAG_TABLE))
+    breed = And(EqualTo("subject_type", SUBJECT_PHOTO), EqualTo("task", breed_tags.TASK))
+    rows = tag.scan(row_filter=breed, selected_fields=("subject_key",)).to_arrow().to_pylist()
+    drop = non_mix_breed_photos(dogs, images, (r["subject_key"] for r in rows))
+    dropped = set(drop)
+    n_rows = sum(1 for r in rows if str(r["subject_key"]).lower() in dropped)
+    print(f"품종 태그 사진 {len({r['subject_key'] for r in rows})}장 중 믹스견이 쓰지 않는 사진 {len(drop)}장, 태그 행 {n_rows}개")
+    if not args.apply:
+        print("dry-run: 지우지 않습니다. 지우려면 --apply")
+        return 0
+    for i in range(0, len(drop), 500):
+        tag.delete(delete_filter=And(breed, In("subject_key", drop[i:i + 500])))
+    print(f"지움: 태그 행 {n_rows}개")
+    return 0
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("command", choices=["select", "run"])
+    ap.add_argument("command", choices=["select", "run", "drop-non-mix-breed"],
+                    help="drop-non-mix-breed: 믹스견이 아닌 공고 사진의 기존 품종 태그를 지운다(일회성, 사람이 --apply 로 실행)")
     ap.add_argument("--run-id", default=None, help="DAG 실행 id. --targets 를 비우면 목록 위치를 이 값으로 정한다")
     ap.add_argument("--targets", default=None, help="대상 목록 JSON (로컬 경로 또는 s3://)")
     ap.add_argument("--bucket", default="rebom-data-559987919299")
@@ -826,8 +879,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     ap.add_argument("--concurrency", type=int, default=4, help="동시 요청 수")
     ap.add_argument("--max-trait-prompt-tokens", type=int, default=MAX_TRAIT_PROMPT_TOKENS)
     ap.add_argument("--dry-run", action="store_true", help="대상만 세고 쓰거나 부르지 않는다")
+    ap.add_argument("--apply", action="store_true", help="drop-non-mix-breed: 실제로 지운다 (없으면 세기만)")
     args = ap.parse_args(argv)
-    return cmd_select(args) if args.command == "select" else cmd_run(args)
+    commands = {"select": cmd_select, "run": cmd_run, "drop-non-mix-breed": cmd_drop_non_mix_breed}
+    return commands[args.command](args)
 
 
 if __name__ == "__main__":

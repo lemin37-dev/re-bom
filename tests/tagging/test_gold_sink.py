@@ -121,7 +121,7 @@ def test_select_and_run_pin_registered_tag_version(sink, monkeypatch):
     target_file = {}
     monkeypatch.setattr(gc, "get_gold_environment", lambda name: env)
     monkeypatch.setattr(rpt, "_clients", lambda args: (catalog, object()))
-    monkeypatch.setattr(rpt, "read_silver", lambda *args: (["1"], [image]))
+    monkeypatch.setattr(rpt, "read_silver", lambda *args: ({"1": True}, [image]))
     monkeypatch.setattr(rpt, "_write_json", lambda path, value, s3: target_file.update(value))
     monkeypatch.setattr(rpt, "_read_json", lambda *args: target_file)
     monkeypatch.setattr(rpt, "fetch_image", lambda *args: b"sample")
@@ -188,6 +188,7 @@ def test_read_silver_filters_protecting_dogs(tmp_path):
         "desertion_no": ["1", "2", "3", "4"],
         "species_code": ["417000", "417000", "422400", "417000"],
         "status_group": ["PROTECTING", "CLOSED", "PROTECTING", "PROTECTING"],
+        "is_mix": [True, True, False, False],
     })
     images = pa.table({
         "desertion_no": ["1", "1", "2", "3"],
@@ -203,7 +204,7 @@ def test_read_silver_filters_protecting_dogs(tmp_path):
         image_table = "rebom_silver.image"
 
     dogs, rows = rpt.read_silver(catalog, Env)
-    assert sorted(dogs) == ["1", "4"]
+    assert dogs == {"1": True, "4": False}
     assert {(r["desertion_no"], r["image_slot"]) for r in rows} == {("1", 1), ("1", 2)}
     targets, no_photo = rpt.select_targets(dogs, rows, [])
     assert [(t.desertion_nos, t.s3_key, t.sha256) for t in targets] == [(("1",), "k1", "a" * 64)] and no_photo == ["4"]
@@ -230,7 +231,7 @@ def test_read_silver_pins_snapshot_before_cutoff(tmp_path):
     catalog = SqlCatalog("s", uri=f"sqlite:///{tmp_path}/s.db", warehouse=f"file://{tmp_path}/wh")
     catalog.create_namespace("rebom_silver")
     notice = lambda nos: pa.table({"desertion_no": nos, "species_code": ["417000"] * len(nos),
-                                   "status_group": ["PROTECTING"] * len(nos)})
+                                   "status_group": ["PROTECTING"] * len(nos), "is_mix": [True] * len(nos)})
     image = lambda nos: pa.table({"desertion_no": nos, "image_slot": pa.array([1] * len(nos), pa.int32()),
                                   "original_s3_key": [f"k{n}" for n in nos], "sha256": [n * 64 for n in nos]})
     notices = catalog.create_table("rebom_silver.notice", schema=notice(["1"]).schema)
@@ -249,7 +250,7 @@ def test_read_silver_pins_snapshot_before_cutoff(tmp_path):
     used: dict = {}
     cutoff = (datetime.fromtimestamp(first_ms / 1000, UTC), True)  # 첫 스냅샷까지(포함)
     dogs, rows = rpt.read_silver(catalog, Env, cutoff, used)
-    assert dogs == ["1"] and [r["desertion_no"] for r in rows] == ["1"]
+    assert list(dogs) == ["1"] and [r["desertion_no"] for r in rows] == ["1"]
     assert set(used) == {"rebom_silver.notice", "rebom_silver.image"}
     dogs, _ = rpt.read_silver(catalog, Env)
     assert sorted(dogs) == ["1", "2"]
@@ -264,7 +265,7 @@ def test_read_silver_fails_without_snapshot_before_cutoff(tmp_path):
 
     catalog = SqlCatalog("s", uri=f"sqlite:///{tmp_path}/s.db", warehouse=f"file://{tmp_path}/wh")
     catalog.create_namespace("rebom_silver")
-    t = pa.table({"desertion_no": ["1"], "species_code": ["417000"], "status_group": ["PROTECTING"]})
+    t = pa.table({"desertion_no": ["1"], "species_code": ["417000"], "status_group": ["PROTECTING"], "is_mix": [True]})
     catalog.create_table("rebom_silver.notice", schema=t.schema).append(t)
 
     class Env:
@@ -313,3 +314,38 @@ def test_read_inference_log_reads_only_photo_tagging_rows_and_keeps_detail(sink)
     rows = sink.read_inference_log()
     assert [(r["task"], r["status"], r["last_error"]) for r in rows] == [(rpt.trait_tags.TASK, "SHA_MISMATCH", "sha_mismatch")]
     assert json.loads(rows[0]["detail"]) == {"s3_key": "k/1.jpg"}
+
+
+def test_drop_non_mix_breed_keeps_mixed_photos_and_traits(tmp_path, monkeypatch, capsys):
+    import pyarrow as pa
+    from types import SimpleNamespace
+
+    from pyiceberg.catalog.sql import SqlCatalog
+
+    catalog = SqlCatalog("t", uri=f"sqlite:///{tmp_path}/c.db", warehouse=f"file://{tmp_path}/wh")
+    env = gc.GoldEnvironment("unit", "rebom_gold", "_unit", f"file://{tmp_path}/wh/gold")
+    gc.create_tables(env, catalog)
+    sink = rpt.GoldSink(catalog, env)
+    catalog.create_namespace("rebom_silver")
+    notices = pa.table({"desertion_no": ["1", "2", "3"], "species_code": ["417000"] * 3, "is_mix": [True, False, False]})
+    images = pa.table({"desertion_no": ["1", "2", "3", "2"], "sha256": ["a" * 64, "b" * 64, "c" * 64, "a" * 64]})
+    catalog.create_table("rebom_silver.notice", schema=notices.schema).append(notices)
+    catalog.create_table("rebom_silver.image", schema=images.schema).append(images)
+    ts = datetime.now(UTC)
+    t, b = rpt.trait_tags.TASK, rpt.breed_tags.TASK
+    scope = [("a" * 64, b, "v"), ("b" * 64, b, "v"), ("b" * 64, t, "v"), ("c" * 64, b, "v")]
+    sink.write(scope, [tag("a" * 64, "breed.푸들", b, ts), tag("b" * 64, "breed.진도견", b, ts),
+                    tag("b" * 64, "ear.prick", t, ts), tag("c" * 64, "breed.시바", b, ts)], [], [])
+
+    monkeypatch.setattr(rpt, "_clients", lambda args: (catalog, object()))
+    monkeypatch.setattr("rebom.storage.silver.environment_config.get_silver_environment",
+                        lambda name: SimpleNamespace(notice_table="rebom_silver.notice", image_table="rebom_silver.image"))
+    monkeypatch.setattr(gc, "get_gold_environment", lambda name: env)
+
+    def left():
+        return sorted((r["subject_key"][0], r["tag_code"]) for r in sink.tag.refresh().scan().to_arrow().to_pylist())
+
+    assert rpt.main(["drop-non-mix-breed"]) == 0
+    assert "태그 행 2개" in capsys.readouterr().out and len(left()) == 4  # dry-run 은 지우지 않는다
+    assert rpt.main(["drop-non-mix-breed", "--apply"]) == 0
+    assert left() == [("a", "breed.푸들"), ("b", "ear.prick")]

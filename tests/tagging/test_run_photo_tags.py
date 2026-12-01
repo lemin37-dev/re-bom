@@ -15,6 +15,11 @@ TRAIT, BREED = rpt.trait_tags.TASK, rpt.breed_tags.TASK
 TV, BV = rpt.VERSIONS[TRAIT], rpt.VERSIONS[BREED]
 
 
+def mix(*nos, is_mix=True):
+    """보호중 개 공고번호 → 믹스견 여부 (read_silver 가 돌려주는 모양)"""
+    return dict.fromkeys(nos, is_mix)
+
+
 def img_row(no, slot, sha="a" * 64, key=None):
     return {"desertion_no": no, "image_slot": slot, "original_s3_key": key or f"bronze/rescue/images/{no}/popfile{slot}.jpg",
             "sha256": sha}
@@ -37,25 +42,25 @@ def test_representative_is_smallest_stored_slot():
 
 def test_uses_versioned_key_from_silver_as_is():
     rows = [img_row("1", 1, key="bronze/rescue/images/1/popfile1_v002.jpg")]
-    targets, _ = rpt.select_targets(["1"], rows, [])
+    targets, _ = rpt.select_targets(mix("1"), rows, [])
     assert targets[0].s3_key.endswith("popfile1_v002.jpg")
 
 
 def test_same_photo_on_two_notices_is_called_once():
     """같은 사진(sha256)을 대표 사진으로 쓰는 공고가 둘이면 한 번만 부른다."""
     rows = [img_row("2", 1, "a" * 64), img_row("1", 1, "a" * 64), img_row("3", 1, "c" * 64)]
-    targets, _ = rpt.select_targets(["1", "2", "3"], rows, [])
+    targets, _ = rpt.select_targets(mix("1", "2", "3"), rows, [])
     assert [(t.sha256[:1], t.desertion_nos) for t in targets] == [("a", ("1", "2")), ("c", ("3",))]
 
 
 def test_skip_done_and_retag_when_hash_or_version_changes():
     sha_old, sha_new = "a" * 64, "c" * 64
     logs = [log_row(sha_old, TRAIT, TV, "OK"), log_row(sha_old, BREED, BV, "NO_RESULT")]
-    targets, _ = rpt.select_targets(["1"], [img_row("1", 1, sha_old)], logs)
+    targets, _ = rpt.select_targets(mix("1"), [img_row("1", 1, sha_old)], logs)
     assert targets == []
-    targets, _ = rpt.select_targets(["1"], [img_row("1", 1, sha_new)], logs)
+    targets, _ = rpt.select_targets(mix("1"), [img_row("1", 1, sha_new)], logs)
     assert targets[0].tasks == (TRAIT, BREED) and targets[0].sha256 == sha_new
-    targets, _ = rpt.select_targets(["1"], [img_row("1", 1, sha_old)], logs, versions={TRAIT: "trait-vision-v11", BREED: BV})
+    targets, _ = rpt.select_targets(mix("1"), [img_row("1", 1, sha_old)], logs, versions={TRAIT: "trait-vision-v11", BREED: BV})
     assert targets[0].tasks == (TRAIT,)
 
 
@@ -63,28 +68,48 @@ def test_photo_done_for_one_notice_is_done_for_another():
     """다른 공고에서 이미 태깅한 사진이면 새 공고에 올라와도 다시 부르지 않는다."""
     sha = "a" * 64
     logs = [log_row(sha, TRAIT, TV, "OK"), log_row(sha, BREED, BV, "OK")]
-    assert rpt.select_targets(["9"], [img_row("9", 1, sha)], logs)[0] == []
+    assert rpt.select_targets(mix("9"), [img_row("9", 1, sha)], logs)[0] == []
 
 
 def test_failed_is_retried_until_three_attempts():
     sha = "a" * 64
     two = [log_row(sha, TRAIT, TV, "FAILED", 2), log_row(sha, BREED, BV, "OK")]
-    assert rpt.select_targets(["1"], [img_row("1", 1, sha)], two)[0][0].tasks == (TRAIT,)
+    assert rpt.select_targets(mix("1"), [img_row("1", 1, sha)], two)[0][0].tasks == (TRAIT,)
     three = [log_row(sha, TRAIT, TV, "FAILED", 3), log_row(sha, BREED, BV, "OK")]
-    assert rpt.select_targets(["1"], [img_row("1", 1, sha)], three)[0] == []
+    assert rpt.select_targets(mix("1"), [img_row("1", 1, sha)], three)[0] == []
 
 
 def test_no_photo_recorded_once_per_notice():
-    targets, no_photo = rpt.select_targets(["2", "1"], [img_row("1", 1)], [])
+    targets, no_photo = rpt.select_targets(mix("2", "1"), [img_row("1", 1)], [])
     assert [t.desertion_nos for t in targets] == [("1",)] and no_photo == ["2"]
-    logs = rpt.no_photo_rows(no_photo, "r", datetime.now(UTC))
+    logs = rpt.no_photo_rows(no_photo, mix("2"), "r", datetime.now(UTC))
     assert {(r["subject_type"], r["subject_key"]) for r in logs} == {("animal", "2")}
-    assert rpt.select_targets(["2"], [], logs)[1] == []
+    assert rpt.select_targets(mix("2"), [], logs)[1] == []
+
+
+def test_breed_is_asked_only_for_mixed_dogs():
+    rows = [img_row("1", 1, "a" * 64), img_row("2", 1, "b" * 64)]
+    targets, _ = rpt.select_targets({"1": True, "2": False}, rows, [])
+    assert {t.desertion_nos: t.tasks for t in targets} == {("1",): (TRAIT, BREED), ("2",): (TRAIT,)}
+
+
+def test_shared_photo_asks_breed_if_any_notice_is_mixed():
+    sha = "c" * 64
+    targets, _ = rpt.select_targets({"1": False, "2": True}, [img_row("1", 1, sha), img_row("2", 1, sha)], [])
+    assert [(t.desertion_nos, t.tasks) for t in targets] == [(("1", "2"), (TRAIT, BREED))]
+
+
+def test_pure_breed_without_photo_records_only_trait():
+    dogs = {"5": False, "6": True}
+    _, no_photo = rpt.select_targets(dogs, [], [])
+    logs = rpt.no_photo_rows(no_photo, dogs, "r", datetime.now(UTC))
+    assert sorted((r["subject_key"], r["task"]) for r in logs) == [("5", TRAIT), ("6", BREED), ("6", TRAIT)]
+    assert rpt.select_targets(dogs, [], logs)[1] == []
 
 
 def test_limit_keeps_sorted_order():
     rows = [img_row(n, 1, n * 64) for n in ("3", "1", "2")]
-    targets, _ = rpt.select_targets(["3", "1", "2"], rows, [], limit=2)
+    targets, _ = rpt.select_targets(mix("3", "1", "2"), rows, [], limit=2)
     assert [t.desertion_nos for t in targets] == [("1",), ("2",)]
 
 
@@ -231,7 +256,7 @@ def test_read_and_sha_problems_are_retried_every_run_but_bad_image_is_not():
     for status, attempts, retried in (("READ_ERROR", 7, True), ("SHA_MISMATCH", 4, True), ("BAD_IMAGE", 1, False),
                                       ("FAILED", 2, True), ("FAILED", 3, False)):
         logs = [log_row(sha, TRAIT, TV, status, attempts), log_row(sha, BREED, BV, "OK")]
-        targets, _ = rpt.select_targets(["1"], [img_row("1", 1, sha)], logs)
+        targets, _ = rpt.select_targets(mix("1"), [img_row("1", 1, sha)], logs)
         assert bool(targets) == retried, (status, attempts)
 
 
@@ -273,6 +298,6 @@ def test_fetch_image_read_error_uses_s3_error_code():
 def test_local_sink_round_trip(tmp_path):
     sink = rpt.LocalSink(tmp_path)
     ts = datetime.now(UTC)
-    sink.write([], [], rpt.no_photo_rows(["9"], "r", ts), [])
+    sink.write([], [], rpt.no_photo_rows(["9"], mix("9"), "r", ts), [])
     logs = sink.read_inference_log()
     assert {(r["subject_type"], r["subject_key"], r["status"]) for r in logs} == {("animal", "9", "NO_PHOTO")}
