@@ -7,7 +7,7 @@ import { allFilters, filterKeys, filterLabels, filterOptions } from '@/data/filt
 import { useSearch } from '@/providers/SearchProvider'
 import type { Filters } from '@/types/filters'
 
-/** 생활 조건 선택 창. 웹은 가운데 모달, 앱은 바텀시트(sheet)로 표시됩니다. */
+/** 생활 조건 선택 창. 웹은 가운데 모달, 앱은 바텀시트(sheet)로 표시됩니다. 적용 버튼 없이 닫아도(닫기·바깥 누르기·Esc) 고른 조건을 적용합니다. */
 export function FilterDialog({ sheet }: { sheet: boolean }) {
   const { filters, species, filterOpen, closeFilters, applyFilters } = useSearch()
   const [draft, setDraft] = useState<Filters>(filters)
@@ -19,9 +19,11 @@ export function FilterDialog({ sheet }: { sheet: boolean }) {
     if (filterOpen) setDraft(filters)
   }
   useEffect(() => { if (filterOpen) dialogRef.current?.showModal(); else dialogRef.current?.close() }, [filterOpen])
+  // 바꾼 것이 없으면 다시 찾지 않고 닫기만 합니다.
+  const leave = () => { if (JSON.stringify(draft) !== JSON.stringify(filters)) applyFilters(draft); else closeFilters() }
 
-  return <dialog ref={dialogRef} className={`filter-dialog ${sheet ? 'app-filter-sheet' : ''}`} aria-label="생활 조건 선택" onCancel={closeFilters} onClick={e => { if (e.target === dialogRef.current) closeFilters() }}>
-    <div className="dialog-header"><div><span className="eyebrow">나의 일상에 맞춰서</span><h2>어떤 친구를 찾고 있나요?</h2></div><button className="icon-button" onClick={closeFilters} aria-label="조건 창 닫기"><Icon name="close" /></button></div>
+  return <dialog ref={dialogRef} className={`filter-dialog ${sheet ? 'app-filter-sheet' : ''}`} aria-label="생활 조건 선택" onCancel={e => { e.preventDefault(); leave() }} onClick={e => { if (e.target === dialogRef.current) leave() }}>
+    <div className="dialog-header"><div><span className="eyebrow">나의 일상에 맞춰서</span><h2>어떤 친구를 찾고 있나요?</h2></div><button className="icon-button" onClick={leave} aria-label="조건 창 닫기"><Icon name="close" /></button></div>
     <p className="dialog-description">꼭 필요한 조건만 골라도 괜찮아요.</p>
     {filterKeys[species].map(key => <fieldset key={key}><legend>{filterLabels[key]}</legend>{key === 'breed'
       ? <BreedSelect species={species} breed={draft.breed} withSimilar={draft.withSimilar === 'Y'}
