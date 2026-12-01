@@ -9,7 +9,7 @@
 from __future__ import annotations
 
 import logging
-from dataclasses import replace
+from dataclasses import asdict, replace
 from datetime import date
 from typing import Callable, Literal
 
@@ -32,6 +32,8 @@ from rebom.serving.schemas import (
     PageDebug,
     PlaceCount,
     PlaceList,
+    QueryRewriteOut,
+    RewriteConditions,
     RankDebug,
     ShelterList,
     ShelterSummary,
@@ -41,6 +43,7 @@ from rebom.serving.schemas import (
     to_summary,
 )
 from rebom.serving import breeds
+from rebom.serving.query_rewrite import QueryRewriter
 from rebom.serving.tags import catalog, parse_tags, tag_match
 
 log = logging.getLogger(__name__)
@@ -93,12 +96,14 @@ def filters(
 
 
 def create_app(settings: Settings | None = None,
-               embedder_factory: Callable[[int], Embedder] = default_embedder) -> FastAPI:
+               embedder_factory: Callable[[int], Embedder] = default_embedder,
+               rewriter: QueryRewriter | None = None) -> FastAPI:
     settings = settings or get_settings()
     app = FastAPI(title="Re:봄 검색 API", version="0.1.0")
     app.state.settings = settings
     app.state.repo = build_repository(settings)
     app.state.embedder = QueryEmbedder(embedder_factory)
+    app.state.rewriter = rewriter or QueryRewriter()
     # 운영 화면(/ops). db 모드에서만 RDS 에 붙는다. 비밀번호 설정이 없으면 라우터가 503 을 돌려준다
     app.state.ops_store = None
     if settings.data_mode == DataMode.DB:
@@ -226,6 +231,17 @@ def create_app(settings: Settings | None = None,
         r: AnimalRepository = Depends(repo),
     ) -> TagCatalog:
         return TagCatalog(**catalog(species, r.tag_counts()))
+
+    @app.get("/query/rewrite", response_model=QueryRewriteOut, response_model_by_alias=True)
+    def rewrite_query(
+        request: Request,
+        text: str = Query("", max_length=200, description="검색창 문장. 필터 결정표의 조건과 남은 문장으로 나눈다"),
+        r: AnimalRepository = Depends(repo),
+    ) -> QueryRewriteOut:
+        """실패해도 200: source=fallback 이면 조건 없이 원문이 rest_text 다(화면은 그대로 문장 검색)."""
+        out = request.app.state.rewriter.rewrite(text, cat_breeds=r.breed_counts("cat")[0].keys())
+        return QueryRewriteOut(conditions=RewriteConditions(**asdict(out.conditions)), rest_text=out.rest_text,
+                               source=out.source, reason=out.reason, version=out.version)
 
     @app.get("/breeds", response_model=BreedCatalog, response_model_by_alias=True)
     def list_breeds(

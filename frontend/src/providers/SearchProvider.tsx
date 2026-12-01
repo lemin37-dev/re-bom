@@ -3,8 +3,8 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { allFilters, filtersFor, initialFilters, initialSpecies, PAGE_SIZE } from '@/data/filters'
 import { isAvailable } from '@/lib/animal'
-import { ApiError, fetchAnimals, type AnimalSearchParams } from '@/lib/api'
-import { availableFirstOrder, filtersToParams, sortToParam } from '@/lib/search'
+import { ApiError, fetchAnimals, fetchQueryRewrite, type AnimalSearchParams } from '@/lib/api'
+import { applyRewrite, availableFirstOrder, filtersToParams, sortToParam, type SearchConditions } from '@/lib/search'
 import type { Animal } from '@/types/animal'
 import type { PageDebug } from '@/types/rank'
 import type { Filters, SearchSpecies, SortOption } from '@/types/filters'
@@ -118,7 +118,10 @@ export function SearchProvider({ children }: { children: ReactNode }) {
   }), [sort, centerFilter, searched, submitted, species])
   const searchPhoto = !centerFilter && searched ? submitted.photo : null
   const key = `${JSON.stringify(params)}#${submitted.seq}#${retrySeq}#${searchPhoto ? 'photo' : ''}`
-  const searching = result.key !== key
+  // 문장을 조건으로 나누는 중(Query Rewrite)도 '찾는 중'으로 보입니다.
+  const [rewriting, setRewriting] = useState(false)
+  const rewriteSeq = useRef(0)
+  const searching = result.key !== key || rewriting
 
   useEffect(() => {
     const controller = new AbortController()
@@ -145,18 +148,41 @@ export function SearchProvider({ children }: { children: ReactNode }) {
   const error = searching ? null : result.error
   const visible = useMemo(() => availableFirst ? availableFirstOrder(items, isAvailable) : items, [items, availableFirst])
 
+  /**
+   * 검색 실행. 문장이 있으면 먼저 조건과 남은 문장으로 나눠(Query Rewrite) 뽑힌 조건을 탭·조건 칩·태그에 넣고, 남은 문장으로 찾습니다.
+   * 나누지 못하면(키 없음·실패) 원문 그대로 찾습니다. 입력칸의 문장은 바꾸지 않습니다.
+   */
   function search(text?: string, nextFilters?: Filters, nextTags?: string[]) {
     setCenterFilter(null)
     const q = text !== undefined ? text : query
     if (text !== undefined) setQuery(text)
-    if (nextFilters) setFilters(nextFilters)
-    if (nextTags) setTags(nextTags)
-    setSubmitted(prev => ({ query: q, filters: nextFilters ?? filters, tags: nextTags ?? tags, photo: photoFile, seq: prev.seq + 1 }))
-    setSearched(true)
+    const base: SearchConditions = { species, filters: nextFilters ?? filters, tags: nextTags ?? tags }
+    const photo = photoFile
+    const submit = (next: SearchConditions, sentence: string) => {
+      setSpecies(next.species)
+      setFilters(next.filters)
+      setTags(next.tags)
+      setSubmitted(prev => ({ query: sentence, filters: next.filters, tags: next.tags, photo, seq: prev.seq + 1 }))
+      setSearched(true)
+    }
+    const seq = ++rewriteSeq.current
+    if (!q.trim()) { setRewriting(false); submit(base, q); return }
+    setRewriting(true)
+    fetchQueryRewrite(q)
+      .then(rw => rw.source === 'model' ? { next: applyRewrite(rw, base), sentence: rw.restText } : { next: base, sentence: q })
+      .catch(() => ({ next: base, sentence: q }))
+      .then(({ next, sentence }) => {
+        if (seq !== rewriteSeq.current) return // 그사이 다시 검색했으면 버림
+        setRewriting(false)
+        submit(next, sentence)
+      })
   }
 
   // 태그·조건은 고르는 즉시 검색합니다(검색 전이어도). 아직 제출하지 않은 입력 문장이 섞이지 않게 마지막 제출 문장·사진을 그대로 씁니다.
+  function cancelRewrite() { rewriteSeq.current++; setRewriting(false) }
+
   function refine(nextTags: string[], nextFilters: Filters = filters) {
+    cancelRewrite()
     setCenterFilter(null)
     setTags(nextTags)
     setFilters(nextFilters)
@@ -187,7 +213,7 @@ export function SearchProvider({ children }: { children: ReactNode }) {
     resetAndSearch: () => search('', allFilters, []),
     filtersChanged: JSON.stringify(filters) !== JSON.stringify(allFilters),
     resetFilters: () => refine(tags, allFilters),
-    focusCenter: center => { setCenterFilter(center); setFilters(allFilters); setTags([]); setQuery(''); setSubmitted(prev => ({ ...prev, query: '' })); setSearched(true); setMap(false) },
+    focusCenter: center => { cancelRewrite(); setCenterFilter(center); setFilters(allFilters); setTags([]); setQuery(''); setSubmitted(prev => ({ ...prev, query: '' })); setSearched(true); setMap(false) },
     clearCenter: () => { setCenterFilter(null); setFilters(initialFilters); setTags([]); setSearched(false) },
     setCenterFilter,
     filterOpen,

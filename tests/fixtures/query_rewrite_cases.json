@@ -1,0 +1,271 @@
+[
+ {
+  "text": "아파트에서 키우기 좋은 보더콜리 소형 강아지, 어린 나이, 털이 복슬복슬함",
+  "answer": {
+   "species": "dog",
+   "regions": [],
+   "sex": null,
+   "neuter": null,
+   "size": "small",
+   "breed": "보더콜리",
+   "colors": [],
+   "tags": [
+    "fur.fluffy"
+   ],
+   "rest_text": "아파트에서 키우기 좋은, 어린 나이"
+  },
+  "expect": {
+   "species": "dog",
+   "size": "small",
+   "breed": "보더 콜리",
+   "tags": [
+    "fur.fluffy"
+   ]
+  },
+  "rest": "아파트에서 키우기 좋은, 어린 나이"
+ },
+ {
+  "text": "경기도 수원에 있는 하얀 진돗개 수컷",
+  "answer": {
+   "species": "dog",
+   "regions": [
+    "경기"
+   ],
+   "sex": "M",
+   "neuter": null,
+   "size": null,
+   "breed": "진돗개",
+   "colors": [
+    "흰색계열"
+   ],
+   "tags": [],
+   "rest_text": ""
+  },
+  "expect": {
+   "species": "dog",
+   "regions": [
+    "경기"
+   ],
+   "sex": "M",
+   "breed": "진도견",
+   "colors": [
+    "흰색계열"
+   ]
+  },
+  "rest": ""
+ },
+ {
+  "text": "중성화된 고양이 중에 사람 잘 따르는 아이",
+  "answer": {
+   "species": "cat",
+   "regions": [],
+   "sex": null,
+   "neuter": "Y",
+   "size": null,
+   "breed": null,
+   "colors": [],
+   "tags": [],
+   "rest_text": "사람 잘 따르는 아이"
+  },
+  "expect": {
+   "species": "cat",
+   "neuter": "Y"
+  },
+  "rest": "사람 잘 따르는 아이"
+ },
+ {
+  "text": "귀가 쫑긋하고 눈이 동그란 강아지",
+  "answer": {
+   "species": "dog",
+   "regions": [],
+   "sex": null,
+   "neuter": null,
+   "size": null,
+   "breed": null,
+   "colors": [],
+   "tags": [
+    "ear.prick",
+    "eye.round"
+   ],
+   "rest_text": ""
+  },
+  "expect": {
+   "species": "dog",
+   "tags": [
+    "ear.prick",
+    "eye.round"
+   ]
+  },
+  "rest": ""
+ },
+ {
+  "text": "부산이나 대구 근처 대형견",
+  "answer": {
+   "species": "dog",
+   "regions": [
+    "부산",
+    "대구"
+   ],
+   "sex": null,
+   "neuter": null,
+   "size": "large",
+   "breed": null,
+   "colors": [],
+   "tags": [],
+   "rest_text": ""
+  },
+  "expect": {
+   "species": "dog",
+   "regions": [
+    "부산",
+    "대구"
+   ],
+   "size": "large"
+  },
+  "rest": ""
+ },
+ {
+  "text": "귀여운 아이",
+  "answer": {
+   "species": null,
+   "regions": [],
+   "sex": null,
+   "neuter": null,
+   "size": null,
+   "breed": null,
+   "colors": [],
+   "tags": [],
+   "rest_text": "귀여운 아이"
+  },
+  "expect": {},
+  "rest": "귀여운 아이"
+ },
+ {
+  "text": "페르시안 고양이 암컷",
+  "answer": {
+   "species": "cat",
+   "regions": [],
+   "sex": "F",
+   "neuter": null,
+   "size": null,
+   "breed": "페르시안",
+   "colors": [],
+   "tags": [],
+   "rest_text": ""
+  },
+  "expect": {
+   "species": "cat",
+   "sex": "F",
+   "breed": "페르시안"
+  },
+  "rest": ""
+ },
+ {
+  "text": "고양이 소형 장모",
+  "answer": {
+   "species": "cat",
+   "regions": [],
+   "sex": null,
+   "neuter": null,
+   "size": "small",
+   "breed": null,
+   "colors": [],
+   "tags": [
+    "fur.fluffy"
+   ],
+   "rest_text": ""
+  },
+  "expect": {
+   "species": "cat"
+  },
+  "rest": ""
+ },
+ {
+  "text": "까만 털에 짧은 털 강아지, 산책 좋아하는",
+  "answer": {
+   "species": "dog",
+   "regions": [],
+   "sex": null,
+   "neuter": null,
+   "size": null,
+   "breed": null,
+   "colors": [
+    "검정계열"
+   ],
+   "tags": [
+    "fur.short"
+   ],
+   "rest_text": "산책 좋아하는"
+  },
+  "expect": {
+   "species": "dog",
+   "colors": [
+    "검정계열"
+   ],
+   "tags": [
+    "fur.short"
+   ]
+  },
+  "rest": "산책 좋아하는"
+ },
+ {
+  "text": "말티즈 같은 작은 아이, 노견도 괜찮아요",
+  "answer": {
+   "species": null,
+   "regions": [],
+   "sex": null,
+   "neuter": null,
+   "size": "small",
+   "breed": "말티즈",
+   "colors": [],
+   "tags": [],
+   "rest_text": "노견도 괜찮아요"
+  },
+  "expect": {
+   "size": "small",
+   "breed": "말티즈"
+  },
+  "rest": "노견도 괜찮아요"
+ },
+ {
+  "text": "목록 밖 값은 버린다",
+  "answer": {
+   "species": "rabbit",
+   "regions": [
+    "평양"
+   ],
+   "sex": "X",
+   "neuter": "U",
+   "size": "huge",
+   "breed": "유니콘",
+   "colors": [
+    "보라계열"
+   ],
+   "tags": [
+    "ear.flat"
+   ],
+   "rest_text": "  목록   밖 "
+  },
+  "expect": {},
+  "rest": "목록 밖"
+ },
+ {
+  "text": "믹스견 중성화 안 된 아이",
+  "answer": {
+   "species": "dog",
+   "regions": [],
+   "sex": null,
+   "neuter": "N",
+   "size": null,
+   "breed": "믹스견",
+   "colors": [],
+   "tags": [],
+   "rest_text": ""
+  },
+  "expect": {
+   "species": "dog",
+   "neuter": "N"
+  },
+  "rest": ""
+ }
+]

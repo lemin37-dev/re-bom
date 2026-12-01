@@ -709,3 +709,12 @@ python -m rebom.tagging.run_text_tags select --profile <프로필> --run-id <id>
 - **털색** `GET /animals?color=흰색계열,갈색계열`: `service_notice.color_tag`(공고 `colorCd` 를 정제 단계 `cleaning/color.py` 가 파싱한 계열 배열)와 하나라도 겹치면 남긴다. 값은 `흰색계열·검정계열·갈색계열·노랑계열·회색계열·기타`(DBML `color_group`), 밖이면 422. sample 모드는 같은 파서로 `colorCd` 를 읽는다.
 - **털·귀·눈매** `GET /animals?tags=`: 사진 태그(`serving/tags.py` `TAG_SETS`). 범주가 모두 `exclusive` 라 고른 범주에 다른 태그가 붙은 아이는 빼고, 그 범주 태그가 없는 아이는 남긴다. 같은 범주 안은 하나라도 맞으면 맞음. 남은 아이는 모두 맞음(`all`) → 일부 맞음(`some`) → 정보 없음(`unknown`) 순으로 앞에 둔다. 이전(11/23)에는 털만 뺐고 귀·눈매는 순서만 정했다.
 - 무늬(`color_pattern`)는 필터로 만들지 않는다(1절).
+
+### 16.7 검색 API Query Rewrite [2026-12-01, 11/30 작업 지시서 작업 4]
+
+`GET /query/rewrite?text=` 가 검색창 문장을 필터 조건과 남은 문장(`restText`)으로 나눈다(`serving/query_rewrite.py`). 화면은 뽑힌 조건을 탭·조건 칩·사진 태그에 넣고(사용자가 보고 지울 수 있음) 남은 문장으로 `GET /animals?text=` 를 부른다. 남은 문장이 비면 조건만으로 찾는다.
+
+- **뽑는 조건**: 필터 결정표 항목만(12/1 결정). `species`(dog·cat), `regions`(시·도), `sex`(M·F), `neuter`(Y·N), `size`(small·medium·large, 개만), `breed`(강아지 62종 + 별칭 정규화, 고양이는 보호중 공고 품종 원문), `colors`(털색 계열), `tags`(털·귀·눈매 사진 태그, 개만). 나이·성격·건강·생활환경·'귀염'은 뽑지 않고 남은 문장에 둔다. 목록 밖 값은 버린다.
+- **품종**: 뽑히면 닮은 믹스견도 함께 찾는다(`with_similar=true`, 묻지 않음, 12/1 결정). 필터 창에서는 체크로 고른다(16.5).
+- **모델**: OpenRouter `anthropic/claude-haiku-5.5`, 공급자 `anthropic` 고정(`allow_fallbacks: false`, `require_parameters: true`), 응답은 JSON 스키마 강제(구조화 출력, 모든 칸 필수·`additionalProperties: false`). temperature 등 샘플링 값은 이 모델이 기본값 밖을 거절해 보내지 않고, effort 도 OpenRouter 의 Anthropic 전달 방식을 실제 호출로 확인하기 전까지 보내지 않는다(모델 기본값). 재현용 버전은 응답 `version`(질문지 `query-rewrite-v1`·모델·공급자·effort). 키는 `OPENROUTER_KEY_QUERY_REWRITE`, 시간 제한 8초, 재시도 없음.
+- **실패**: 키가 없거나 호출 실패·시간 초과·답이 깨지면 200 으로 `source: fallback`, 조건 없이 원문이 `restText` 다. 화면은 원문으로 지금처럼 문장 검색한다.
