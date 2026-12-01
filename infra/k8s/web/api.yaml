@@ -45,6 +45,21 @@ spec:
                   name: rebom-ops
                   key: REBOM_OPS_SESSION_SECRET
                   optional: true
+            # 검색 API 의 OpenRouter 키. Secret rebom-search 는 사람이 만든다(infra/k8s/web/README.md)
+            # 질의 임베딩(rebom-search-embed-prod). 없으면 문장·사진 검색이 503
+            - name: OPENROUTER_KEY_SEARCH_EMBED
+              valueFrom:
+                secretKeyRef:
+                  name: rebom-search
+                  key: OPENROUTER_KEY_SEARCH_EMBED
+                  optional: true
+            # 검색 LLM: Query Rewrite·나중의 챗봇(rebom-search-llm-prod). 없으면 Query Rewrite 없이 원문으로 검색
+            - name: OPENROUTER_KEY_QUERY_REWRITE
+              valueFrom:
+                secretKeyRef:
+                  name: rebom-search
+                  key: OPENROUTER_KEY_QUERY_REWRITE
+                  optional: true
           readinessProbe:
             httpGet:
               path: /health

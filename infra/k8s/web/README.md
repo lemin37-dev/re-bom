@@ -46,6 +46,28 @@ kubectl -n rebom-web rollout restart deploy/api
 
 비밀번호를 바꾸면 hash 만, 모든 로그인을 끊으려면 secret 도 바꾼다. 값은 레포·노션에 적지 않는다.
 
+### 검색 API 의 OpenRouter 키 (사람이 직접)
+
+검색 API 는 용도별 OpenRouter 키 두 개를 Secret `rebom-search` 에서 읽는다(변수명과 OpenRouter 키 이름이 다르다).
+
+| 변수 | OpenRouter 키 | 없으면 |
+|---|---|---|
+| `OPENROUTER_KEY_SEARCH_EMBED` | `rebom-search-embed-prod` (질의 이미지·텍스트 임베딩) | 문장·사진 검색 503 |
+| `OPENROUTER_KEY_QUERY_REWRITE` | `rebom-search-llm-prod` (Query Rewrite, 나중의 챗봇) | Query Rewrite 없이 원문으로 검색 |
+
+키가 셸 기록에 남지 않게 파일로 넘기고 바로 지운다.
+
+```bash
+cat > /tmp/rebom-search.env   # 아래 두 줄을 붙여 넣고 Ctrl+D
+# OPENROUTER_KEY_SEARCH_EMBED=sk-or-...
+# OPENROUTER_KEY_QUERY_REWRITE=sk-or-...
+kubectl -n rebom-web create secret generic rebom-search --from-env-file=/tmp/rebom-search.env
+rm /tmp/rebom-search.env
+kubectl -n rebom-web rollout restart deploy/api
+```
+
+키를 바꿀 때는 `kubectl -n rebom-web delete secret rebom-search` 후 다시 만들고 `rollout restart` 한다. 이 코드가 배포되기 전에 Secret 을 먼저 만든다(없으면 문장·사진 검색이 503).
+
 수동 실행: Actions → "이미지 빌드 (ECR)" → Run workflow → 브랜치 **develop** → target `all` (기본 브랜치가 develop 이라 버튼이 보인다).
 AWS 역할은 develop 브랜치 워크플로만 맡을 수 있어서, 다른 브랜치로 돌리면 로그인 단계에서 실패한다(정상). deploy job 도 develop 에서만 돈다.
 
