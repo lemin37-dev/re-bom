@@ -100,7 +100,13 @@ SILVER_PUBLISH_ID = "{{ ti.xcom_pull(task_ids='silver_gold_publish')['publish_id
 PUBLISH_ID = "silver_{{ ti.xcom_pull(task_ids='rescue_incremental')['run_id'] }}"
 # 임베딩이 쓰고 RDS 동기화·운영 기록이 읽는 Gold 환경. Silver 발행본과 같은 환경이어야 한다(Silver 가 test 인 동안 test).
 # Silver 운영 표가 열리면 이 값을 "prod" 로 바꾼다 (docs/data_contract.md 16절).
+SILVER_ENV = "test"
 GOLD_ENV = "test"
+SILVER_PUBLISH_PREFIX = (
+    "bench_tmp/b-storage-test/publish"
+    if SILVER_ENV == "test"
+    else "silver/rescue/publish"
+)
 
 
 def pod_task(task_id: str, name: str, cmds: list[str] | None = None, arguments: list[str] | None = None, **kwargs):
@@ -201,6 +207,7 @@ with DAG(
         cmds=["python", "scripts/storage/rebom_run_silver_shelter.py"],
         arguments=[
             "--run-id", BRONZE_RUN_ID,
+            "--environment", SILVER_ENV,
             "--apply",
         ],
         env_vars={
@@ -228,7 +235,7 @@ with DAG(
         arguments=[
             "--run-id", BRONZE_RUN_ID,
             "--bucket", DATA_BUCKET,
-            "--environment", "test",
+            "--environment", SILVER_ENV,
             "--apply",
         ],
         env_vars={"REBOM_S3_BUCKET": DATA_BUCKET},
@@ -259,26 +266,13 @@ with DAG(
         cmds=["python", "scripts/storage/rebom_auto_process_photo_manifests.py"],
         arguments=[
             "--bronze-run-id", BRONZE_RUN_ID,
+            "--environment", SILVER_ENV,
+            "--scheduled",
             "--apply",
         ],
         env_vars={
             "REBOM_S3_BUCKET": DATA_BUCKET,
             "AWS_DEFAULT_REGION": "ap-northeast-2",
-            "REBOM_PHOTO_ICEBERG_TABLE": "rebom_silver.silver_animal_image_auto_b_test",
-            "REBOM_PHOTO_ICEBERG_LOCATION": (
-                f"s3://{DATA_BUCKET}/bench_tmp/b-storage-test/"
-                "iceberg/silver_animal_image_auto_b_test"
-            ),
-            "REBOM_PHOTO_HISTORY_TABLE": (
-                "rebom_silver.silver_animal_image_version_history_auto_b_test"
-            ),
-            "REBOM_PHOTO_HISTORY_LOCATION": (
-                f"s3://{DATA_BUCKET}/bench_tmp/b-storage-test/"
-                "iceberg/silver_animal_image_version_history_auto_b_test"
-            ),
-            "REBOM_PHOTO_JOURNAL_PREFIX": (
-                "bench_tmp/b-storage-test/journals/photo_auto_runs"
-            ),
         },
         node_selector={"rebom/pool": "main"},
         container_resources=k8s.V1ResourceRequirements(
@@ -301,16 +295,7 @@ with DAG(
         arguments=[
             "--bronze-run-id", BRONZE_RUN_ID,
             "--bucket", DATA_BUCKET,
-            "--notice-table",
-            "rebom_silver.silver_animal_notice_real_20261111_test",
-            "--photo-table",
-            "rebom_silver.silver_animal_image_auto_b_test",
-            "--notice-prefix",
-            "bench_tmp/b-storage-test/journal-recovery-20261111",
-            "--photo-prefix",
-            "bench_tmp/b-storage-test/journals/photo_auto_runs",
-            "--publish-prefix",
-            SILVER_TEST_PUBLISH_PREFIX,
+            "--environment", SILVER_ENV,
             "--pod-auth",
             "--publish",
             "--publish-output", "/airflow/xcom/return.json",
@@ -374,7 +359,7 @@ with DAG(
             "embed",
             "--publish-id", SILVER_PUBLISH_ID,
             "--publish-bucket", DATA_BUCKET,
-            "--publish-prefix", SILVER_TEST_PUBLISH_PREFIX,
+            "--publish-prefix", SILVER_PUBLISH_PREFIX,
             "--gold-env", GOLD_ENV,
             "--limit", "5000",  # 상한. 시험할 때는 "--dry-run" 추가
             "--image-batch", "1",
@@ -418,11 +403,11 @@ with DAG(
         task_id="embed_text",
         name="embed-text",
         arguments=[
-            "embed-text", "--silver-env", "test", "--gold-env", GOLD_ENV,
+            "embed-text", "--silver-env", SILVER_ENV, "--gold-env", GOLD_ENV,
             "--version", "text_embedding@3",
             "--publish-id", SILVER_PUBLISH_ID,
             "--publish-bucket", DATA_BUCKET,
-            "--publish-prefix", SILVER_TEST_PUBLISH_PREFIX,
+            "--publish-prefix", SILVER_PUBLISH_PREFIX,
             "--limit", "2",
         ],
     )
@@ -448,8 +433,8 @@ with DAG(
         image=EMBED_IMAGE,  # psycopg·pyiceberg·boto3 가 있는 이미지
         image_pull_policy="Always",
         cmds=["python", "-m", "rebom.common.ops_summary"],
-        arguments=["--run-id", BRONZE_RUN_ID, "--env", "test", "--gold-env", GOLD_ENV,
-                   "--bucket", DATA_BUCKET, "--publish-prefix", SILVER_TEST_PUBLISH_PREFIX],
+        arguments=["--run-id", BRONZE_RUN_ID, "--env", SILVER_ENV, "--gold-env", GOLD_ENV,
+                   "--bucket", DATA_BUCKET, "--publish-prefix", SILVER_PUBLISH_PREFIX],
         env_vars={"REBOM_S3_BUCKET": DATA_BUCKET, "AWS_DEFAULT_REGION": "ap-northeast-2"},
         node_selector={"rebom/pool": "main"},
         container_resources=k8s.V1ResourceRequirements(

@@ -10,11 +10,10 @@ from collections import Counter
 import boto3
 
 from rebom.storage.silver.aws_catalog import get_aws_catalog
+from rebom.storage.silver.environment_config import get_silver_environment
 from rebom.storage.silver.load_bronze import load_bronze_run
 from rebom.storage.silver.shelter_incremental import prepare_shelter_delta
 from rebom.storage.silver.shelter_apply import (
-    SHELTER_TABLE,
-    BOOTSTRAP_RUN_ID,
     check_run_order,
     run_time,
     validate_shelter_table,
@@ -33,6 +32,9 @@ BUCKET = "rebom-data-559987919299"
 
 
 def execute(args, s3, catalog):
+    environment = getattr(args, "environment", "test")
+    config = get_silver_environment(environment)
+    shelter_table = config.shelter_table
     manifest = Path(args.manifest)
 
     raw_manifest = manifest.read_bytes()
@@ -41,21 +43,32 @@ def execute(args, s3, catalog):
 
     run_time(run_id)
 
+    bootstrap_run_id = config.shelter_bootstrap_run_id
+    if environment == "prod":
+        from rebom.storage.silver.cutover_guard import (
+            load_cutover_baseline, ensure_after_cutover,
+        )
+        baseline = load_cutover_baseline(
+            s3, BUCKET, config.migration_record_key
+        )
+        bootstrap_run_id = baseline["shelter_run_id"]
+        ensure_after_cutover(run_id, bootstrap_run_id)
+
     checksum = hashlib.sha256(raw_manifest).hexdigest()
     source_fetched_at = metadata["fetched_at"]
 
     bronze = load_bronze_run(str(manifest))
 
-    table = catalog.load_table(SHELTER_TABLE)
-    validate_shelter_table(table)
+    table = catalog.load_table(shelter_table)
+    validate_shelter_table(table, environment)
 
-    completed = load_completed(s3, BUCKET, run_id)
+    completed = load_completed(s3, BUCKET, run_id, environment)
 
     if completed is not None:
         if completed["manifest_checksum"] != checksum:
             raise RuntimeError("SHELTER_INPUT_CHECKSUM_MISMATCH")
 
-        if completed["shelter_table"] != SHELTER_TABLE:
+        if completed["shelter_table"] != shelter_table:
             raise RuntimeError("SHELTER_COMPLETION_TABLE_MISMATCH")
 
         if table.snapshot_by_id(completed["shelter_snapshot_id"]) is None:
@@ -66,11 +79,11 @@ def execute(args, s3, catalog):
         print(json.dumps(completed, ensure_ascii=False))
         return
 
-    completed_ids = [BOOTSTRAP_RUN_ID]
+    completed_ids = [bootstrap_run_id]
     pending = []
 
-    for other in list_run_ids(s3, BUCKET):
-        if load_completed(s3, BUCKET, other) is not None:
+    for other in list_run_ids(s3, BUCKET, environment):
+        if load_completed(s3, BUCKET, other, environment) is not None:
             completed_ids.append(other)
         else:
             pending.append(other)
@@ -83,13 +96,13 @@ def execute(args, s3, catalog):
 
     print("SHELTER_RUN_ORDER:", order)
 
-    prepared = load_prepared(s3, BUCKET, run_id)
+    prepared = load_prepared(s3, BUCKET, run_id, environment)
 
     if prepared is not None:
         if prepared["manifest_checksum"] != checksum:
             raise RuntimeError("SHELTER_INPUT_CHECKSUM_MISMATCH")
 
-        if prepared["shelter_table"] != SHELTER_TABLE:
+        if prepared["shelter_table"] != shelter_table:
             raise RuntimeError("SHELTER_PREPARED_TABLE_MISMATCH")
 
         print("SHELTER_PREPARED: RESTORED")
@@ -109,7 +122,7 @@ def execute(args, s3, catalog):
             "source_fetched_at": source_fetched_at,
             "source_type": "animal_notice",
             "manifest_checksum": checksum,
-            "shelter_table": SHELTER_TABLE,
+            "shelter_table": shelter_table,
             "base_snapshot_id": table.current_snapshot().snapshot_id,
             "insert_count": len(delta["insert_rows"]),
             "update_count": len(delta["update_rows"]),
@@ -143,7 +156,7 @@ def execute(args, s3, catalog):
         print("SHELTER_DRY_RUN: PASS")
         return
 
-    save_prepared(s3, BUCKET, run_id, prepared)
+    save_prepared(s3, BUCKET, run_id, prepared, environment)
 
     print("SHELTER_PREPARED: VERIFIED")
 
@@ -175,6 +188,7 @@ def execute(args, s3, catalog):
         result = apply_shelter_delta(
             table,
             prepared["delta_rows"],
+            environment=environment,
         )
 
         print("ACTUAL_INSERTED:", result["inserted"])
@@ -188,7 +202,7 @@ def execute(args, s3, catalog):
         "source_fetched_at": source_fetched_at,
         "source_type": "animal_notice",
         "manifest_checksum": checksum,
-        "shelter_table": SHELTER_TABLE,
+        "shelter_table": shelter_table,
         "shelter_snapshot_id": table.current_snapshot().snapshot_id,
         "status": "COMPLETED",
         "insert_count": prepared["insert_count"],
@@ -197,7 +211,7 @@ def execute(args, s3, catalog):
         "missing_key_count": prepared["missing_key_count"],
     }
 
-    save_completed(s3, BUCKET, run_id, record)
+    save_completed(s3, BUCKET, run_id, record, environment)
 
     print("SHELTER_SNAPSHOT:", record["shelter_snapshot_id"])
     print("SHELTER_APPLY: PASS")
@@ -209,8 +223,10 @@ def main():
     source.add_argument("--manifest")
     source.add_argument("--run-id")
     parser.add_argument("--profile")
+    parser.add_argument("--environment", choices=("test", "prod"), default="test")
     parser.add_argument("--apply", action="store_true")
     args = parser.parse_args()
+    get_silver_environment(args.environment)
 
     session = boto3.Session(
         profile_name=args.profile,
@@ -230,7 +246,7 @@ def main():
             raise RuntimeError("SHELTER_INPUT_RUN_MISMATCH")
 
         if args.apply:
-            with shelter_writer_lock(s3, BUCKET, run_id):
+            with shelter_writer_lock(s3, BUCKET, run_id, args.environment):
                 execute(args, s3, catalog)
         else:
             execute(args, s3, catalog)

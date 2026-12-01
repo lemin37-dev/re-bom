@@ -7,14 +7,16 @@ from uuid import uuid4
 
 from botocore.exceptions import ClientError
 
+from rebom.storage.silver.environment_config import get_silver_environment
 from rebom.storage.silver.shelter_apply import run_time
 from rebom.storage.silver.s3_run_snapshot import (
     read_object,
     sha256_bytes,
 )
 
-PREFIX = "bench_tmp/b-storage-test/shelter-journal"
-LOCK_KEY = "bench_tmp/b-storage-test/locks/shelter.lock.json"
+TEST_CONFIG = get_silver_environment("test")
+PREFIX = TEST_CONFIG.shelter_journal_prefix
+LOCK_KEY = TEST_CONFIG.shelter_lock_key
 
 
 def encode(data):
@@ -60,7 +62,8 @@ def write_immutable(s3, bucket, key, data):
 
 
 @contextmanager
-def shelter_writer_lock(s3, bucket, run_id):
+def shelter_writer_lock(s3, bucket, run_id, environment="test"):
+    lock_key = get_silver_environment(environment).shelter_lock_key
     run_time(run_id)
 
     record = {
@@ -72,7 +75,7 @@ def shelter_writer_lock(s3, bucket, run_id):
     try:
         response = s3.put_object(
             Bucket=bucket,
-            Key=LOCK_KEY,
+            Key=lock_key,
             Body=encode(record),
             ContentType="application/json",
             IfNoneMatch="*",
@@ -97,18 +100,19 @@ def shelter_writer_lock(s3, bucket, run_id):
     finally:
         s3.delete_object(
             Bucket=bucket,
-            Key=LOCK_KEY,
+            Key=lock_key,
             IfMatch=etag,
         )
         print("SHELTER_LOCK: RELEASED", flush=True)
 
 
-def run_key(run_id, filename):
+def run_key(run_id, filename, environment="test"):
     run_time(run_id)
-    return f"{PREFIX}/run_id={run_id}/{filename}"
+    prefix = get_silver_environment(environment).shelter_journal_prefix
+    return f"{prefix}/run_id={run_id}/{filename}"
 
 
-def save_prepared(s3, bucket, run_id, prepared):
+def save_prepared(s3, bucket, run_id, prepared, environment="test"):
     if prepared.get("run_id") != run_id:
         raise RuntimeError("SHELTER_PREPARED_RUN_MISMATCH")
 
@@ -120,15 +124,15 @@ def save_prepared(s3, bucket, run_id, prepared):
 
     write_immutable(
         s3, bucket,
-        run_key(run_id, "prepared.json"),
+        run_key(run_id, "prepared.json", environment),
         record,
     )
 
 
-def load_prepared(s3, bucket, run_id):
+def load_prepared(s3, bucket, run_id, environment="test"):
     record = read_json(
         s3, bucket,
-        run_key(run_id, "prepared.json"),
+        run_key(run_id, "prepared.json", environment),
     )
 
     if record is None:
@@ -145,7 +149,7 @@ def load_prepared(s3, bucket, run_id):
     return payload
 
 
-def save_completed(s3, bucket, run_id, record):
+def save_completed(s3, bucket, run_id, record, environment="test"):
     if record.get("run_id") != run_id:
         raise RuntimeError("SHELTER_COMPLETION_RUN_MISMATCH")
 
@@ -159,15 +163,15 @@ def save_completed(s3, bucket, run_id, record):
 
     write_immutable(
         s3, bucket,
-        run_key(run_id, "completed.json"),
+        run_key(run_id, "completed.json", environment),
         record,
     )
 
 
-def load_completed(s3, bucket, run_id):
+def load_completed(s3, bucket, run_id, environment="test"):
     record = read_json(
         s3, bucket,
-        run_key(run_id, "completed.json"),
+        run_key(run_id, "completed.json", environment),
     )
 
     if record is not None:
@@ -185,13 +189,14 @@ def load_completed(s3, bucket, run_id):
     return record
 
 
-def list_run_ids(s3, bucket):
+def list_run_ids(s3, bucket, environment="test"):
+    prefix = get_silver_environment(environment).shelter_journal_prefix
     paginator = s3.get_paginator("list_objects_v2")
     runs = set()
 
     for page in paginator.paginate(
         Bucket=bucket,
-        Prefix=f"{PREFIX}/run_id=",
+        Prefix=f"{prefix}/run_id=",
         Delimiter="/",
     ):
         for item in page.get("CommonPrefixes", []):

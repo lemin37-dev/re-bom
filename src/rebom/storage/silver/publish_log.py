@@ -383,7 +383,7 @@ def save_notice_completion_s3(s3, bucket, prefix, record):
 
 
 
-def reserve_publish_seq(s3, bucket, prefix, publish_id):
+def reserve_publish_seq(s3, bucket, prefix, publish_id, *, sequence_floor=0):
     """Reserve a unique publication sequence using S3 conditional writes."""
     import json
     import re
@@ -394,6 +394,9 @@ def reserve_publish_seq(s3, bucket, prefix, publish_id):
 
     if not prefix or prefix.startswith("/"):
         raise ValueError("INVALID_PUBLISH_PREFIX")
+
+    if type(sequence_floor) is not int or sequence_floor < 0:
+        raise ValueError("INVALID_SEQUENCE_FLOOR")
 
     base = f"{prefix.rstrip('/')}/_sequence/"
     mapping_key = f"{base}by_id/{publish_id}.json"
@@ -433,6 +436,9 @@ def reserve_publish_seq(s3, bucket, prefix, publish_id):
         if type(seq) is not int or seq <= 0:
             raise RuntimeError("INVALID_PUBLISH_SEQUENCE")
 
+        if seq <= sequence_floor:
+            raise RuntimeError("PUBLISH_SEQUENCE_BELOW_FLOOR")
+
         owner = read(f"{base}slots/{seq:020d}.json")
 
         if owner != record:
@@ -446,7 +452,7 @@ def reserve_publish_seq(s3, bucket, prefix, publish_id):
         if existing is not None:
             return validate_mapping(existing)
 
-        highest = 0
+        highest = sequence_floor
         owned = []
 
         for page in s3.get_paginator("list_objects_v2").paginate(
@@ -470,6 +476,8 @@ def reserve_publish_seq(s3, bucket, prefix, publish_id):
 
         if owned:
             seq = min(owned)
+            if seq <= sequence_floor:
+                raise RuntimeError("PUBLISH_SEQUENCE_BELOW_FLOOR")
         else:
             seq = highest + 1
             record = {
