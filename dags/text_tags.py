@@ -1,4 +1,5 @@
-"""글 태깅 DAG (Jev, 성격·건강정보). 손으로만 실행한다(schedule=None).
+"""글 태깅 DAG (Jev, 성격·건강정보). rescue_ingest 의 Silver 발행이 성공하면 자동으로 돈다(schedule=[Asset], 12/1).
+손으로도 실행할 수 있다(처음 전체·버전 변경은 params 를 바꿔서).
 
 실제 처리는 글 태깅 이미지(ECR rebom/tag-jev, infra/docker/tag-jev.Dockerfile)가 한다.
 이 파일에는 순서와 호출만 둔다 (AGENTS.md 3번).
@@ -13,11 +14,10 @@
   - 버전 변경: versions 에 새 등록 버전(예: text_personality@2,text_health@1), max_texts=0. 바꾸지 않은 작업은 이미 끝나 다시 쓰지 않는다
     새 버전은 레지스트리에 먼저 등록하고(gold_version_registry), 이미지에 그 질문지가 들어 있어야 한다.
 
-- silver_as_of 기본값은 2026-11-23 이다. 서비스는 지금 11/23 기준 데이터(MVP v0.1)만 쓰므로(2026-12-01),
-  기본 실행은 v0.1 대상만 보고 이미 끝났으면 아무것도 쓰지 않는다. v0.2 로 넘어갈 때 기본값을 비워(현재 Silver) 매일 증분으로 바꾼다.
-  그 전에 11/23 이후 증분을 Gold 에 쓰면 글이 바뀐 공고에 새 태그 행이 더해진다(이전 행은 남음).
-  12/1 prod 전환 뒤 Silver prod 표는 12/1 이관 때 만든 스냅샷부터 있어, 11/23 기준으로 돌리면 '이전 스냅샷이 없습니다'로
-  멈춘다(쓰지 않음). v0.1 태그는 test 에서 만든 것을 gold_promote 로 prod 에 복사해 두었다.
+- silver_as_of 기본값은 비어 있다(현재 Silver, 매일 증분). 12/1 Silver·Gold·RDS prod 전환과 자동 연결로
+  11/23(MVP v0.1) 고정을 풀었다. 글이 바뀐 공고에는 새 태그 행이 더해진다(이전 행은 남음).
+  Silver prod 표는 12/1 이관 때 만든 스냅샷부터 있어, 그 전 날짜(예 2026-11-23)를 주면 '이전 스냅샷이 없습니다'로 멈춘다(쓰지 않음).
+  v0.1 태그는 test 에서 만든 것을 gold_promote 로 prod 에 복사해 두었다.
 - 두 task 는 같은 --run-id(Airflow run_id)를 받는다. 대상 목록 위치는 그 값으로 정해진다
   (s3://rebom-data-559987919299/gold/_work/text_tags/<run_id>/targets.json).
 - versions 는 select 에만 넘긴다. run 은 대상 목록에 적힌 버전을 쓰고, Gold 에 쓰기 전에 지금 코드의 설정이
@@ -29,7 +29,8 @@
 - 동시에 두 개가 돌면 같은 글을 두 번 부르므로 max_active_runs=1. 전체·버전 변경 실행과 증분이 겹치지 않는다.
 - OpenRouter 키는 K8s Secret rebom-tag-jev-prod(네임스페이스 rebom-tag-jev)의 OPENROUTER_KEY_TAG_JEV 를 환경변수로 받는다.
 - S3·Glue 권한은 노드 역할(인스턴스 프로파일)로 받는다. AWS 키 없음.
-- 매일 수집 DAG(rescue_ingest) 연결과 운영 기록(/ops) 연결은 다음 단계에서 한다.
+- 운영 기록(/ops) 연결은 다음 단계에서 한다. 같은 rescue_ingest 실행의 sync_tag 는 이 DAG 를 기다리지 않아,
+  새 태그는 다음 실행의 sync_tag 가 RDS 에 반영한다.
 """
 from __future__ import annotations
 
@@ -37,7 +38,7 @@ from datetime import timedelta
 
 import pendulum
 from airflow.providers.cncf.kubernetes.operators.pod import KubernetesPodOperator
-from airflow.sdk import DAG, Param
+from airflow.sdk import DAG, Asset, Param
 from kubernetes.client import models as k8s
 
 TAG_IMAGE = "559987919299.dkr.ecr.ap-northeast-2.amazonaws.com/rebom/tag-jev:develop"
@@ -45,11 +46,13 @@ DATA_BUCKET = "rebom-data-559987919299"
 RUN_ID = "{{ run_id }}"
 # 등록된 작업 버전(2026-11-25 등록). 버전을 올릴 때는 등록 먼저, 그다음 이 값을 바꾼다.
 REGISTERED_VERSIONS = "text_personality@1,text_health@1"
-# 서비스가 쓰는 MVP v0.1 기준일(2026-12-01). v0.2 로 넘어갈 때 "" 로 바꾼다.
-SERVICE_SILVER_AS_OF = "2026-11-23"
+# 대상 Silver 스냅샷 기준일. 비우면 현재 Silver(매일 증분, 12/1 자동 연결). 과거 기준으로 다시 돌릴 때만 params 로 준다
+SERVICE_SILVER_AS_OF = ""
 # Silver·Gold 환경 (12/1 prod 전환, rescue_ingest 의 SILVER_ENV·GOLD_ENV 와 같게). 되돌릴 때는 둘 다 "test"
 SILVER_ENV = "prod"
 GOLD_ENV = "prod"
+# rescue_ingest 의 silver_gold_publish 가 성공하면(매일 03:00 실행, 손으로 돌린 실행 포함) 이 DAG 가 돈다(12/1 연결).
+SILVER_PUBLISH_ASSET = Asset(name="rebom_silver_publish", uri="s3://rebom-data-559987919299/silver/rescue/publish")
 COMMON_ARGS = ["--run-id", RUN_ID, "--bucket", DATA_BUCKET, "--silver-env", SILVER_ENV, "--gold-env", GOLD_ENV]
 # 대상 축종: MVP v0.1 적재(2026-11-24, run mvp-v01-text)와 같이 개·고양이·기타 (run_text_tags 기본값은 개·고양이)
 SPECIES = "417000,422400,429900"
@@ -83,7 +86,7 @@ def tag_task(task_id: str, name: str, arguments: list[str], **kwargs):
 with DAG(
     dag_id="text_tags",
     description="보호중 공고 글(개·고양이·기타) → 성격·건강정보 태그 (Jev, Gold)",
-    schedule=None,
+    schedule=[SILVER_PUBLISH_ASSET],
     start_date=pendulum.datetime(2026, 12, 1, tz="Asia/Seoul"),
     catchup=False,
     max_active_runs=1,
@@ -94,8 +97,7 @@ with DAG(
                            description="이번 실행 요청(서로 다른 글) 상한. 0 이면 상한 없음(처음 전체·버전 변경)"),
         "concurrency": Param(8, type="integer", minimum=1, maximum=16, description="동시 요청 수"),
         "silver_as_of": Param(SERVICE_SILVER_AS_OF, type="string",
-                              description="이 날짜(YYYY-MM-DD, 그날 끝 KST) 기준 Silver 스냅샷. 비우면 현재 Silver(매일 증분). "
-                                          "서비스가 v0.1(11/23) 기준이라 기본값 2026-11-23"),
+                              description="이 날짜(YYYY-MM-DD, 그날 끝 KST) 기준 Silver 스냅샷. 비우면 현재 Silver(매일 증분, 기본)"),
     },
     default_args={
         "owner": "tag",

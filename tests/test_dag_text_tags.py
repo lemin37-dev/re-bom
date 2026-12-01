@@ -66,10 +66,11 @@ def _params() -> dict:
     return out
 
 
-def test_manual_only_and_single_run():
+def test_runs_after_silver_publish_and_single_run():
     kw = _dag_kwargs()
     assert ast.literal_eval(kw["dag_id"]) == "text_tags"
-    assert ast.literal_eval(kw["schedule"]) is None  # 매일 수집 DAG 연결 전까지 손으로만
+    sched = kw["schedule"]  # rescue_ingest 의 Silver 발행 Asset 으로 돈다 (12/1 자동 연결)
+    assert isinstance(sched, ast.List) and [e.id for e in sched.elts] == ["SILVER_PUBLISH_ASSET"]
     assert ast.literal_eval(kw["catchup"]) is False
     assert ast.literal_eval(kw["max_active_runs"]) == 1  # 전체·버전 변경과 증분이 겹치지 않게
 
@@ -81,11 +82,11 @@ def test_paid_task_is_not_retried():
 
 
 def test_params_defaults():
-    """기본 실행 = 서비스 기준일(11/23, MVP v0.1) Silver · 등록 버전 @1 · 상한 2000 (2026-12-01)."""
+    """기본 실행 = 현재 Silver(매일 증분, 12/1 자동 연결) · 등록 버전 @1 · 상한 2000."""
     from rebom.tagging import run_text_tags
 
     p = _params()
-    assert p["silver_as_of"] == "2026-11-23"
+    assert p["silver_as_of"] == ""
     assert p["max_texts"] == 2000 and p["concurrency"] == 8
     assert run_text_tags.registered_versions([p["versions"]]) == run_text_tags.REGISTERED
 
@@ -123,7 +124,7 @@ def test_arguments_parse_with_run_text_tags_cli():
         run_text_tags.cmd_select, run_text_tags.cmd_run = orig_select, orig_run
     select, run = seen
     assert run_text_tags.registered_versions(select.version) == run_text_tags.REGISTERED
-    assert select.silver_as_of == "2026-11-23" and run.max_texts == 2000 and run.concurrency == 8
+    assert not select.silver_as_of and run.max_texts == 2000 and run.concurrency == 8
 
 
 def test_image_secret_and_namespace():
@@ -152,3 +153,20 @@ def test_dag_imports_with_airflow():
     assert not bag.import_errors, bag.import_errors
     dag = bag.get_dag("text_tags")
     assert dag is not None and dag.max_active_runs == 1
+
+
+def test_asset_matches_rescue_ingest_publish_outlet():
+    """이 DAG 의 Asset 은 rescue_ingest 의 silver_gold_publish outlets 와 같은 이름·주소다 (다르면 영영 안 돈다)."""
+    def asset_of(tree, target):
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Assign) and getattr(node.targets[0], "id", None) == target:
+                return {k.arg: ast.literal_eval(k.value) for k in node.value.keywords}
+        raise AssertionError(target)
+
+    rescue = ast.parse((DAG_FILE.parent / "rescue_ingest.py").read_text(encoding="utf-8"))
+    consts = {n.targets[0].id: n.value.value for n in rescue.body
+              if isinstance(n, ast.Assign) and isinstance(n.value, ast.Constant) and hasattr(n.targets[0], "id")}
+    assert asset_of(_tree(), "SILVER_PUBLISH_ASSET") == {
+        "name": consts["SILVER_PUBLISH_ASSET_NAME"], "uri": consts["SILVER_PUBLISH_ASSET_URI"]}
+    src = (DAG_FILE.parent / "rescue_ingest.py").read_text(encoding="utf-8")
+    assert "outlets=[Asset(name=SILVER_PUBLISH_ASSET_NAME, uri=SILVER_PUBLISH_ASSET_URI)]" in src
