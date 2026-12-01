@@ -228,6 +228,7 @@ Gold 모델 결과 테이블은 공고번호 대신 **무엇을 처리했는지*
 
 - 대표 사진: Silver 이미지 테이블에서 `original_s3_key` 가 있는 가장 작은 `image_slot`. 키는 Silver 값을 그대로 쓰고(`_v002` 같은 교체 사진 포함), 받은 사진의 sha256 이 Silver 값과 다르면 그 사진은 실패(`SHA_MISMATCH`)로 둡니다.
 - 보호중 개들의 대표 사진을 sha256 으로 묶어 사진 단위로 부릅니다. 다른 공고에서 이미 태깅한 사진이면 부르지 않습니다.
+- 품종 질문지(`photo_breed`)는 믹스견 공고(Silver `is_mix`)만 묻습니다 [2026-11-30 결정]. 특징 질문지(`photo_trait`)는 보호중 개 전부입니다. 같은 사진을 믹스견·순종 공고가 함께 쓰면 품종도 묻고, 사진 없는 순종 공고는 특징만 `NO_PHOTO` 로 남깁니다. 질문지가 같아 버전(`breed-vision-v2-open`)은 그대로 둡니다. 결정 전에 순종 공고 사진에 붙은 품종 태그는 `python -m rebom.tagging.run_photo_tags drop-non-mix-breed --apply` 로 지웁니다(사람이 실행, 믹스견 공고가 한 번이라도 쓴 사진은 남김, RDS 는 다음 동기화가 따라 지움).
 - 사진이 없는 개는 `NO_PHOTO` 로 한 번만 기록합니다(`subject_type = animal`, `subject_key` = 공고번호, `input_hash = "no-photo"`). 나중에 사진이 생기면 그 사진(sha256)이 새 대상이 됩니다.
 - 다시 부르는 경우는 둘뿐입니다. 공고의 대표 사진이 아직 태깅하지 않은 sha256 으로 바뀌었을 때, 질문지 버전(`version`)이 바뀌었을 때. 모델 실패(`FAILED`)는 3번까지, 사진을 못 읽었거나(`READ_ERROR`) sha256 이 다른(`SHA_MISMATCH`) 사진은 매 실행 다시 봅니다. 열리지 않는 사진(`BAD_IMAGE`)은 다시 보지 않습니다.
 - 모델: OpenRouter `google/gemini-3.1-flash-lite`, 공급자 `google-ai-studio` 고정(대체 공급자 없음), reasoning low, `media_resolution = MEDIA_RESOLUTION_MEDIUM`, temperature 1.0(평가 때 Google 기본값과 같은 값을 명시). seed 는 보내지 않습니다. 2회 답의 일치로 판정하므로 두 회차가 독립이어야 합니다.
