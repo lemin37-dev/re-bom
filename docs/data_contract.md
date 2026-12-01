@@ -614,7 +614,7 @@ python -m rebom.tagging.run_text_tags select --profile <프로필> --run-id <id>
 
 - `active_version` 첫 값 넣기(사람이, 각 작업의 레지스트리 등록 뒤). 글 태그(`text_personality`·`text_health`)는 아직 등록 버전이 없어 등록해야 동기화된다.
 - 종료 30일이 지난 공고의 RDS 화면용 행 정리 배치(주기 미정). Gold 결과는 보존.
-- Silver prod 경로가 정해지면 동기화 기본 경로·DAG 값을 바꾼다. `embed_photos`(Gold prod)와 동기화(Gold test)의 환경을 맞춘다.
+- Silver prod 경로가 정해지면 동기화 기본 경로·DAG 값을 바꾼다. 사진·글 임베딩과 동기화는 DAG 상수 `GOLD_ENV` 하나를 같이 쓴다(12-01, 사진 임베딩도 READY 입력으로 바꾸며 test 로 맞춤). Silver prod 가 열리면 이 값을 prod 로 바꾼다.
 - 기존 `embedding/store.py`·`cli load`·`smoke` 의 RDS 코드 정리(담당자와 리뷰).
 
 ### 16.2 검색 API 벡터 검색과 활성 버전 [v0.1, 2026-11-25]

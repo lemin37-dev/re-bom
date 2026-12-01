@@ -217,28 +217,22 @@ def _embed_tasks() -> dict[str, dict[str, ast.expr]]:
     return tasks
 
 
-def test_photo_embedding_runs_after_photos_not_blocking_silver():
-    """사진 임베딩은 사진 task 가 끝나면 바로 돌고, Silver 와는 따로 간다(서로 막지 않음)."""
+def test_photo_embedding_runs_after_ready_publication():
+    """사진 임베딩은 Silver READY 발행 뒤에 돈다(12-01, PR #91 후속). Bronze 사진 task(photos_done) 뒤에 바로 돌지 않는다."""
     src = DAG_FILE.read_text(encoding="utf-8")
-    assert "photos_done >> check_embedding_drift >> embed_photos\n" in src
+    assert "silver_gold_publish >> check_embedding_drift >> embed_photos\n" in src
+    assert "photos_done >> check_embedding_drift" not in src
     assert "load_photo_embeddings =" not in src  # RDS 반영은 sync_* 가 한다 (11/25)
     for task in ("check_embedding_drift", "embed_photos"):
-        for silver_task in (
-            "silver_notice_apply",
-            "silver_photo_apply",
-            "silver_shelter_apply",
-            "silver_gold_publish",
-        ):
-            assert f"{task} >> {silver_task}" not in src
+        for silver_task in ("silver_notice_apply", "silver_photo_apply", "silver_shelter_apply", "silver_gold_publish"):
+            assert f"{task} >> {silver_task}" not in src  # 임베딩이 Silver 를 막지 않는다
     assert _constants()["EMBED_IMAGE"].endswith("/rebom/embed:develop")
 
 
 def test_photo_embedding_has_caps():
     """embed 는 상한(--limit)을 둔다. 0 이면 상한이 없어 막아야 한다."""
-    tasks = _embed_tasks()
-    embed = ast.literal_eval(tasks["embed_photos"]["arguments"])
+    embed = _arguments(_embed_tasks()["embed_photos"])
     assert embed[0] == "embed" and int(embed[embed.index("--limit") + 1]) > 0 and "--dry-run" not in embed
-
 
 
 def test_photo_embedding_uses_prod_embed_key_name():
@@ -248,22 +242,37 @@ def test_photo_embedding_uses_prod_embed_key_name():
 
 
 def test_drift_check_runs_canary_before_embed():
-    """임베딩 전 모델 변화 감시: canary 가 실패하면(기본 all_success) embed·load 는 돌지 않는다."""
+    """임베딩 전 모델 변화 감시: canary 가 실패하면(기본 all_success) embed 는 돌지 않는다."""
     tasks = _embed_tasks()
-    kw = tasks["check_embedding_drift"]
-    assert ast.literal_eval(kw["arguments"]) == ["canary", "--gold-env", "prod"]
-    assert "trigger_rule" not in tasks["embed_photos"] and "trigger_rule" not in kw
+    assert _arguments(tasks["check_embedding_drift"]) == ["canary", "--gold-env", _constants()["GOLD_ENV"]]
+    assert "trigger_rule" not in tasks["embed_photos"] and "trigger_rule" not in tasks["check_embedding_drift"]
 
 
-def test_photo_embedding_tasks_use_gold_prod_only():
-    """사진 임베딩은 Gold prod를 사용한다."""
+def test_photo_embedding_reads_same_ready_publication_as_text():
+    """사진 임베딩은 글 임베딩과 같은 READY 발행본(--publish-id)을 읽는다. Bronze manifest 를 읽지 않는다."""
     tasks = _embed_tasks()
-    for task in ("check_embedding_drift", "embed_photos"):  # load_photo_embeddings 는 develop에서 뺌 (11/25)
-        args = ast.literal_eval(tasks[task]["arguments"])
-        assert args[args.index("--gold-env") + 1] == "prod", task
+    photo, text = _arguments(tasks["embed_photos"]), _arguments(tasks["embed_text"])
+    for option in ("--publish-id", "--publish-bucket", "--publish-prefix"):
+        assert photo[photo.index(option) + 1] == text[text.index(option) + 1], option
+    assert photo[photo.index("--publish-id") + 1] == "{{ ti.xcom_pull(task_ids='silver_gold_publish')['publish_id'] }}"
+    assert "--source" not in photo  # --publish-id 와 같이 쓰지 않는다 (cli._published)
+    # 지금 Gold 사진 행은 버전 이름 없이 저장돼 있어 --version 을 주면 전체를 다시 보낸다 (12-01 dry-run)
+    assert "--version" not in photo
+    assert photo[photo.index("--image-batch") + 1] == "1"  # 요청 기록 1행 = 사진 1장 (11-23 결정)
+
+
+def test_embedding_and_sync_use_one_gold_env():
+    """임베딩(사진·글·canary)이 쓰는 Gold 와 동기화·운영 기록이 읽는 Gold 는 같은 GOLD_ENV 다.
+    임베딩 코드가 test 발행본으로 Gold prod 에 쓰지 않으므로, Silver 가 test 인 동안은 test (Silver prod 가 열리면 prod)."""
+    consts = _constants()
+    assert consts["GOLD_ENV"] == "test"
+    for task in ("check_embedding_drift", "embed_photos", "embed_text"):
+        args = _arguments(_embed_tasks()[task])
+        assert args[args.index("--gold-env") + 1] == consts["GOLD_ENV"], task
         assert "--profile" not in args, task  # 파드는 노드 역할로 접속
-    embed = ast.literal_eval(_embed_tasks()["embed_photos"]["arguments"])
-    assert embed[embed.index("--image-batch") + 1] == "1"  # 요청 기록 1행 = 사진 1장 (11-23 결정)
+    src = DAG_FILE.read_text(encoding="utf-8")
+    assert '"--gold-env", "prod"' not in src and '"--gold-env", "test"' not in src  # 값을 직접 쓰지 않고 상수로
+    assert "RDS_SYNC_GOLD_ENV" not in src
 
 
 def test_text_embedding_plan_uses_same_run_ready_publication_without_writing():
@@ -326,7 +335,7 @@ def test_rds_sync_tasks_routes_and_order():
     for t in ("sync_photo_vector", "sync_tag", "sync_text_vector"):
         assert refs[t] == ["--publish-id", consts["PUBLISH_ID"]], t
     assert consts["PUBLISH_ID"] == "silver_" + consts["BRONZE_RUN_ID"]
-    assert consts["RDS_SYNC_GOLD_ENV"] == "test"
+    assert consts["GOLD_ENV"] == "test"
     src = DAG_FILE.read_text(encoding="utf-8")
     assert "[rds_sync_enabled, silver_notice_apply] >> sync_notice_status" in src
     assert "[silver_gold_publish, embed_photos, sync_notice_status] >> sync_photo_vector >> [sync_tag, sync_text_vector]" in src
