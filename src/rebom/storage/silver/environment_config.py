@@ -1,5 +1,6 @@
 """Silver 실행 환경별 테이블 및 저장소 설정."""
 
+import os
 from dataclasses import dataclass
 
 
@@ -72,6 +73,7 @@ PROD = SilverEnvironment(
     shelter_lock_key="silver/rescue/locks/shelter.lock.json",
     publish_prefix="silver/rescue/publish",
     notice_completion_prefix="silver/rescue/notice_completion",
+    migration_record_key="silver/rescue/migration/silver-prod-20261201/completed.json",
 )
 
 
@@ -80,8 +82,9 @@ def get_silver_environment(name: str = "test") -> SilverEnvironment:
         return TEST
 
     if name == "prod":
-        raise RuntimeError(
-            "PROD_DISABLED: 운영 Glue 테이블 및 S3 경로 미확정"
-        )
+        if os.getenv("REBOM_SILVER_PROD_ENABLED") != "1":
+            raise RuntimeError("PROD_DISABLED: explicit activation required")
+
+        return PROD
 
     raise ValueError(f"UNKNOWN_SILVER_ENVIRONMENT: {name}")

@@ -124,6 +124,27 @@ def main():
     if args.publish and not args.publish_id:
         args.publish_id = f"silver_{args.bronze_run_id}"
 
+    baseline = None
+
+    if config.name == "prod":
+        from rebom.storage.silver.cutover_guard import (
+            load_cutover_baseline, ensure_after_cutover,
+        )
+
+        baseline = load_cutover_baseline(
+            s3, args.bucket, config.migration_record_key
+        )
+
+        ensure_after_cutover(
+            args.bronze_run_id, baseline["bronze_run_id"]
+        )
+
+        ensure_after_cutover(
+            args.photo_run_id, baseline["photo_run_id"]
+        )
+
+        print("PUBLISH_CUTOVER_GUARD: PASS")
+
     print("SELECTED_PHOTO_RUN_ID:", args.photo_run_id)
     if args.publish:
         import re
@@ -176,6 +197,65 @@ def main():
             if not existing.get("published_at"):
                 raise RuntimeError("PUBLISHED_AT_MISSING")
 
+            if baseline is not None:
+                seq = existing.get("publish_seq")
+
+                if (
+                    type(seq) is not int
+                    or seq <= baseline["previous_publish_seq"]
+                ):
+                    raise RuntimeError("INVALID_CUTOVER_PUBLISH_SEQ")
+
+                sequence_base = (
+                    f"{args.publish_prefix.rstrip('/')}/_sequence"
+                )
+
+                expected_sequence = {
+                    "publish_id": args.publish_id,
+                    "publish_seq": seq,
+                }
+
+                for sequence_key in (
+                    f"{sequence_base}/by_id/{args.publish_id}.json",
+                    f"{sequence_base}/slots/{seq:020d}.json",
+                ):
+                    sequence_record = json.loads(
+                        s3.get_object(
+                            Bucket=args.bucket,
+                            Key=sequence_key,
+                        )["Body"].read()
+                    )
+
+                    if sequence_record != expected_sequence:
+                        raise RuntimeError(
+                            "PUBLISH_REUSE_SEQUENCE_MISMATCH"
+                        )
+
+                print("PUBLISH_REUSE_SEQUENCE: PASS")
+
+                catalog = (
+                    get_aws_catalog()
+                    if args.pod_auth
+                    else get_aws_catalog(profile=args.profile)
+                )
+
+                for table_name, field in (
+                    (args.notice_table, "notice_snapshot_id"),
+                    (args.photo_table, "photo_snapshot_id"),
+                ):
+                    table = catalog.load_table(table_name)
+                    table.refresh()
+
+                    expected_location = config.table_location(table_name)
+
+                    if table.location().rstrip("/") != expected_location.rstrip("/"):
+                        raise RuntimeError("PUBLISH_TABLE_LOCATION_MISMATCH")
+
+                    if table.snapshot_by_id(existing[field]) is None:
+                        raise RuntimeError("PUBLISH_REUSE_SNAPSHOT_MISSING")
+
+                print("PUBLISH_REUSE_CUTOVER_GUARD: PASS")
+
             print(json.dumps(
                 existing, ensure_ascii=False, indent=2
             ))
@@ -199,6 +279,21 @@ def main():
 
     notice = catalog.load_table(args.notice_table)
     photo = catalog.load_table(args.photo_table)
+
+    if baseline is not None:
+        for table, name in (
+            (notice, args.notice_table),
+            (photo, args.photo_table),
+        ):
+            table.refresh()
+
+            expected_location = config.table_location(name)
+
+            if table.location().rstrip("/") != expected_location.rstrip("/"):
+                raise RuntimeError("PUBLISH_TABLE_LOCATION_MISMATCH")
+
+        print("PUBLISH_TABLE_LOCATION: PASS")
+
 
     try:
         notice_snapshot_id = find_completed_notice_snapshot_id(
@@ -455,22 +550,7 @@ def main():
 
         sequence_options = {}
 
-        if args.environment == "prod":
-            from rebom.storage.silver.cutover_guard import (
-                load_cutover_baseline, ensure_after_cutover,
-            )
-
-            baseline = load_cutover_baseline(
-                s3,
-                args.bucket,
-                config.migration_record_key,
-            )
-
-            ensure_after_cutover(
-                args.bronze_run_id,
-                baseline["bronze_run_id"],
-            )
-
+        if baseline is not None:
             sequence_options["sequence_floor"] = baseline[
                 "previous_publish_seq"
             ]

@@ -174,14 +174,39 @@ def test_unconfigured_prod_blocked():
         RuntimeError, match="INVALID_CUTOVER_RECORD_KEY"
     ):
         validate_cutover_run(
-            s3, BUCKET, PROD, NEW_RUN_ID, "notice"
+            s3, BUCKET, replace(PROD, migration_record_key=""),
+            NEW_RUN_ID, "notice"
         )
 
     s3.get_object.assert_not_called()
 
 
-def test_prod_activation_still_blocked():
+def test_prod_activation_still_blocked(monkeypatch):
+    monkeypatch.delenv("REBOM_SILVER_PROD_ENABLED", raising=False)
     with pytest.raises(RuntimeError, match="PROD_DISABLED"):
         get_silver_environment("prod")
+
+    assert get_silver_environment("test") == TEST
+
+@pytest.mark.parametrize("value", ["", "0", "true", "yes"])
+def test_prod_invalid_activation_blocked(monkeypatch, value):
+    monkeypatch.setenv("REBOM_SILVER_PROD_ENABLED", value)
+
+    with pytest.raises(RuntimeError, match="PROD_DISABLED"):
+        get_silver_environment("prod")
+
+    assert get_silver_environment("test") == TEST
+
+
+def test_prod_explicit_activation(monkeypatch):
+    monkeypatch.setenv("REBOM_SILVER_PROD_ENABLED", "1")
+
+    config = get_silver_environment("prod")
+
+    assert config == PROD
+    assert config.migration_record_key == (
+        "silver/rescue/migration/"
+        "silver-prod-20261201/completed.json"
+    )
 
     assert get_silver_environment("test") == TEST
