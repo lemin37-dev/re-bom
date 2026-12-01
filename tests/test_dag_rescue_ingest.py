@@ -348,3 +348,122 @@ def test_rds_sync_off_by_default():
     assert 'Variable.get("rebom_rds_sync_enabled", default="false")' in src
     assert 'ShortCircuitOperator(task_id="rds_sync_enabled"' in src
     assert '"-m", "rebom.serving.sync"' in src and "--profile" not in src.split("def sync_task")[1].split("rds_sync_enabled =")[0]
+
+
+# ───────── 운영 알림 (Slack) ─────────
+
+def _edges() -> set[tuple[str, str]]:
+    """a >> [b, c] >> d 를 (앞, 뒤) 이름 쌍으로 푼다. 이름이 아닌 것(목록 만들기 식)은 넘어간다."""
+    def names(node):
+        items = node.elts if isinstance(node, (ast.List, ast.Tuple)) else [node]
+        return [i.id for i in items if isinstance(i, ast.Name)]
+
+    edges = set()
+
+    def walk(node):
+        if isinstance(node, ast.BinOp) and isinstance(node.op, ast.RShift):
+            left, right = walk(node.left), names(node.right)
+            edges.update((a, b) for a in left for b in right)
+            return right
+        return names(node)
+
+    for node in ast.walk(_tree()):
+        if isinstance(node, ast.Expr) and isinstance(node.value, ast.BinOp):
+            walk(node.value)
+    return edges
+
+
+def _notifier() -> dict[str, ast.expr]:
+    for node in ast.walk(_tree()):
+        if isinstance(node, ast.Call) and getattr(node.func, "id", None) == "SlackWebhookNotifier":
+            return {k.arg: k.value for k in node.keywords}
+    raise AssertionError("SlackWebhookNotifier(...) 가 없습니다")
+
+
+@pytest.mark.parametrize("broken", [None, "import", "create"])
+def test_dag_loads_even_if_alert_is_broken(monkeypatch, broken):
+    """알림을 불러오거나 만들지 못해도 DAG 는 읽히고 실패 알림만 꺼진다. 가짜 airflow 로 파일을 실제로 실행한다."""
+    import sys
+    import types
+    from unittest.mock import MagicMock
+
+    for name in [n for n in sys.modules if n.split(".")[0] in ("airflow", "kubernetes", "pendulum")]:
+        monkeypatch.delitem(sys.modules, name)
+    for node in ast.walk(_tree()):
+        for mod in ([node.module] if isinstance(node, ast.ImportFrom) else
+                    [a.name for a in node.names] if isinstance(node, ast.Import) else []):
+            parts = mod.split(".")
+            if parts[0] in ("airflow", "kubernetes", "pendulum"):
+                for i in range(1, len(parts) + 1):
+                    monkeypatch.setitem(sys.modules, ".".join(parts[:i]), MagicMock())
+    slack = "airflow.providers.slack.notifications.slack_webhook"
+    if broken == "import":
+        monkeypatch.setitem(sys.modules, slack, None)
+    if broken == "create":
+        sys.modules[slack].SlackWebhookNotifier.side_effect = TypeError("받는 값이 바뀜")
+    dag = sys.modules["airflow.sdk"].DAG
+    module = types.ModuleType("rescue_ingest_under_test")
+    exec(compile(DAG_FILE.read_text(encoding="utf-8"), str(DAG_FILE), "exec"), module.__dict__)
+    callbacks = dag.call_args.kwargs["default_args"]["on_failure_callback"]
+    assert len(callbacks) == (0 if broken else 1)
+
+
+def test_failure_callback_covers_every_task():
+    """default_args 에 있어 모든 작업에 걸린다. 작업이 따로 덮어쓰면 그 작업만 알림이 빠진다."""
+    d = _dag_kwargs()["default_args"]
+    default_args = {ast.literal_eval(k): v for k, v in zip(d.keys, d.values)}
+    assert default_args["on_failure_callback"].id == "FAILURE_CALLBACKS"
+    overrides = [n.arg for n in ast.walk(_tree())
+                 if isinstance(n, ast.keyword) and n.arg in ("on_failure_callback", "default_args")]
+    assert overrides == ["default_args"]
+    assert "on_retry_callback" not in default_args  # 재시도 중에는 알리지 않는다
+
+
+def test_failure_message_names_task_and_run():
+    kw = _notifier()
+    assert ast.literal_eval(kw["slack_webhook_conn_id"]) == "slack_rebom_alerts"
+    text = ast.literal_eval(kw["text"])
+    assert "{{ ti.task_id }}" in text and "{{ run_id }}" in text
+    assert ast.literal_eval(kw["timeout"]) <= 30
+    # 받는 값은 scheduler 파드에서 확인한 것만 쓴다 (2026-12-01)
+    assert set(kw) <= {"slack_webhook_conn_id", "text", "blocks", "unfurl_links", "unfurl_media", "proxy", "timeout",
+                       "attachments", "retry_handlers"}
+
+
+def test_check_is_not_behind_short_circuit():
+    """스위치 뒤에 있으면 스위치가 꺼진 날 trigger_rule 과 상관없이 점검까지 건너뛴다."""
+    edges = _edges()
+    for switch in ("silver_photo_apply_enabled", "rds_sync_enabled"):
+        behind, todo = set(), [switch]
+        while todo:
+            cur = todo.pop()
+            for a, b in edges:
+                if a == cur and b not in behind:
+                    behind.add(b)
+                    todo.append(b)
+        assert behind, switch  # 간선을 못 읽어 빈 채로 통과하는 것을 막는다
+        assert not behind & {"check_run", "generate_ingest_events", "rescue_photos"}, switch
+
+
+def test_check_rule_and_arguments():
+    tasks = _pod_tasks()
+    kw = tasks["check_run"]
+    assert ast.literal_eval(kw["trigger_rule"]) == "all_done"
+    assert ast.literal_eval(kw["retries"]) == 0
+    assert ast.literal_eval(kw["cmds"]) == ["python", "-m", "rebom.ingestion.slack_alert"]
+    args = _arguments(kw)
+    assert args[0] == "check" and "--dry-run" not in args
+    assert args[args.index("--photo-limit") + 1] == _arguments(tasks["rescue_photos"])[-1]
+    assert "or {}" in args[args.index("--run-id") + 1]  # XCom 이 없어도 템플릿이 깨지지 않는다
+    assert {("generate_ingest_events", "check_run"), ("rescue_photos", "check_run")} <= _edges()
+
+
+def test_nothing_waits_for_check():
+    """점검이 다른 작업을 막지 않는다. 운영 기록 요약은 점검을 만들기 전에 연결한다."""
+    assert not [e for e in _edges() if e[0] == "check_run"]
+    src = DAG_FILE.read_text(encoding="utf-8")
+    assert src.index(">> write_ops_summary") < src.index("check_run = pod_task(")
+
+
+def test_webhook_is_not_in_dag():
+    assert "hooks.slack.com" not in DAG_FILE.read_text(encoding="utf-8")

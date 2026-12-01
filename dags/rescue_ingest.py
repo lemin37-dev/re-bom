@@ -58,6 +58,13 @@
   - 경로마다 RDS sync_state 의 순번보다 오래된 입력은 쓰지 않고 실패한다(종료 코드 4). 접속은 노드 역할로 rebom/dev/rebom-db.
 - 운영 기록(write_ops_summary, docs/data_contract.md 16.3): 맨 마지막(all_done)에 이 실행의 단계별 건수·실패 원인을 RDS ops_* 에 쓴다.
   RDS 동기화 task 는 끝날 때 자기 단계(rds_<경로>)를 직접 쓴다. 마이그레이션 008 적용 전에는 쓰기만 건너뛰고 성공으로 끝난다.
+- 운영 알림 (Slack, 정상인 날은 조용하다)
+  - 작업 실패: default_args 의 on_failure_callback(Airflow Slack 알림 기능)이 이 DAG 의 모든 작업을 본다. 재시도까지 실패한 작업마다
+    한 번 부르고, 앞 작업 때문에 못 돈 작업(upstream_failed)·건너뛴 작업에는 부르지 않는다. 웹훅은 Airflow 연결 slack_rebom_alerts 에서
+    읽는다(값은 레포에 없음. Airflow DB 를 새로 만들면 화면에서 다시 등록해야 한다).
+  - 이상 점검: check_run(rebom.ingestion.slack_alert)이 성공한 실행에서도 보류 공고·사진 상한·manifest 상태를 본다. 웹훅은 노드 역할로
+    Secrets Manager 에서 읽는다. ShortCircuitOperator 는 조건이 거짓이면 뒤의 모든 작업을 trigger_rule 과 상관없이 건너뛰므로(기본값)
+    스위치 뒤에 연결하지 않는다. 실패해도 종료 코드 0 이고, 다른 작업은 기다리지 않는다.
 - 사진의 첫 전체 수집(백필)은 11/11~11/12 에 수동 파드로 끝냈다(docs/data_contract.md 6절). 이 task 는 그 뒤에 생긴
   새 칸과 실패(failed) 칸 재시도만 받는다. 이미 받은 칸은 사진 주소가 바뀌어도 다시 받지 않는다(같은 문서, 별도 작업).
 - --limit 2000 은 하루 처리량이 아니라 상한이다. 하루 새 칸은 약 120~550칸(11/3~11/12 측정)이라 평소에는 그만큼만 하고 끝나고,
@@ -84,6 +91,9 @@ EMBED_IMAGE = "559987919299.dkr.ecr.ap-northeast-2.amazonaws.com/rebom/embed:dev
 DATA_BUCKET = "rebom-data-559987919299"
 # 수집 task 가 XCom 으로 넘긴 Bronze run_id. KubernetesPodOperator 의 arguments 는 템플릿이라 실행할 때 값으로 바뀐다.
 BRONZE_RUN_ID = "{{ ti.xcom_pull(task_ids='rescue_incremental')['run_id'] }}"
+# 알림용. 수집이 실패해 XCom 이 없어도 템플릿 오류 없이 빈 값이 된다.
+BRONZE_RUN_ID_OR_EMPTY = "{{ (ti.xcom_pull(task_ids='rescue_incremental') or {}).get('run_id', '') }}"
+PHOTO_LIMIT = "2000"  # 사진 상한. rescue_photos 와 check_run 이 같은 값을 쓴다
 SILVER_TEST_PUBLISH_PREFIX = "bench_tmp/b-storage-test/publish"
 SILVER_PUBLISH_ID = "{{ ti.xcom_pull(task_ids='silver_gold_publish')['publish_id'] }}"
 # silver_gold_publish 가 쓰는 발행 id (rebom_publish_silver_gold.py 기본값 silver_<bronze_run_id>)
@@ -118,6 +128,20 @@ def pod_task(task_id: str, name: str, cmds: list[str] | None = None, arguments: 
     )
 
 
+# 작업이 (재시도까지) 실패하면 부른다. 웹훅 주소는 Airflow 연결에만 있다.
+try:
+    from airflow.providers.slack.notifications.slack_webhook import SlackWebhookNotifier
+
+    FAILURE_CALLBACKS = [SlackWebhookNotifier(
+        slack_webhook_conn_id="slack_rebom_alerts",
+        text=(":rotating_light: *[수집 DAG] 작업 실패* · {{ ti.task_id }}\n"
+              "실행 {{ run_id }} · 시도 {{ ti.try_number }}번\nAirflow 에서 이 작업의 로그를 확인해 주세요"),
+        timeout=10,
+    )]
+except Exception:  # noqa: BLE001 - 알림을 못 만들어도 수집 DAG 는 읽혀야 한다 (이때 작업 실패 알림만 꺼진다)
+    FAILURE_CALLBACKS = []
+
+
 def is_rds_sync_enabled():
     return str(Variable.get("rebom_rds_sync_enabled", default="false")).strip().lower() == "true"
 
@@ -142,6 +166,7 @@ with DAG(
         "retries": 1,
         "retry_delay": timedelta(minutes=10),
         "execution_timeout": timedelta(hours=1),
+        "on_failure_callback": FAILURE_CALLBACKS,
     },
     tags=["ingest", "rescue"],
 ) as dag:
@@ -163,7 +188,7 @@ with DAG(
         task_id="rescue_photos",
         name="rescue-photos",
         cmds=["python", "-m", "rebom.ingestion.rescue_photos"],
-        arguments=["--run-id", BRONZE_RUN_ID, "--limit", "2000"],  # 상한. 시험할 때는 "--dry-run" 추가
+        arguments=["--run-id", BRONZE_RUN_ID, "--limit", PHOTO_LIMIT],  # 상한. 시험할 때는 "--dry-run" 추가
     )
 
     silver_shelter_apply = KubernetesPodOperator(
@@ -437,3 +462,15 @@ with DAG(
         in_cluster=True,
     )
     [task for task in dag.tasks if task is not write_ops_summary] >> write_ops_summary
+
+    # 이상 점검 (Slack). write_ops_summary 연결 뒤에 만들어 요약이 알림을 기다리지 않게 한다.
+    # 스위치(ShortCircuitOperator) 뒤에 연결하지 않는다 (파일 맨 위 설명). 작업 실패는 default_args 의 콜백이 알린다.
+    check_run = pod_task(
+        task_id="check_run",
+        name="check-run",
+        cmds=["python", "-m", "rebom.ingestion.slack_alert"],
+        arguments=["check", "--run-id", BRONZE_RUN_ID_OR_EMPTY, "--photo-limit", PHOTO_LIMIT],
+        trigger_rule="all_done",
+        retries=0,  # 다시 하면 같은 알림이 두 번 갈 수 있다
+    )
+    [generate_ingest_events, rescue_photos] >> check_run
