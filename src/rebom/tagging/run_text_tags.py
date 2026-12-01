@@ -152,9 +152,13 @@ def runtime_config(task: str) -> dict:
 
 
 def registered_versions(values: Sequence[str] = ()) -> dict[str, str]:
-    """--version 값들 → 작업별 등록 버전. 안 준 작업은 REGISTERED. 예: text_personality@2 (작업마다 한 번)."""
+    """--version 값들 → 작업별 등록 버전. 안 준 작업은 REGISTERED. 예: text_personality@2 (작업마다 한 번).
+
+    한 값에 쉼표로 여러 개를 줄 수 있다(DAG params 한 칸으로 넘기려고): "text_personality@1,text_health@1".
+    """
     versions = dict(REGISTERED)
     given: set[str] = set()
+    values = [v.strip() for value in values for v in str(value).split(",") if v.strip()]
     for value in values:
         task, sep, n = value.partition("@")
         if task not in REGISTERED or not sep or not n.isdigit() or task in given:
@@ -655,7 +659,10 @@ def cmd_run(args) -> int:
     sink = _sink(args, catalog, versions)
     targets = pending_targets([Target.from_dict(d) for d in data["items"]], sink.read_inference_log(), versions)
     groups = group_by_text(targets)
-    if args.max_texts:
+    if args.max_texts and len(groups) > args.max_texts:
+        # 상한은 비용 안전장치다. 대량으로 바뀐 경우(질문 버전·정리 규칙 변경 등)면 사람이 보고 max_texts=0 으로 한 번에 돌린다
+        log.warning("상한 초과: 요청 %d번 중 이번 실행은 %d번만 한다. 나머지는 다음 실행에서 이어 한다", len(groups), args.max_texts)
+        print(f"상한 초과: 요청 {len(groups)}번 중 {args.max_texts}번만 처리 (--max-texts)", file=sys.stderr)
         groups = groups[: args.max_texts]
     print(f"버전 {versions}, 태깅할 공고 {sum(len(g) for g in groups)}건, 요청 {len(groups)}번")
     if args.dry_run or not groups:
@@ -697,7 +704,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     ap.add_argument("--silver-as-of", default="", help="select: 이 날짜(그날 끝, KST)나 시각 기준 Silver 스냅샷으로 고른다. "
                     "비우면 지금 스냅샷. 예: 2026-11-23")
     ap.add_argument("--gold-env", default="test")
-    ap.add_argument("--version", action="append", default=[], help="등록된 작업 버전, 예: text_personality@2. 작업별 반복 지정. "
+    ap.add_argument("--version", action="append", default=[], help="등록된 작업 버전, 예: text_personality@2. 작업별 반복 지정 또는 쉼표로 한 번에. "
                     "안 준 작업은 @1. run 은 대상 목록의 버전과 같아야 한다")
     ap.add_argument("--profile", default=None, help="AWS 프로필 (PC). 파드에서는 비운다")
     ap.add_argument("--local-out", default=None, help="Gold 대신 이 폴더에 JSONL 로 쓴다 (PC 시험용)")
