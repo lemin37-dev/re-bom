@@ -44,6 +44,7 @@ from rebom.serving import breeds
 from rebom.serving.tags import catalog, parse_tags, tag_match
 
 log = logging.getLogger(__name__)
+COLOR_GROUPS = ("흰색계열", "검정계열", "갈색계열", "노랑계열", "회색계열", "기타")  # service_notice.color_tag 값 (DBML color_group)
 IMAGE_TYPES = ("image/jpeg", "image/png", "image/webp", "image/gif")
 KIND_LABEL = {"text": "글", "image": "사진"}
 
@@ -56,6 +57,8 @@ def filters(
     breed: str | None = Query(None, max_length=300, description="품종, 쉼표로 여러 개. 강아지는 62종 이름(GET /breeds), "
                               "고양이는 공고 품종 원문. 맞지 않는 아이는 뺀다"),
     with_similar: bool = Query(False, description="breed 의 강아지 62종을 사진으로 닮은 믹스견도 함께 남긴다"),
+    color: str | None = Query(None, max_length=100, description="털색 계열, 쉼표로 여러 개 (흰색계열·검정계열·갈색계열·"
+                              "노랑계열·회색계열·기타). 다른 털색인 아이는 빼고 털색 정보가 없는 아이는 남긴다"),
     region: str | None = Query(None, max_length=100, description="시·도 단어, 쉼표로 여러 개 (예: 서울,경기)"),
     shelter: str | None = Query(None, max_length=600, description="보호소 등록번호(careRegNo), 쉼표로 여러 개"),
     q: str | None = Query(None, max_length=200, description="띄어쓰기로 나눈 단어 중 하나라도 포함"),
@@ -65,7 +68,7 @@ def filters(
     weight_lt: float | None = Query(None, gt=0),
     tags: str | None = Query(
         None, max_length=300,
-        description="사진 태그 코드, 쉼표로 여러 개 (예: ear.drop,fur.fluffy). 거르지 않고 맞는 아이를 앞에 둔다. 털이 반대인 아이만 뺀다",
+        description="사진 태그 코드, 쉼표로 여러 개 (예: ear.drop,fur.fluffy). 고른 범주에 다른 태그가 붙은 아이는 빼고, 태그가 없는 아이는 남겨 맞는 아이 뒤에 둔다",
     ),
     sort: Literal["latest", "notice_end"] = "latest",
     page: int = Query(1, ge=1),
@@ -73,13 +76,17 @@ def filters(
 ) -> AnimalQuery:
     regions = tuple(t.strip() for t in (region or "").split(",") if t.strip())
     breed_names = breeds.parse_names(breed)
+    colors = tuple(t.strip() for t in (color or "").split(",") if t.strip())
+    unknown_colors = [c for c in colors if c not in COLOR_GROUPS]
+    if unknown_colors:
+        raise HTTPException(status_code=422, detail=f"털색 계열이 아닙니다: {', '.join(unknown_colors)}")
     try:
         tag_groups = parse_tags(tags)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from None
     return AnimalQuery(
         species=species, state=state, sex=sex, neuter=neuter, breeds=breed_names,
-        similar=breeds.similar_of(breed_names) if with_similar else (), regions=regions, shelter=shelter, q=q,
+        similar=breeds.similar_of(breed_names) if with_similar else (), colors=colors, regions=regions, shelter=shelter, q=q,
         age_min=age_min, age_max=age_max, weight_min=weight_min, weight_lt=weight_lt,
         tags=tag_groups, sort=sort, page=page, size=size,
     )

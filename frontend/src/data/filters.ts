@@ -1,6 +1,6 @@
 import type { FilterKey, Filters, SearchSpecies, SortOption } from '@/types/filters'
 
-export const allFilters: Filters = { region: '전국', breed: '무관', withSimilar: '', size: '무관', gender: '무관', neuter: '무관' }
+export const allFilters: Filters = { region: '전국', breed: '무관', withSimilar: '', size: '무관', gender: '무관', neuter: '무관', color: '무관' }
 /** 첫 검색 조건. 실제 공고 수가 적은 조건으로 시작하면 결과가 비기 쉬워 모두 '무관'에서 시작합니다. */
 export const initialFilters: Filters = allFilters
 export const initialSpecies: SearchSpecies = 'dog'
@@ -12,11 +12,11 @@ export const speciesTabs: { key: SearchSpecies; label: string }[] = [
 
 /** 탭마다 보여 줄 조건. 크기는 강아지만 (고양이는 몸무게 차이가 작아 나누지 않음). withSimilar 는 품종 칸 안의 체크 */
 export const filterKeys: Record<SearchSpecies, Exclude<FilterKey, 'withSimilar'>[]> = {
-  dog: ['region', 'breed', 'size', 'gender', 'neuter'],
-  cat: ['region', 'breed', 'gender', 'neuter'],
+  dog: ['region', 'breed', 'size', 'gender', 'neuter', 'color'],
+  cat: ['region', 'breed', 'gender', 'neuter', 'color'],
 }
 
-export const filterLabels: Record<Exclude<FilterKey, 'withSimilar'>, string> = { region: '지역', breed: '품종', size: '크기', gender: '성별', neuter: '중성화' }
+export const filterLabels: Record<Exclude<FilterKey, 'withSimilar'>, string> = { region: '지역', breed: '품종', size: '크기', gender: '성별', neuter: '중성화', color: '털색' }
 /** 품종은 탭마다 목록이 달라 API(/breeds)에서 받아 BreedSelect 가 그립니다 */
 export const filterOptions: Record<Exclude<FilterKey, 'breed' | 'withSimilar'>, string[]> = {
   region: ['전국', '서울·경기', '인천', '강원', '충청', '전라', '경상', '제주'],
@@ -24,6 +24,8 @@ export const filterOptions: Record<Exclude<FilterKey, 'breed' | 'withSimilar'>, 
   size: ['무관', '소형 10kg 미만', '중형 10~25kg', '대형 25kg 이상'],
   gender: ['무관', '수컷', '암컷'],
   neuter: ['무관', '중성화 함', '중성화 안 함'],
+  /** 검색 API color 의 털색 계열(흰색계열 …). '기타'만 계열이 붙지 않음 */
+  color: ['무관', '흰색', '검정', '갈색', '노랑', '회색', '기타'],
 }
 
 /** 탭을 바꿀 때 그 탭에 없는 조건(고양이의 크기)과 종마다 값이 다른 품종은 '무관'으로 되돌립니다. */

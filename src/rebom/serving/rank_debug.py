@@ -2,7 +2,7 @@
 
 prod(기본값)에서는 부르지 않고, 응답에서도 rank·debug 키가 빠진다(schemas._DevOnly).
 순서는 저장소(repository.py·db_repository.py)가 정하고, 여기서는 이미 정해진 순서에 쓰인 값만 다시 읽어 설명한다.
-  1. 필터(WHERE) 통과. 태그를 골랐으면 털처럼 반대면 빼는(exclusive) 범주가 반대인 아이는 제외
+  1. 필터(WHERE) 통과. 태그를 골랐으면 고른 범주에 다른 태그가 붙은 아이는 제외(exclusive 범주, 태그 없는 아이는 남김)
   글 벡터가 있으면(글만·글+사진) 임계치로 기본 노출·더보기만 남기고 기본 노출이 먼저 (serving/ranking.py)
   2. 태그 단계 all → some → unknown → other (태그를 골랐을 때만)
   3. 벡터 점수 순 (글만 = 글 유사도, 글+사진 = z합 0.7:0.3, 사진만 = 사진 거리. 사진만은 임계치 없음)
@@ -93,7 +93,7 @@ def page_debug(query: AnimalQuery, result: SearchPage, *, env: str, data_mode: s
     if text_as_words:
         order.append(f"sample 모드라 문장 '{text_as_words}' 을 단어 포함(q)으로 거름 (벡터 없음)")
     if query.tags:
-        order.append(f"반대 태그 제외(털): {result.excluded}마리")
+        order.append(f"다른 태그 제외: {result.excluded}마리")
     text_search = query.vector is not None and query.vector.spec.kind == "text"
     if text_search:
         if query.image_vector is not None:

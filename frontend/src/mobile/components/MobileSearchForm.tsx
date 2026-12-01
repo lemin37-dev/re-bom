@@ -9,7 +9,7 @@ import { useSearch } from '@/providers/SearchProvider'
 
 /** 앱 검색 박스: 강아지·고양이 탭 · 여러 줄 문장 입력 · 사진 첨부 · 생활 조건 요약 · 사진 태그 */
 export function MobileSearchForm() {
-  const { query, setQuery, photo, setPhoto, filters, species, tags, openFilters, search, searching } = useSearch()
+  const { query, setQuery, photo, setPhoto, filters, species, tags, openFilters, search, searching, filtersChanged, resetFilters } = useSearch()
   const file = useRef<HTMLInputElement>(null)
   const pickPhoto = () => file.current?.click()
 
@@ -27,7 +27,7 @@ export function MobileSearchForm() {
         : <button className="mobile-add-photo" type="button" onClick={pickPhoto}><Icon name="image" />사진으로도 찾기<Icon name="plus" size={15} /></button>}
       <input ref={file} type="file" accept="image/*" className="hidden-input" onChange={e => { const selected = e.target.files?.[0]; if (selected) setPhoto(selected); e.target.value = '' }} />
     </div>
-    <div className="mobile-condition-row"><button type="button" className="mobile-filter-trigger" onClick={openFilters}><Icon name="grid" size={16} />생활 조건<span>{filterKeys[species].length}</span><Icon name="plus" size={14} /></button><span>{filterKeys[species].map(k => filterText(k, filters, true)).join(' · ')}</span></div>
+    <div className="mobile-condition-row"><button type="button" className="mobile-filter-trigger" onClick={openFilters}><Icon name="grid" size={16} />생활 조건<span>{filterKeys[species].length}</span><Icon name="plus" size={14} /></button><span>{filterKeys[species].map(k => filterText(k, filters, true)).join(' · ')}</span>{filtersChanged && <button type="button" className="mobile-reset-filters" onClick={resetFilters}>초기화</button>}</div>
     <TagPicker compact />
     <button type="submit" className="peach-button mobile-search-submit" disabled={searching}><Icon name="search" size={19} />{searching ? '맞는 친구를 찾고 있어요' : '나와 맞는 친구 찾아보기'}<Icon name="arrow" size={18} /></button>
     <div className="mobile-source-caption"><span className="source green">문장</span>{photo && <span className="source peach">사진</span>}<span className="source sage">조건</span>{tags.length > 0 && <span className="source sage">태그</span>}<span>한 번에 함께 살펴요</span></div>

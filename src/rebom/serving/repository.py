@@ -10,6 +10,7 @@ from typing import Any, Literal, Protocol
 
 from rebom.common.config import DataMode, Settings
 from rebom.serving import breeds
+from rebom.storage.cleaning.color import parse_color_tags
 from rebom.serving.derive import age_years, sido, weight_kg
 from rebom.serving.tags import MATCH_RANK, TagGroups, count_tags, load_sample_tags, tag_match
 
@@ -50,6 +51,8 @@ class AnimalQuery:
     # 품종 (serving/breeds.py). breeds: 공고 품종이 이 계열. similar: 그중 닮은 믹스견도 함께 볼 품종(믹스견 + 사진 품종 태그)
     breeds: tuple[str, ...] = ()
     similar: tuple[str, ...] = ()
+    # 털색 계열(보조 필터). 계열이 하나라도 겹치면 통과, 털색 정보가 없는 아이는 남긴다
+    colors: tuple[str, ...] = ()
     # 시·도 이름에 들어가는 단어 중 하나라도 맞으면 통과 (예: ("서울", "경기"))
     regions: tuple[str, ...] = ()
     shelter: str | None = None  # 보호소 등록번호(careRegNo), 쉼표로 여러 개 (같은 건물에 시·군마다 따로 등록된 곳)
@@ -74,13 +77,13 @@ class SearchPage:
     total: int
     rows: list[dict[str, Any]]
     matched: int | None = None  # 태그를 골랐을 때 모두 맞는(all) 아이 수
-    excluded: int = 0  # 태그를 골랐을 때 털처럼 반대면 빼는 범주가 반대라서 뺀 아이 수
+    excluded: int = 0  # 태그를 골랐을 때 고른 범주에 다른 태그가 붙어서 뺀 아이 수
     main: int | None = None  # 글 벡터 검색일 때 기본 노출 수. 목록의 그 뒤는 더보기 (serving/ranking.py)
 
 
 @dataclass(frozen=True)
 class VectorStats:
-    """질의 벡터와의 similarity 분포. 필터(WHERE)를 통과한 공고 전체 기준(털 반대 제외 전). dev 모드 순위 근거용."""
+    """질의 벡터와의 similarity 분포. 필터(WHERE)를 통과한 공고 전체 기준(다른 태그 제외 전). dev 모드 순위 근거용."""
 
     scored: int  # 거리가 있는 공고 수
     missing: int  # 거리가 없는 공고 수 (벡터 없음 또는 종료 공고)
@@ -128,7 +131,7 @@ def shelter_list(shelter: str | None) -> tuple[str, ...]:
 
 
 def count_places(rows: list[tuple[str | None, frozenset[str] | None]], query: AnimalQuery) -> list[tuple[str, int]]:
-    """(보호소 번호, 태그) 행 → 보호소별 마릿수. 태그를 골랐으면 목록처럼 털이 반대인 아이(tag_match None)는 뺀다. 많은 순."""
+    """(보호소 번호, 태그) 행 → 보호소별 마릿수. 태그를 골랐으면 목록처럼 다른 태그가 붙은 아이(tag_match None)는 뺀다. 많은 순."""
     counts: dict[str, int] = defaultdict(int)
     for reg, tags in rows:
         if not reg:
@@ -157,6 +160,10 @@ def _matches(raw: dict[str, Any], query: AnimalQuery, today: date, tags: frozens
         return False
     if query.neuter and raw.get("neuterYn") != query.neuter:
         return False
+    if query.colors:
+        have = parse_color_tags(raw.get("colorCd"), raw.get("upKindNm"))[0]
+        if have and not set(have) & set(query.colors):
+            return False
     state = raw.get("processState") or ""
     if query.state == "protect" and state != "보호중":
         return False

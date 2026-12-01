@@ -23,6 +23,7 @@ export function filtersToParams(species: SearchSpecies, filters: Filters): Anima
   else if (filters.gender === '암컷') p.sex = 'F'
   if (filters.neuter === '중성화 함') p.neuter = 'Y'
   else if (filters.neuter === '중성화 안 함') p.neuter = 'N'
+  if (filters.color !== '무관') p.color = filters.color === '기타' ? '기타' : `${filters.color}계열`
   if (filters.breed !== '무관') {
     p.breed = filters.breed
     if (filters.withSimilar === 'Y') p.withSimilar = true

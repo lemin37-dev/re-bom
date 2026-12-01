@@ -1,4 +1,4 @@
-"""검색 API 사진 태그: /tags 사전·추천, /animals?tags= 순서(맞는 아이 먼저, 털이 반대인 아이만 뺌). 외부 호출 없음."""
+"""검색 API 사진 태그: /tags 사전·추천, /animals?tags= 보조 필터(다른 태그는 빼고 태그 없는 아이는 남김, 맞는 아이 먼저). 외부 호출 없음."""
 from __future__ import annotations
 
 import json
@@ -51,25 +51,21 @@ def test_catalog_groups_detail_tags_under_categories_without_breed(client):
     assert not any(code.startswith("breed.") for code in codes)
 
 
-def test_recommended_are_most_common_tags_with_results(client):
-    assert client.get("/tags").json()["recommended"] == ["fur.fluffy", "ear.drop", "fur.short", "ear.semi"]
-
-
 def ranked(client, **params):
     """(공고번호, 단계) 를 응답 순서대로, 그리고 matched."""
     body = client.get("/animals", params={"size": 100, "state": "protect", **params}).json()
     return [(i["desertionNo"], i["tagMatch"]) for i in body["items"]], body["matched"]
 
 
-def test_tags_rank_matches_first_and_keep_the_rest(client):
+def test_different_tag_is_excluded_and_untagged_stays(client):
     a, b, c, d = PROTECTED_DOGS[:4]
     rows, matched = ranked(client, tags="ear.drop")
     order = [m for _, m in rows]
     assert dict(rows)[a] == dict(rows)[c] == "all" and matched == 2
-    assert dict(rows)[d] == "unknown"  # 귀 태그가 없음
-    assert dict(rows)[b] == "other"  # 귀 태그가 다름 (빼지 않는다)
-    assert order == sorted(order, key=["all", "some", "unknown", "other"].index)
-    assert len(rows) == client.get("/animals", params={"state": "protect"}).json()["total"]  # 아무도 빠지지 않았다
+    assert dict(rows)[d] == "unknown"  # 귀 태그가 없으면 남긴다
+    assert b not in dict(rows)  # 귀 태그가 다르면 뺀다 (보조 필터, 지시서 7-1)
+    assert order == sorted(order, key=["all", "some", "unknown"].index)
+    assert len(rows) == client.get("/animals", params={"state": "protect"}).json()["total"] - 1
 
 
 def test_some_categories_match(client):
@@ -77,15 +73,15 @@ def test_some_categories_match(client):
     rows, matched = ranked(client, tags="ear.drop,eye.round")
     got = dict(rows)
     assert matched == 0
-    assert got[a] == got[c] == got[d] == "some" and got[b] == "other"
+    assert got[a] == got[c] == got[d] == "some" and b not in got
 
 
-def test_opposite_fur_is_the_only_exclusion(client):
+def test_any_category_with_different_tag_is_excluded(client):
     a, b, c, d = PROTECTED_DOGS[:4]
     got = dict(ranked(client, tags="fur.fluffy,ear.drop")[0])
-    assert c not in got  # 짧은 털이라 뺀다
-    assert got[a] == "all" and got[b] == "some" and got[d] == "unknown"
-    got = dict(ranked(client, tags="fur.fluffy,fur.short")[0])  # 털을 둘 다 고르면 아무도 빠지지 않는다
+    assert c not in got and b not in got  # c 는 짧은 털, b 는 반쯤 선 귀
+    assert got[a] == "all" and got[d] == "unknown"
+    got = dict(ranked(client, tags="fur.fluffy,fur.short")[0])  # 같은 범주에서 둘 다 고르면 하나만 맞아도 된다
     assert {got[a], got[b], got[c]} == {"all"}
 
 
@@ -113,7 +109,7 @@ def test_without_tag_file_search_still_works(tmp_path):
     shutil.copy(DEFAULT_SAMPLE_PATH, tmp_path / DEFAULT_SAMPLE_PATH.name)
     client = TestClient(create_app(Settings(data_mode=DataMode.SAMPLE, sample_path=tmp_path / DEFAULT_SAMPLE_PATH.name,
                                             _env_file=None)))
-    assert client.get("/tags").json()["recommended"] == []
+    assert {t["count"] for c in client.get("/tags").json()["categories"] for t in c["tags"]} == {0}
     body = client.get("/animals", params={"tags": "ear.drop"}).json()
     assert body["matched"] == 0 and body["total"] == client.get("/animals").json()["total"] > 0
 
@@ -127,7 +123,6 @@ def test_real_sample_tags_match_catalog_counts():
         assert tag["count"] == expected
         matched = client.get("/animals", params={"tags": tag["code"], "state": "protect"}).json()["matched"]
         assert matched == expected
-    assert len(body["recommended"]) == 4
 
 
 def test_animals_carry_their_photo_tags_as_chips(client):
@@ -155,5 +150,5 @@ def test_tag_catalog_per_species(client):
     dog = client.get("/tags").json()
     assert dog["species"] == "dog" and dog == client.get("/tags", params={"species": "dog"}).json()
     cat = client.get("/tags", params={"species": "cat"}).json()
-    assert cat == {"species": "cat", "categories": [], "recommended": []}
+    assert cat == {"species": "cat", "categories": []}
     assert client.get("/tags", params={"species": "etc"}).status_code == 422

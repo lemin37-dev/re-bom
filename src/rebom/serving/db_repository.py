@@ -117,6 +117,9 @@ def where(query: AnimalQuery, today: date) -> tuple[str, list[Any]]:
     if query.neuter:
         cond.append("n.neuter_code = %s")
         args.append(query.neuter)
+    if query.colors:  # 보조 필터: 털색 정보가 없는 아이는 남긴다
+        cond.append("(coalesce(cardinality(n.color_tag), 0) = 0 OR n.color_tag && %s::text[])")
+        args.append(list(query.colors))
     if query.breeds or query.similar:  # 순종 계열 OR (믹스견 AND 닮은 품종 태그). serving/breeds.py
         cond.append("(n.breed_name_raw = ANY(%s) OR (n.is_mix AND EXISTS (SELECT 1 FROM service_notice_tag t "
                     "WHERE t.desertion_no = n.desertion_no AND t.searchable AND t.tag_code = ANY(%s))))")

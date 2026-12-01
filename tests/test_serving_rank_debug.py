@@ -63,10 +63,10 @@ def test_dev_explains_filters_tags_and_sort(tmp_path):
     assert [t["result"] for t in first["tags"]] == ["match", "match"]
     assert first["sortKey"] == "happenDate" and first["vector"] is None
     by_no = {i["desertionNo"]: i["rank"] for i in items}
-    assert c not in by_no  # 털이 반대라 빠짐
+    assert c not in by_no and b not in by_no  # c 는 털, b 는 귀 태그가 달라 빠짐
     assert by_no[d]["tagMatch"] == "unknown" and {t["result"] for t in by_no[d]["tags"]} == {"unknown"}
     debug = body["debug"]
-    assert debug["env"] == "dev" and debug["excluded"] == 1 and debug["vector"] is None
+    assert debug["env"] == "dev" and debug["excluded"] == 2 and debug["vector"] is None
     assert debug["order"][0] == "필터(WHERE): species=dog, state=protect"
     assert debug["order"][-2].startswith("1순위 태그 단계") and debug["order"][-1] == "2순위 구조일 최신순"
 
@@ -83,7 +83,7 @@ def test_tag_detail_reports_each_category():
     got = tag_detail(frozenset({"ear.semi", "fur.fluffy"}), parse_tags("fur.fluffy,ear.drop,eye.round"))
     assert [(t["category"], t["result"], t["have"]) for t in got] == [
         ("fur", "match", ["fur.fluffy"]), ("ear", "other", ["ear.semi"]), ("eye", "unknown", [])]
-    assert got[0]["exclusive"] and not got[1]["exclusive"]
+    assert all(t["exclusive"] for t in got)
 
 
 def test_openapi_still_describes_card_fields(tmp_path):

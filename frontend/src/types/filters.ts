@@ -10,6 +10,8 @@ export type Filters = {
   size: string
   gender: string
   neuter: string
+  /** 보조 필터: 다른 털색은 빼고 털색 정보가 없는 아이는 남김 */
+  color: string
 }
 
 export type FilterKey = keyof Filters
