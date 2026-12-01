@@ -102,6 +102,8 @@ PUBLISH_ID = "silver_{{ ti.xcom_pull(task_ids='rescue_incremental')['run_id'] }}
 # Silver 운영 표가 열리면 이 값을 "prod" 로 바꾼다 (docs/data_contract.md 16절).
 SILVER_ENV = "test"
 GOLD_ENV = "test"
+
+SILVER_PROD_ENABLED = "1" if SILVER_ENV == "prod" else "0"
 SILVER_PUBLISH_PREFIX = (
     "bench_tmp/b-storage-test/publish"
     if SILVER_ENV == "test"
@@ -211,6 +213,7 @@ with DAG(
             "--apply",
         ],
         env_vars={
+            "REBOM_SILVER_PROD_ENABLED": SILVER_PROD_ENABLED,
             "REBOM_S3_BUCKET": DATA_BUCKET,
             "AWS_DEFAULT_REGION": "ap-northeast-2",
         },
@@ -238,7 +241,7 @@ with DAG(
             "--environment", SILVER_ENV,
             "--apply",
         ],
-        env_vars={"REBOM_S3_BUCKET": DATA_BUCKET},
+        env_vars={"REBOM_SILVER_PROD_ENABLED": SILVER_PROD_ENABLED, "REBOM_S3_BUCKET": DATA_BUCKET},
         node_selector={"rebom/pool": "main"},
         container_resources=k8s.V1ResourceRequirements(
             requests={"cpu": "100m", "memory": "256Mi"},
@@ -271,6 +274,7 @@ with DAG(
             "--apply",
         ],
         env_vars={
+            "REBOM_SILVER_PROD_ENABLED": SILVER_PROD_ENABLED,
             "REBOM_S3_BUCKET": DATA_BUCKET,
             "AWS_DEFAULT_REGION": "ap-northeast-2",
         },
@@ -302,6 +306,7 @@ with DAG(
         ],
         do_xcom_push=True,
         env_vars={
+            "REBOM_SILVER_PROD_ENABLED": SILVER_PROD_ENABLED,
             "REBOM_S3_BUCKET": DATA_BUCKET,
             "AWS_DEFAULT_REGION": "ap-northeast-2",
         },
@@ -328,6 +333,7 @@ with DAG(
             image_pull_policy="Always",
             arguments=arguments,
             env_vars={
+                "REBOM_SILVER_PROD_ENABLED": SILVER_PROD_ENABLED,
                 "REBOM_S3_BUCKET": DATA_BUCKET,
                 "AWS_DEFAULT_REGION": "ap-northeast-2",
                 "REBOM_GEMINI_SECRET_ID": GEMINI_SECRET_ID,  # 시크릿 이름만. 키 값은 Pod 안에서 읽는다
@@ -435,7 +441,7 @@ with DAG(
         cmds=["python", "-m", "rebom.common.ops_summary"],
         arguments=["--run-id", BRONZE_RUN_ID, "--env", SILVER_ENV, "--gold-env", GOLD_ENV,
                    "--bucket", DATA_BUCKET, "--publish-prefix", SILVER_PUBLISH_PREFIX],
-        env_vars={"REBOM_S3_BUCKET": DATA_BUCKET, "AWS_DEFAULT_REGION": "ap-northeast-2"},
+        env_vars={"REBOM_SILVER_PROD_ENABLED": SILVER_PROD_ENABLED, "REBOM_S3_BUCKET": DATA_BUCKET, "AWS_DEFAULT_REGION": "ap-northeast-2"},
         node_selector={"rebom/pool": "main"},
         container_resources=k8s.V1ResourceRequirements(
             requests={"cpu": "100m", "memory": "256Mi"},
