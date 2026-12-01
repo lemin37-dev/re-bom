@@ -84,7 +84,7 @@ import pendulum
 from airflow.providers.cncf.kubernetes.operators.pod import KubernetesPodOperator
 from airflow.providers.standard.operators.empty import EmptyOperator
 from airflow.providers.standard.operators.python import ShortCircuitOperator
-from airflow.sdk import DAG, Variable
+from airflow.sdk import DAG, Asset, Variable
 from kubernetes.client import models as k8s
 
 INGEST_IMAGE = "559987919299.dkr.ecr.ap-northeast-2.amazonaws.com/rebom/ingest:develop"
@@ -106,6 +106,10 @@ SILVER_ENV = "prod"
 GOLD_ENV = "prod"
 # Silver prod 는 이 값이 "1" 인 파드에서만 열린다(storage.silver.environment_config.get_silver_environment)
 SILVER_PROD_ENABLED = "1" if SILVER_ENV == "prod" else "0"
+# silver_gold_publish 가 성공하면 갱신되는 Asset. 사진·글 태깅 DAG(photo_tags·text_tags)가 이것으로 돈다(12/1).
+# 이름·주소는 두 태깅 DAG 의 SILVER_PUBLISH_ASSET 과 같아야 한다(tests/test_dag_*_tags.py 가 확인)
+SILVER_PUBLISH_ASSET_NAME = "rebom_silver_publish"
+SILVER_PUBLISH_ASSET_URI = "s3://rebom-data-559987919299/silver/rescue/publish"
 SILVER_PUBLISH_PREFIX = (
     "bench_tmp/b-storage-test/publish"
     if SILVER_ENV == "test"
@@ -307,6 +311,7 @@ with DAG(
             "--publish-output", "/airflow/xcom/return.json",
         ],
         do_xcom_push=True,
+        outlets=[Asset(name=SILVER_PUBLISH_ASSET_NAME, uri=SILVER_PUBLISH_ASSET_URI)],  # 태깅 DAG 를 깨운다
         env_vars={
             "REBOM_SILVER_PROD_ENABLED": SILVER_PROD_ENABLED,
             "REBOM_S3_BUCKET": DATA_BUCKET,

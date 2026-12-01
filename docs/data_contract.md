@@ -210,7 +210,7 @@
 ## 13. 사진 태그 (Gold, 모델 결과) [test 환경, 2026-11-20]
 
 보호중(`status_group = PROTECTING`) 개(`species_code = 417000`)의 대표 사진 한 장에 털·귀·눈매·닮은 품종 태그를 붙여 S3 Gold(Iceberg, Glue DB `rebom_gold`)에 씁니다.
-코드는 `src/rebom/tagging/`, 테이블 정의는 `src/rebom/common/gold_catalog.py`, 실행은 `dags/photo_tags.py`입니다. 연계 위치는 수집 DAG 의 Silver task 뒤로 정했지만, 지금 Silver 가 dry run 이라 연계 실행은 실제로 이루어지지 않고 손으로만 실행합니다(Silver apply 전환 뒤 Airflow Asset 으로 연결).
+코드는 `src/rebom/tagging/`, 테이블 정의는 `src/rebom/common/gold_catalog.py`, 실행은 `dags/photo_tags.py`입니다. 수집 DAG 의 Silver 발행(`silver_gold_publish`)이 성공하면 Airflow Asset `rebom_silver_publish` 로 자동 실행됩니다(2026-12-01 연결, Silver·Gold prod 전환 뒤). 손으로도 실행할 수 있습니다. 같은 수집 실행의 `sync_tag` 는 태깅을 기다리지 않아, 새 태그는 다음 실행의 `sync_tag` 가 RDS 에 반영합니다.
 
 ### 13.0 공용 키 (subject_type, subject_key) [2026-11-20 결정]
 
@@ -551,13 +551,12 @@ python -m rebom.tagging.run_text_tags select --profile <프로필> --run-id <id>
 - 2026-11-23 시험 적재: Silver test 보호중 개·고양이 200건 → 요청 159번(같은 글 41건), 태그 384행, 처리 기록 1,538행(NO_TEXT 569 × 2 포함), 실패 0, 비용 $0.026.
 - 2026-11-24 MVP v0.1 적재 (Gold test, run `mvp-v01-text`): Silver test 공고 스냅샷 `9071221286505043399`(11/23 10:10 KST), 보호중 전체 축종(개·고양이·기타). 대상 공고 14,297건(서로 다른 글 9,909개)이 두 작업 모두 끝났고, 키 중복 0. 건강 정보 있음 3,198 · 없음 11,099, 성격 태그 1개 이상 7,235건(태그 10,102행). 요청 14,909번, $2.45 (목록을 다시 고르기 전에 처리한 2,000번과 커밋 충돌로 다시 부른 3,000번 포함).
 
-**DAG (`dags/text_tags.py`, 2026-12-01)**: `select_texts → tag_texts`, 이미지 `rebom/tag-jev`(`infra/docker/tag-jev.Dockerfile`, 의존성 묶음 `tag-text`), 네임스페이스 `rebom-tag-jev`, 키는 K8s Secret `rebom-tag-jev-prod`. 손으로만 실행하고(`schedule=None`) `max_active_runs=1`, `tag_texts` 는 재시도하지 않습니다. 끝난 글은 다시 부르지 않으므로 같은 DAG 를 params 로 세 경우에 씁니다.
+**DAG (`dags/text_tags.py`, 2026-12-01)**: `select_texts → tag_texts`, 이미지 `rebom/tag-jev`(`infra/docker/tag-jev.Dockerfile`, 의존성 묶음 `tag-text`), 네임스페이스 `rebom-tag-jev`, 키는 K8s Secret `rebom-tag-jev-prod`. 수집 DAG 의 Silver 발행이 성공하면 Asset `rebom_silver_publish` 로 자동 실행되고(2026-12-01, 사진 태깅과 같음) `max_active_runs=1`, `tag_texts` 는 재시도하지 않습니다. 끝난 글은 다시 부르지 않으므로 같은 DAG 를 params 로 세 경우에 씁니다.
 
 | 경우 | `versions` | `max_texts` | `silver_as_of` |
 |---|---|---|---|
-| 기본 (지금) | `text_personality@1,text_health@1` | 2000 | `2026-11-23` |
-| 처음 전체 | 그대로 | 0 (상한 없음) | 필요하면 날짜 |
-| 매일 증분 (v0.2 부터) | 그대로 | 2000 | 비움(현재 Silver) |
+| 기본 = 매일 증분 (12/1 자동 연결) | `text_personality@1,text_health@1` | 2000 | 비움(현재 Silver) |
+| 처음 전체 | 그대로 | 0 (상한 없음) | 필요하면 날짜 (Silver prod 는 12/1 이관 스냅샷부터) |
 | 버전 변경 | 새 등록 버전 (예 `text_personality@2,text_health@1`) | 0 | 비움 |
 
 - 서비스가 MVP v0.1(11/23 기준) 데이터만 쓰는 동안 기본 `silver_as_of` 는 `2026-11-23` 입니다(2026-12-01). v0.1 대상은 이미 끝나 기본 실행은 아무것도 쓰지 않습니다. v0.2 로 넘어갈 때 DAG 의 `SERVICE_SILVER_AS_OF` 를 비웁니다. 그 전에 11/23 이후 증분을 쓰면 글이 바뀐 공고에 새 태그 행이 더해집니다(이전 행은 남음, 2026-12-01 기준 약 90건).

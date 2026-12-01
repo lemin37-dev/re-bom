@@ -1,10 +1,9 @@
-"""사진 태깅 DAG. 아직은 손으로만 실행한다(schedule=None).
+"""사진 태깅 DAG. rescue_ingest 의 Silver 발행(silver_gold_publish)이 성공하면 자동으로 돈다(schedule=[Asset], 12/1).
 
-연계 기준(2026-11-20 결정): 이 DAG 는 rescue_ingest 의 Silver task 뒤에 돈다. 태깅은 Silver 의 보호중 여부와
-칸별 현재 사진(키·sha256)을 읽으므로 Bronze 사진 task(photos_done) 뒤가 아니라 Silver 뒤가 맞다.
-다만 지금의 Silver task(silver_dry_run)는 dry run 이라 테이블을 갱신하지 않으므로, 연계 실행은 실제로 이루어지지 않는다.
-Silver 가 매일 apply 로 바뀌고 200마리 시험이 끝나면 Silver task 에 outlets=[Asset(...)] 를 달고
-이 DAG 를 schedule=[그 Asset] 으로 바꾼다(그 전에 연결하면 첫 실행부터 하루 1000장씩 유료 태깅이 돈다).
+연계 기준(2026-11-20 결정): 태깅은 Silver 의 보호중 여부와 칸별 현재 사진(키·sha256)을 읽으므로
+Bronze 사진 task(photos_done) 뒤가 아니라 Silver 발행 뒤에 돈다. Silver 가 12/1 부터 prod 로 매일 apply 하므로 연결했다.
+돈 결과는 Gold 에 쓰이고, RDS 반영은 다음 rescue_ingest 실행의 sync_tag 가 한다(같은 실행의 sync_tag 는 태깅을 기다리지 않음).
+손으로도 실행할 수 있다(백필·버전 변경은 params 를 바꿔서).
 
 실제 처리는 사진 태깅 이미지(ECR rebom/tag-img, infra/docker/tag-img.Dockerfile)가 한다.
 이 파일에는 순서와 호출만 둔다 (AGENTS.md 3번).
@@ -37,7 +36,7 @@ from datetime import timedelta
 
 import pendulum
 from airflow.providers.cncf.kubernetes.operators.pod import KubernetesPodOperator
-from airflow.sdk import DAG, Param
+from airflow.sdk import DAG, Asset, Param
 from kubernetes.client import models as k8s
 
 TAG_IMAGE = "559987919299.dkr.ecr.ap-northeast-2.amazonaws.com/rebom/tag-img:develop"
@@ -48,6 +47,8 @@ VERSION_ARGS = ["--version", "photo_trait@1", "--version", "photo_breed@1"]
 # Silver·Gold 환경 (12/1 prod 전환, rescue_ingest 의 SILVER_ENV·GOLD_ENV 와 같게). 되돌릴 때는 둘 다 "test"
 SILVER_ENV = "prod"
 GOLD_ENV = "prod"
+# rescue_ingest 의 silver_gold_publish 가 성공하면(매일 03:00 실행, 손으로 돌린 실행 포함) 이 DAG 가 돈다(12/1 연결).
+SILVER_PUBLISH_ASSET = Asset(name="rebom_silver_publish", uri="s3://rebom-data-559987919299/silver/rescue/publish")
 COMMON_ARGS = ["--run-id", RUN_ID, "--bucket", DATA_BUCKET, "--silver-env", SILVER_ENV, "--gold-env", GOLD_ENV]
 
 
@@ -79,7 +80,7 @@ def tag_task(task_id: str, name: str, arguments: list[str], **kwargs):
 with DAG(
     dag_id="photo_tags",
     description="보호중 개 대표 사진 → 털·귀·눈매·유사 품종 태그 (Gold)",
-    schedule=None,
+    schedule=[SILVER_PUBLISH_ASSET],
     start_date=pendulum.datetime(2026, 11, 20, tz="Asia/Seoul"),
     catchup=False,
     max_active_runs=1,
