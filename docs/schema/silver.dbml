@@ -42,8 +42,8 @@ Table silver_animal_notice [note: '''공고당 정제행 1개. 변경 감지는 
 예: 9.0''']
   size string [note: '''small(10kg 미만) · medium(25kg 미만) · large. 개만, 체중 없으면 null
 예: small''']
-  weight_parse_status string [note: '''값 보류 사유: missing · ambiguous · ambiguous_unit · over_100kg_unverified. 정상이면 null
-예: null''']
+  weight_parse_status string [note: '''몸무게 정제 상태. 정상: parsed_single · parsed_range · parsed_grams. 보류: missing · ambiguous · ambiguous_unit · over_100kg_unverified · non_positive_weight
+예: parsed_single''']
   process_state_raw string [note: '''상태 원문 (processState)
 예: 보호중''']
   status_group string [note: '''PROTECTING · CLOSED · UNKNOWN
