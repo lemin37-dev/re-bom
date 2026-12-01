@@ -1,0 +1,37 @@
+# 글 태깅 파드(dags/text_tags.py)를 Airflow 스케줄러가 띄울 수 있게 한다. XCom 은 쓰지 않는다(대상 목록은 S3).
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: airflow-pod-launcher
+rules:
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["create", "get", "list", "watch", "delete", "patch"]
+  - apiGroups: [""]
+    resources: ["pods/log"]
+    verbs: ["get", "list"]
+  - apiGroups: [""]
+    resources: ["events"]
+    verbs: ["list", "watch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: airflow-pod-launcher
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: airflow-pod-launcher
+subjects:
+  - kind: ServiceAccount
+    name: airflow-scheduler
+    namespace: airflow
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: rebom-tag-jev
+automountServiceAccountToken: false
+# Jev 키 Secret rebom-tag-jev-prod(키 OPENROUTER_KEY_TAG_JEV)는 사람이 만든다(값은 레포에 두지 않음).
+# 서버 SSM 세션 안에서 노드 역할로 Secrets Manager rebom/tag/prod/jev_api_key 를 읽어 옮긴다
+# (키를 손으로 붙여 넣지 않는다. infra/k8s/airflow/README.md 의 수집 Secret 과 같은 방식, PR 본문에 명령문).

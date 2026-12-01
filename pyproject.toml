@@ -50,6 +50,13 @@ tag = [
     "pyarrow==26.0.1",
     "boto3==1.43.71",
 ]
+# 글 태깅(src/rebom/tagging/run_text_tags.py, Jev 호출·Silver 읽기·Gold 쓰기). 사진 처리가 없어 Pillow 를 넣지 않는다.
+# 이미지 infra/docker/tag-jev.Dockerfile
+tag-text = [
+    "pyiceberg[glue,pyarrow]==0.12.0",
+    "pyarrow==26.0.1",
+    "boto3==1.43.71",
+]
 dev = [
     "pytest>=8",
     "httpx>=0.27",
