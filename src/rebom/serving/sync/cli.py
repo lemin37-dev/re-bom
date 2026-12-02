@@ -247,7 +247,7 @@ class Runner:
 
 def build_parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(prog="python -m rebom.serving.sync", description="S3(Silver·Gold) → RDS 동기화")
-    ap.add_argument("route", choices=db.ROUTES)
+    ap.add_argument("route", choices=tuple(r for r in db.ROUTES if r != "shelter_detail"))
     ap.add_argument("--dry-run", action="store_true", help="계산·쓰기를 해 보고 되돌린다 (사진·글 벡터는 올리지 않고 건수만)")
     ap.add_argument("--run-id", help="notice_status: Silver 공고 완료 기록의 bronze_run_id (기본: 가장 늦은 것)")
     ap.add_argument("--publish-id", help="photo_vector·tag·text_vector: READY 발행 id (기본: 가장 큰 순번)")

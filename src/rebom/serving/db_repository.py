@@ -347,14 +347,63 @@ class DbRepository:
         return VectorStats(scored=row["scored"], missing=row["missing"], **sim)
 
     def shelters(self) -> list[tuple[dict[str, Any], int]]:
-        """보호소별 대표 행과 보호중 동물 수. 보호중 많은 순 (sample 모드와 같음)."""
+        detail_exists = self._rows(
+            "SELECT to_regclass('public.service_shelter_detail') IS NOT NULL AS available"
+        )[0]["available"]
+
+        if not detail_exists:
+            rows = self._rows(
+                "SELECT n.care_reg_no, min(n.care_name) AS care_name, "
+                "min(n.care_tel) AS care_tel, "
+                "min(n.care_address) AS care_address, "
+                "count(*) FILTER (WHERE n.status_group = 'PROTECTING') AS protected "
+                f"FROM service_notice n WHERE {VISIBLE} "
+                "AND n.care_reg_no IS NOT NULL GROUP BY n.care_reg_no "
+                "ORDER BY protected DESC, care_name"
+            )
+            return [({
+                "careRegNo": r["care_reg_no"],
+                "careNm": r["care_name"],
+                "careTel": r["care_tel"],
+                "careAddr": r["care_address"],
+            }, r["protected"]) for r in rows]
+
         rows = self._rows(
-            "SELECT n.care_reg_no, min(n.care_name) AS care_name, min(n.care_tel) AS care_tel, "
-            "min(n.care_address) AS care_address, count(*) FILTER (WHERE n.status_group = 'PROTECTING') AS protected "
-            f"FROM service_notice n WHERE {VISIBLE} AND n.care_reg_no IS NOT NULL GROUP BY n.care_reg_no "
-            "ORDER BY protected DESC, care_name")
-        return [({"careRegNo": r["care_reg_no"], "careNm": r["care_name"], "careTel": r["care_tel"],
-                  "careAddr": r["care_address"]}, r["protected"]) for r in rows]
+            "WITH centers AS ("
+            "SELECT n.care_reg_no, min(n.care_name) AS care_name, "
+            "min(n.care_tel) AS care_tel, "
+            "min(n.care_address) AS care_address, "
+            "count(*) FILTER (WHERE n.status_group = 'PROTECTING') AS protected "
+            f"FROM service_notice n WHERE {VISIBLE} "
+            "AND n.care_reg_no IS NOT NULL GROUP BY n.care_reg_no"
+            ") "
+            "SELECT c.*, d.latitude, d.longitude, d.coordinate_status, "
+            "d.facility_type, d.weekday_open_time, d.weekday_close_time, "
+            "d.weekend_open_time, d.weekend_close_time, d.closed_days "
+            "FROM centers c LEFT JOIN service_shelter_detail d "
+            "ON c.care_reg_no = d.care_reg_no "
+            "AND c.care_address = d.care_address "
+            "ORDER BY c.protected DESC, c.care_name"
+        )
+
+        return [
+            ({
+                "careRegNo": r["care_reg_no"],
+                "careNm": r["care_name"],
+                "careTel": r["care_tel"],
+                "careAddr": r["care_address"],
+                "latitude": r["latitude"],
+                "longitude": r["longitude"],
+                "coordinate_status": r["coordinate_status"],
+                "facility_type": r["facility_type"],
+                "weekday_open_time": r["weekday_open_time"],
+                "weekday_close_time": r["weekday_close_time"],
+                "weekend_open_time": r["weekend_open_time"],
+                "weekend_close_time": r["weekend_close_time"],
+                "closed_days": r["closed_days"],
+            }, r["protected"])
+            for r in rows
+        ]
 
     def count(self) -> int:
         return self._rows(f"SELECT count(*) AS n FROM service_notice n WHERE {VISIBLE}")[0]["n"]

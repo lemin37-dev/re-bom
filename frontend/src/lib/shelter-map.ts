@@ -23,11 +23,11 @@ export const placeId = (p: Point) => `${p.lat.toFixed(4)},${p.lng.toFixed(4)}`
 /** 한 장소에 모인 것들 (보호소 · 동물). 좌표가 없는 것은 빠집니다 */
 export type Place<T> = ShelterPoint & { id: string; items: T[] }
 
-export function groupByPlace<T>(items: T[], regNoOf: (item: T) => string | null | undefined): { places: Place<T>[]; unplaced: T[] } {
+export function groupByPlace<T>(items: T[], regNoOf: (item: T) => string | null | undefined, pointOf?: (item: T) => ShelterPoint | null): { places: Place<T>[]; unplaced: T[] } {
   const byId = new Map<string, Place<T>>()
   const unplaced: T[] = []
   for (const item of items) {
-    const p = shelterPoint(regNoOf(item))
+    const p = pointOf ? pointOf(item) : shelterPoint(regNoOf(item))
     if (!p) { unplaced.push(item); continue }
     const id = placeId(p)
     const place = byId.get(id) ?? { ...p, id, items: [] }
@@ -66,4 +66,22 @@ export function readMyLocation(): Promise<Point & { accuracy: number }> {
       { enableHighAccuracy: false, timeout: 10000, maximumAge: 600000 },
     )
   })
+}
+
+export function apiShelterPoint(
+  shelter: {
+    lat?: number | null
+    lng?: number | null
+    coordinateStatus?: string | null
+  } | null | undefined
+): ShelterPoint | null {
+  if (!shelter || shelter.coordinateStatus !== 'range_valid') return null
+
+  const { lat, lng } = shelter
+
+  if (typeof lat !== 'number' || typeof lng !== 'number') return null
+  if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null
+  if (lat < 33 || lat > 38.7 || lng < 124.5 || lng > 132) return null
+
+  return { lat, lng, precision: 'place' }
 }

@@ -63,6 +63,13 @@ def save_collection(store, rows, metadata, run_id, dt):
 
 
 def main():
+    import os
+
+    if os.environ.get("REBOM_S3_BUCKET") != "rebom-data-559987919299":
+        raise RuntimeError("SHELTER_TEST_BUCKET_REQUIRED")
+
+    if os.environ.get("REBOM_S3_PREFIX") != "bench_tmp/b-storage-test/shelter-detail":
+        raise RuntimeError("SHELTER_TEST_PREFIX_REQUIRED")
     import argparse
 
     parser = argparse.ArgumentParser()
@@ -90,6 +97,23 @@ def main():
         run_id,
         now.date().isoformat(),
     )
+
+    xcom_dir = Path("/airflow/xcom")
+
+    if xcom_dir.is_dir():
+        output = {
+            "run_id": manifest["run_id"],
+            "dt": manifest["dt"],
+            "manifest_key": (
+                f"bronze/shelter/raw/dt={manifest['dt']}"
+                f"/run_id={manifest['run_id']}/manifest.json"
+            ),
+        }
+
+        (xcom_dir / "return.json").write_text(
+            json.dumps(output),
+            encoding="utf-8",
+        )
 
     print(json.dumps(manifest, ensure_ascii=False, indent=2))
 

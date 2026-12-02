@@ -1,7 +1,8 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import { type KakaoMap, type KakaoNs, type KakaoOverlay, loadKakao } from '@/lib/kakao'
+import { clusterMarkers } from '@/lib/map-clustering'
+import { type KakaoLatLng, type KakaoMap, type KakaoNs, type KakaoOverlay, loadKakao } from '@/lib/kakao'
 
 /**
  * 한반도 지도. 카카오 지도 키(NEXT_PUBLIC_KAKAO_JS_KEY)가 있으면 카카오 지도, 없거나 못 불러오면 OpenStreetMap(Leaflet).
@@ -27,7 +28,7 @@ type Focus = { lat: number; lng: number; zoom: number } | null
 
 /** 지도 엔진: 카카오 · Leaflet 이 같은 일을 하도록 */
 type Engine = {
-  setMarkers(markers: MapMarker[], selectedId: string | null | undefined, onSelect: (id: string) => void): void
+  setMarkers(markers: MapMarker[], selectedId: string | null | undefined, onSelect: (id: string) => void, cluster?: boolean): void
   setMe(me: Point | null): void
   focus(f: Focus): void
   /** 칸 크기가 바뀌었을 때 지도를 다시 맞춤 (마지막 위치 유지) */
@@ -45,15 +46,19 @@ function markerElement(mk: MapMarker, selected: boolean, onSelect: (id: string) 
   const el = document.createElement('span')
   const size = mk.radius * 2
   el.className = `${mk.pill ? 'map-pill' : 'map-dot'} tone-${mk.tone}${selected ? ' selected' : ''}`
-  el.style.background = TONE[mk.tone]
+  el.style.background = selected ? TONE.forest : TONE[mk.tone]
   if (mk.pill) el.style.fontSize = `${Math.max(10, Math.min(14, mk.radius))}px`
   else { el.style.width = `${size}px`; el.style.height = `${size}px` }
+    if (selected) {
+    el.style.outline = '3px solid #ffffff'
+    el.style.boxShadow = '0 0 0 3px #3f5233'
+  }
   el.textContent = mk.label ?? ''
   el.title = mk.tooltip
   el.setAttribute('role', 'button')
   el.setAttribute('aria-label', mk.tooltip)
   el.tabIndex = 0
-  el.addEventListener('click', () => onSelect(mk.id))
+  el.addEventListener('click', e => { e.stopPropagation(); onSelect(mk.id) })
   el.addEventListener('keydown', e => { if (e.key === 'Enter') onSelect(mk.id) })
   return el
 }
@@ -68,24 +73,66 @@ function meElement() {
 /** Leaflet zoom ↔ 카카오 level (대략) */
 const kakaoLevel = (zoom: number) => Math.max(1, Math.min(14, Math.round(19.5 - zoom)))
 
-function kakaoEngine(k: KakaoNs, box: HTMLElement): Engine {
+function kakaoEngine(k: KakaoNs, box: HTMLElement, onMapClick: (p: Point) => void): Engine {
   const m = k.maps
   const map: KakaoMap = new m.Map(box, { center: new m.LatLng(36.0, 127.8), level: 13, scrollwheel: true })
   map.addControl(new m.ZoomControl(), m.ControlPosition.RIGHT)
   // 전국: 남한이 화면을 채우도록 (setBounds 는 한 단계 멀리 잡혀 직접 맞춤)
   const showKorea = () => { map.setLevel(13); map.setCenter(new m.LatLng(35.85, 127.75)) }
   showKorea()
+  const handleClick = (e: { latLng: KakaoLatLng }) => {
+    onMapClick({
+      lat: e.latLng.getLat(),
+      lng: e.latLng.getLng(),
+    })
+  }
+
+  m.event.addListener(map, 'click', handleClick)
+
+  let redrawKakao: (() => void) | null = null
   let overlays: KakaoOverlay[] = []
   let meOverlays: KakaoOverlay[] = []
   let last: Focus = null
   return {
-    setMarkers(markers, selectedId, onSelect) {
-      overlays.forEach(o => o.setMap(null))
-      overlays = markers.map(mk => {
-        const o = new m.CustomOverlay({ position: new m.LatLng(mk.lat, mk.lng), content: markerElement(mk, mk.id === selectedId, onSelect), xAnchor: 0.5, yAnchor: 0.5, zIndex: mk.id === selectedId ? 10 : 1, clickable: true })
-        o.setMap(map)
-        return o
-      })
+    setMarkers(markers, selectedId, onSelect, cluster = false) {
+      if (redrawKakao) {
+        m.event.removeListener(map, 'zoom_changed', redrawKakao)
+      }
+
+      redrawKakao = () => {
+        overlays.forEach(o => o.setMap(null))
+
+        const zoom = 19.5 - map.getLevel()
+
+        overlays = clusterMarkers(markers, zoom, cluster).map(group => {
+          const mk = group.marker
+          const active = group.members.some(item => item.id === selectedId)
+
+          const selectMarker = () => {
+            if (group.members.length > 1) {
+              map.setCenter(new m.LatLng(mk.lat, mk.lng))
+              map.setLevel(Math.max(1, map.getLevel() - 2), { animate: true })
+            } else {
+              onSelect(mk.id)
+            }
+          }
+
+          const o = new m.CustomOverlay({
+            position: new m.LatLng(mk.lat, mk.lng),
+            content: markerElement(mk, active, selectMarker),
+            xAnchor: 0.5,
+            yAnchor: 0.5,
+            zIndex: active ? 10 : 1,
+            clickable: true,
+          })
+
+          o.setMap(map)
+          return o
+        })
+      }
+
+      redrawKakao()
+      m.event.addListener(map, 'zoom_changed', redrawKakao)
     },
     setMe(me) {
       meOverlays.forEach(o => o.setMap(null))
@@ -110,22 +157,49 @@ function kakaoEngine(k: KakaoNs, box: HTMLElement): Engine {
       if (!last) showKorea()
       else { map.setCenter(new m.LatLng(last.lat, last.lng)); map.setLevel(kakaoLevel(last.zoom)) }
     },
-    destroy() { overlays.forEach(o => o.setMap(null)); meOverlays.forEach(o => o.setMap(null)); box.innerHTML = '' },
+    destroy() { if (redrawKakao) m.event.removeListener(map, 'zoom_changed', redrawKakao); m.event.removeListener(map, 'click', handleClick); overlays.forEach(o => o.setMap(null)); meOverlays.forEach(o => o.setMap(null)); box.innerHTML = '' },
   }
 }
 
-async function leafletEngine(box: HTMLElement): Promise<Engine> {
+async function leafletEngine(box: HTMLElement, onMapClick: (p: Point) => void): Promise<Engine> {
   const L = await import('leaflet')
   const map = L.map(box, { zoomControl: true, scrollWheelZoom: true, attributionControl: true, minZoom: 6, maxZoom: 13, zoomSnap: 0.25 })
   L.tileLayer(TILE_URL, { attribution: ATTRIBUTION, maxZoom: 18 }).addTo(map)
   map.fitBounds(KOREA)
+  map.on('click', e => onMapClick({ lat: e.latlng.lat, lng: e.latlng.lng }))
+  let redrawMarkers: (() => void) | null = null
   const layer = L.layerGroup().addTo(map)
   const meLayer = L.layerGroup().addTo(map)
   const icon = (el: HTMLElement, mk?: MapMarker) => L.divIcon({ className: '', html: el, iconSize: mk && !mk.pill ? [mk.radius * 2, mk.radius * 2] : [0, 0], iconAnchor: mk && !mk.pill ? [mk.radius, mk.radius] : [0, 0] })
   return {
-    setMarkers(markers, selectedId, onSelect) {
-      layer.clearLayers()
-      for (const mk of markers) L.marker([mk.lat, mk.lng], { icon: icon(markerElement(mk, mk.id === selectedId, onSelect), mk), keyboard: false, zIndexOffset: mk.id === selectedId ? 1000 : mk.radius }).addTo(layer)
+    setMarkers(markers, selectedId, onSelect, cluster = false) {
+      if (redrawMarkers) map.off('zoomend', redrawMarkers)
+
+      redrawMarkers = () => {
+        layer.clearLayers()
+
+        for (const group of clusterMarkers(markers, map.getZoom(), cluster)) {
+          const mk = group.marker
+          const active = group.members.some(m => m.id === selectedId)
+
+          const selectMarker = () => {
+            if (group.members.length > 1) {
+              map.flyTo([mk.lat, mk.lng], Math.min(13, map.getZoom() + 2))
+            } else {
+              onSelect(mk.id)
+            }
+          }
+
+          L.marker([mk.lat, mk.lng], {
+            icon: icon(markerElement(mk, active, selectMarker), mk),
+            keyboard: false,
+            zIndexOffset: active ? 1000 : mk.radius,
+          }).addTo(layer)
+        }
+      }
+
+      redrawMarkers()
+      map.on('zoomend', redrawMarkers)
     },
     setMe(me) {
       meLayer.clearLayers()
@@ -141,10 +215,12 @@ async function leafletEngine(box: HTMLElement): Promise<Engine> {
   }
 }
 
-export function KoreaMap({ markers, selectedId, onSelect, focus, me = null, height = 520, label }: {
+export function KoreaMap({ markers, selectedId, onSelect, onMapClick, cluster = false, focus, me = null, height = 520, label }: {
   markers: MapMarker[]
   selectedId?: string | null
   onSelect?: (id: string) => void
+  onMapClick?: (p: Point) => void
+  cluster?: boolean
   /** 이 위치로 이동 (null 이면 전국) */
   focus?: Focus
   /** 내 위치 (파란 점) */
@@ -156,6 +232,8 @@ export function KoreaMap({ markers, selectedId, onSelect, focus, me = null, heig
   const [engine, setEngine] = useState<Engine | null>(null)
   const [provider, setProvider] = useState<'kakao' | 'osm' | null>(null)
   const select = useRef(onSelect)
+  const mapClick = useRef(onMapClick)
+  useEffect(() => { mapClick.current = onMapClick }, [onMapClick])
   useEffect(() => { select.current = onSelect }, [onSelect])
 
   // 지도 만들기 (브라우저에서만): 카카오 → 안 되면 Leaflet
@@ -165,7 +243,7 @@ export function KoreaMap({ markers, selectedId, onSelect, focus, me = null, heig
     ;(async () => {
       const k = await loadKakao()
       if (cancelled || !box.current) return
-      made = k ? kakaoEngine(k, box.current) : await leafletEngine(box.current)
+      made = k ? kakaoEngine(k, box.current, p => mapClick.current?.(p)) : await leafletEngine(box.current, p => mapClick.current?.(p))
       if (cancelled) { made.destroy(); return }
       setProvider(k ? 'kakao' : 'osm')
       setEngine(made)
@@ -173,7 +251,7 @@ export function KoreaMap({ markers, selectedId, onSelect, focus, me = null, heig
     return () => { cancelled = true; made?.destroy() }
   }, [])
 
-  useEffect(() => { engine?.setMarkers(markers, selectedId, id => select.current?.(id)) }, [engine, markers, selectedId])
+  useEffect(() => { engine?.setMarkers(markers, selectedId, id => select.current?.(id), cluster) }, [engine, markers, selectedId, cluster])
   useEffect(() => { engine?.setMe(me) }, [engine, me])
   useEffect(() => { engine?.focus(focus ?? null) }, [engine, focus])
   // 지도를 만든 뒤 칸 크기가 바뀌면(옆 목록이 채워지는 등) 지도가 일부만 그려지거나 한쪽으로 치우친다

@@ -9,7 +9,7 @@ import re
 from dataclasses import dataclass
 from typing import Any, Iterable, Mapping, Sequence
 
-ROUTES = ("notice_status", "photo_vector", "tag", "text_vector")
+ROUTES = ("notice_status", "photo_vector", "tag", "text_vector", "shelter_detail")
 _RUN_ID = re.compile(r"\d{8}T\d{6}")
 
 
@@ -55,7 +55,7 @@ def lock_route(conn, route: str) -> dict[str, Any] | None:
 
 def check_order(route: str, state: Mapping[str, Any], pos: Position) -> bool:
     """새 입력이면 True, 같은 입력의 재실행이면 False(멱등으로 다시 적용), 오래된 입력이면 StaleInput."""
-    if route == "notice_status":
+    if route in ("notice_status", "shelter_detail"):
         if not pos.silver_run_id or not _RUN_ID.match(pos.silver_run_id):
             raise ValueError(f"Silver run_id 는 시각(YYYYMMDDTHHMMSS)으로 시작해야 순서를 비교할 수 있습니다: {pos.silver_run_id!r}")
         last = state.get("last_silver_run_id")
