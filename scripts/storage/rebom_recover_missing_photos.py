@@ -1,9 +1,11 @@
 import argparse
 import json
+from contextlib import nullcontext
 
 import boto3
 
 from rebom.storage.silver.aws_catalog import get_aws_catalog
+from rebom.storage.silver.photo_writer_lock import photo_writer_lock
 from rebom.storage.silver.photo_version_history import (
     apply_photo_current_updates,
 )
@@ -35,6 +37,18 @@ def main():
         raise RuntimeError("UNEXPECTED_AWS_ACCOUNT")
 
     s3 = session.client("s3")
+
+    lock = (
+        photo_writer_lock(s3, BUCKET, "test", f"recover-{SOURCE_RUN}")
+        if args.apply
+        else nullcontext()
+    )
+
+    with lock:
+        recover_photos(s3, args)
+
+
+def recover_photos(s3, args):
     catalog = get_aws_catalog(region=REGION)
 
     notice_rows = (
