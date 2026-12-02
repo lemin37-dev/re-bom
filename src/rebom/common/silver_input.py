@@ -19,11 +19,43 @@ class PublishedInput:
                 raise ValueError(f"Published Silver snapshot is unavailable: {name}/{snapshot}")
 
 
+LATEST = "latest"
+_SLOT = re.compile(r"/_sequence/slots/([0-9]{20})\.json$")
+
+
+def latest_ready_id(s3, bucket: str, prefix: str) -> str:
+    """READY 기록이 있는 가장 큰 순번의 publish_id. 순번만 잡고 기록을 아직 못 쓴 발행은 건너뛴다
+    (serving.sync.inputs.ready_publication 의 기본값과 같은 규칙)."""
+    base = prefix.rstrip("/")
+    slots = []
+    for page in s3.get_paginator("list_objects_v2").paginate(Bucket=bucket, Prefix=f"{base}/_sequence/slots/"):
+        for obj in page.get("Contents", []):
+            if m := _SLOT.search(obj["Key"]):
+                slots.append((int(m.group(1)), obj["Key"]))
+    for seq, key in sorted(slots, reverse=True):
+        slot = json.loads(s3.get_object(Bucket=bucket, Key=key)["Body"].read())
+        publish_id = slot.get("publish_id")
+        if slot.get("publish_seq") != seq or not isinstance(publish_id, str):
+            raise ValueError(f"Invalid publish sequence slot: {key}")
+        try:
+            record = json.loads(s3.get_object(Bucket=bucket, Key=f"{base}/{publish_id}.json")["Body"].read())
+        except Exception as exc:  # noqa: BLE001 - 기록이 없을 때(NoSuchKey)만 건너뛴다
+            if getattr(exc, "response", {}).get("Error", {}).get("Code") in ("NoSuchKey", "404"):
+                continue
+            raise
+        if record.get("status") == "READY":
+            return publish_id
+    raise ValueError(f"No READY Silver publication: s3://{bucket}/{base}/")
+
+
 def load_ready(s3, bucket: str, prefix: str, publish_id: str) -> PublishedInput:
-    if not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", publish_id):
-        raise ValueError("INVALID_PUBLISH_ID")
+    """publish_id 가 "latest" 면 가장 큰 순번의 READY 발행(태깅 뒤 글 임베딩 DAG, 12/2)."""
     if not prefix or prefix.startswith("/"):
         raise ValueError("INVALID_PUBLISH_PREFIX")
+    if publish_id == LATEST:
+        publish_id = latest_ready_id(s3, bucket, prefix)
+    if not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", publish_id):
+        raise ValueError("INVALID_PUBLISH_ID")
     record = json.loads(s3.get_object(
         Bucket=bucket, Key=f"{prefix.rstrip('/')}/{publish_id}.json",
     )["Body"].read())

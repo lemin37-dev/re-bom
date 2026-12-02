@@ -2,7 +2,8 @@
 
 연계 기준(2026-11-20 결정): 태깅은 Silver 의 보호중 여부와 칸별 현재 사진(키·sha256)을 읽으므로
 Bronze 사진 task(photos_done) 뒤가 아니라 Silver 발행 뒤에 돈다. Silver 가 12/1 부터 prod 로 매일 apply 하므로 연결했다.
-돈 결과는 Gold 에 쓰이고, RDS 반영은 다음 rescue_ingest 실행의 sync_tag 가 한다(같은 실행의 sync_tag 는 태깅을 기다리지 않음).
+돈 결과는 Gold 에 쓰이고, tag_photos 가 성공하면 Asset(PHOTO_TAGS_ASSET)이 갱신돼 after_tagging DAG(사진·글 태깅이 둘 다 끝나면)가 RDS 태그·글 임베딩을 이어서 한다(12/2).
+(같은 실행의 rescue_ingest sync_tag 는 태깅을 기다리지 않는다.)
 손으로도 실행할 수 있다(백필·버전 변경은 params 를 바꿔서).
 
 실제 처리는 사진 태깅 이미지(ECR rebom/tag-img, infra/docker/tag-img.Dockerfile)가 한다.
@@ -49,6 +50,8 @@ SILVER_ENV = "prod"
 GOLD_ENV = "prod"
 # rescue_ingest 의 silver_gold_publish 가 성공하면(매일 03:00 실행, 손으로 돌린 실행 포함) 이 DAG 가 돈다(12/1 연결).
 SILVER_PUBLISH_ASSET = Asset(name="rebom_silver_publish", uri="s3://rebom-data-559987919299/silver/rescue/publish")
+# tag_photos 가 성공하면 갱신. after_tagging DAG 가 이것으로 돈다(12/2, 이름·주소는 그 DAG 와 같게)
+PHOTO_TAGS_ASSET = Asset(name="rebom_gold_photo_tags", uri="s3://rebom-data-559987919299/gold/tag/photo_tags")
 COMMON_ARGS = ["--run-id", RUN_ID, "--bucket", DATA_BUCKET, "--silver-env", SILVER_ENV, "--gold-env", GOLD_ENV]
 
 
@@ -107,6 +110,7 @@ with DAG(
         name="photo-tags-run",
         arguments=["run", *COMMON_ARGS, "--max-photos", "{{ params.max_photos }}", "--concurrency", "{{ params.concurrency }}"],
         execution_timeout=timedelta(hours=12),
+        outlets=[PHOTO_TAGS_ASSET],  # 태깅 뒤 DAG(after_tagging)를 깨운다
     )
 
     select_targets >> tag_photos
