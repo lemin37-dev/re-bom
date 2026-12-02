@@ -443,8 +443,11 @@ def cmd_generate(args) -> int:
     verify_runtime_config(catalog, gold, TASK, args.version, config())
     notices = catalog.load_table(get_silver_environment(args.env).notice_table).scan(
         row_filter=EqualTo("status_group", "PROTECTING"),
-        selected_fields=("desertion_no", "status_group", "special_mark", "sfe_soci", "sfe_health", "info_text"),
+        selected_fields=("desertion_no", "status_group", "species_name", "special_mark", "sfe_soci", "sfe_health",
+                         "info_text"),
     ).to_arrow().to_pylist()
+    if args.species == "dog":  # 12-02: 이번 단계는 개만(고양이 카드는 다음 작업)
+        notices = [n for n in notices if str(n.get("species_name") or "").startswith("개")]
     versions = {"text_personality": args.tag_version}
     tags = catalog.load_table(gold.table(gc.TAG_TABLE)).scan(
         row_filter=In("task", sorted(versions)),
@@ -491,6 +494,7 @@ def main(argv: list[str] | None = None) -> int:
     g.add_argument("--profile", default="rebom")
     g.add_argument("--limit", type=int, default=0)
     g.add_argument("--workers", type=int, default=8)
+    g.add_argument("--species", choices=["dog", "all"], default="dog")
     g.add_argument("--write", action="store_true")
     args = ap.parse_args(argv)
     if args.cmd == "config":
