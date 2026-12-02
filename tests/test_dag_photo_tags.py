@@ -137,3 +137,59 @@ def test_asset_matches_rescue_ingest_publish_outlet():
         "name": consts["SILVER_PUBLISH_ASSET_NAME"], "uri": consts["SILVER_PUBLISH_ASSET_URI"]}
     src = (DAG_FILE.parent / "rescue_ingest.py").read_text(encoding="utf-8")
     assert "outlets=[Asset(name=SILVER_PUBLISH_ASSET_NAME, uri=SILVER_PUBLISH_ASSET_URI)]" in src
+
+
+# ───────── 실패 알림 (Slack, 12/2) ─────────
+
+def _notifier() -> dict[str, ast.expr]:
+    for node in ast.walk(_tree()):
+        if isinstance(node, ast.Call) and getattr(node.func, "id", None) == "SlackWebhookNotifier":
+            return {k.arg: k.value for k in node.keywords}
+    raise AssertionError("SlackWebhookNotifier(...) 가 없습니다")
+
+
+def test_failure_callback_covers_every_task():
+    """태깅이 실패하면 after_tagging 이 '실패'가 아니라 '안 돎'이 되어 알림이 없으므로, 이 DAG 가 직접 알린다."""
+    d = _dag_kwargs()["default_args"]
+    default_args = {ast.literal_eval(k): v for k, v in zip(d.keys, d.values)}
+    assert default_args["on_failure_callback"].id == "FAILURE_CALLBACKS"
+    overrides = [n.arg for n in ast.walk(_tree()) if isinstance(n, ast.keyword) and n.arg == "on_failure_callback"]
+    assert overrides == []  # 작업이 따로 덮어쓰면 그 작업만 알림이 빠진다
+    assert "on_retry_callback" not in default_args
+
+
+def test_failure_message_says_rds_not_updated():
+    kw = _notifier()
+    assert ast.literal_eval(kw["slack_webhook_conn_id"]) == "slack_rebom_alerts"  # rescue_ingest·after_tagging 과 같은 연결
+    text = ast.literal_eval(kw["text"])
+    assert "{{ ti.task_id }}" in text and "{{ run_id }}" in text
+    assert "after_tagging" in text and "RDS" in text
+    assert ast.literal_eval(kw["timeout"]) <= 30
+
+
+@pytest.mark.parametrize("broken", [None, "import", "create"])
+def test_dag_loads_even_if_alert_is_broken(monkeypatch, broken):
+    """알림을 불러오거나 만들지 못해도 DAG 는 읽히고 실패 알림만 꺼진다. 가짜 airflow 로 파일을 실제로 실행한다."""
+    import sys
+    import types
+    from unittest.mock import MagicMock
+
+    for name in [n for n in sys.modules if n.split(".")[0] in ("airflow", "kubernetes", "pendulum")]:
+        monkeypatch.delitem(sys.modules, name)
+    for node in ast.walk(_tree()):
+        for mod in ([node.module] if isinstance(node, ast.ImportFrom) else
+                    [a.name for a in node.names] if isinstance(node, ast.Import) else []):
+            parts = mod.split(".")
+            if parts[0] in ("airflow", "kubernetes", "pendulum"):
+                for i in range(1, len(parts) + 1):
+                    monkeypatch.setitem(sys.modules, ".".join(parts[:i]), MagicMock())
+    slack = "airflow.providers.slack.notifications.slack_webhook"
+    if broken == "import":
+        monkeypatch.setitem(sys.modules, slack, None)
+    if broken == "create":
+        sys.modules[slack].SlackWebhookNotifier.side_effect = TypeError("받는 값이 바뀜")
+    dag = sys.modules["airflow.sdk"].DAG
+    module = types.ModuleType("photo_tags_under_test")
+    exec(compile(DAG_FILE.read_text(encoding="utf-8"), str(DAG_FILE), "exec"), module.__dict__)
+    callbacks = dag.call_args.kwargs["default_args"]["on_failure_callback"]
+    assert len(callbacks) == (0 if broken else 1)
