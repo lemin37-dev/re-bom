@@ -36,9 +36,9 @@ def facts(**over):
 def test_normal_day_has_both_sections_and_flow_checks():
     text = ds.build(facts(), now=NOW)
     assert text.startswith("✅ *하루 요약* 12/03 04:00 KST")
-    assert "보호중 18,617 + 보류 1 = Silver 18,618 ✅" in text
-    assert "변경 목록 975 → 같은 내용 923 건너뜀 · 바뀜 52(신규 22·변경 30)" in text
-    assert "*[매일 보는 것]*" in text and "*[오늘 확인할 것" in text
+    assert "✅ *수집*  받은 19,592건 · 보호중 18,617 + 보류 1 = Silver 18,618" in text
+    assert "✅ *Silver 공고*  변경 목록 975 → 같은 내용 923 건너뜀 · 바뀜 52 처리(신규 22·변경 30)" in text
+    assert "📋 *매일 보는 것*" in text and "🔎 *오늘 확인할 것" in text
 
 
 def test_last_run_only_for_repeated_stage():
@@ -48,13 +48,13 @@ def test_last_run_only_for_repeated_stage():
 
 def test_photo_tag_cap_is_estimated_remaining():
     text = ds.build(facts(), now=NOW)
-    assert "남음 341(추정) ⚠️" in text
+    assert "⚠️ *사진 태깅*  대상 1,341 → 처리 1,000 · 상한으로 남음 341(추정)" in text
     assert "사진 태깅: 상한 1,000장 도달, 약 341장 남음(추정) → Airflow photo_tags › tag_photos" in text
 
 
 def test_text_tag_cap_uses_requests_not_notices():
     """글 태깅 상한은 서로 다른 글(요청) 수 기준. 공고 1,752건이어도 요청 1,208번이면 상한 안."""
-    assert "글 태깅: 대상 1,752공고 · 요청 1,208번 ✅" in ds.build(facts(), now=NOW)
+    assert "✅ *글 태깅*  대상 1,752공고 · 요청 1,208번" in ds.build(facts(), now=NOW)
     over = ds.build(facts(text_tags={"targets": 3000, "unique_texts": 2500}), now=NOW)
     assert "글 태깅: 상한 2,000번 도달, 약 500번 남음(추정)" in over
 
@@ -62,13 +62,13 @@ def test_text_tag_cap_uses_requests_not_notices():
 def test_count_gap_one_is_check_two_goes_top_and_ignores_ops_known_flag():
     one = ds.build(facts(), now=NOW)
     assert "2025-08-07: 12건 중 11건 받음 (1건 차이, null 레코드 추정)" in one
-    assert "*확인 필요*" not in one
+    assert "🚨 *확인 필요*" not in one
     f = facts()
     f["ops"]["failures"] = [{"stage": "bronze", "reason_code": "count_mismatch",
                              "evidence": {"start_date": "2026-11-30", "total_count": 10, "received_count": 7,
                                           "known_exception": True}}]
     two = ds.build(f, now=NOW)
-    assert two.startswith("⚠️") and "*확인 필요*" in two and "10건 중 7건 받음 (3건 차이)" in two
+    assert two.startswith("⚠️") and "🚨 *확인 필요*" in two and "10건 중 7건 받음 (3건 차이)" in two
 
 
 def test_missing_vector_and_canary_go_to_check():
@@ -99,7 +99,7 @@ def test_no_check_items_says_none():
     f["ops"]["failures"] = []
     f["ops"]["stages"][1]["stats"]["counts"].update(failed=0, stored=89)
     text = ds.build(f, now=NOW)
-    assert "*[오늘 확인할 것]* 없음" in text
+    assert "🔎 *오늘 확인할 것* 없음" in text
 
 
 def test_main_dry_run_never_raises(monkeypatch, capsys):
@@ -109,3 +109,8 @@ def test_main_dry_run_never_raises(monkeypatch, capsys):
     monkeypatch.setattr(slack_alert, "_client", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("x")))
     assert ds.main(["--dry-run"]) == 0
     assert "만들기 실패 (RuntimeError)" in capsys.readouterr().out
+
+
+def test_cost_is_daily_sum_including_manual_runs():
+    """비용은 마지막 실행이 아니라 하루 합계 (12/2 결정). 0.03 + 0.006 + 0.002."""
+    assert "💰 *비용(임베딩)*  $0.038" in ds.build(facts(), now=NOW)
