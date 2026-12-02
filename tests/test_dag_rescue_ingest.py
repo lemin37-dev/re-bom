@@ -278,17 +278,23 @@ def test_drift_check_runs_canary_before_embed():
     assert "trigger_rule" not in tasks["embed_photos"] and "trigger_rule" not in tasks["check_embedding_drift"]
 
 
-def test_photo_embedding_reads_same_ready_publication_as_text():
-    """사진 임베딩은 글 임베딩과 같은 READY 발행본(--publish-id)을 읽는다. Bronze manifest 를 읽지 않는다."""
-    tasks = _embed_tasks()
-    photo, text = _arguments(tasks["embed_photos"]), _arguments(tasks["embed_text"])
-    for option in ("--publish-id", "--publish-bucket", "--publish-prefix"):
-        assert photo[photo.index(option) + 1] == text[text.index(option) + 1], option
+def test_photo_embedding_reads_this_run_ready_publication():
+    """사진 임베딩은 이 실행의 READY 발행본(--publish-id)을 읽는다. Bronze manifest 를 읽지 않는다."""
+    photo = _arguments(_embed_tasks()["embed_photos"])
+    consts = _constants()
     assert photo[photo.index("--publish-id") + 1] == "{{ ti.xcom_pull(task_ids='silver_gold_publish')['publish_id'] }}"
+    assert photo[photo.index("--publish-bucket") + 1] == consts["DATA_BUCKET"]
+    assert photo[photo.index("--publish-prefix") + 1] == consts["SILVER_PUBLISH_PREFIX"]
     assert "--source" not in photo  # --publish-id 와 같이 쓰지 않는다 (cli._published)
     # 지금 Gold 사진 행은 버전 이름 없이 저장돼 있어 --version 을 주면 전체를 다시 보낸다 (12-01 dry-run)
     assert "--version" not in photo
     assert photo[photo.index("--image-batch") + 1] == "1"  # 요청 기록 1행 = 사진 1장 (11-23 결정)
+
+
+def test_text_embedding_moved_after_tagging():
+    """글(요약 카드) 임베딩·글 벡터 동기화는 태깅 뒤 after_tagging DAG 에서 돈다 (12/2). 사진 임베딩은 여기 남는다."""
+    assert set(_embed_tasks()) == {"check_embedding_drift", "embed_photos"}
+    assert "sync_text_vector" not in _sync_tasks()
 
 
 def test_embedding_and_sync_use_one_gold_env():
@@ -296,57 +302,13 @@ def test_embedding_and_sync_use_one_gold_env():
     임베딩 코드가 test 발행본으로 Gold prod 에 쓰지 않으므로 Silver 와 같은 환경이다 (12/1 둘 다 prod)."""
     consts = _constants()
     assert consts["GOLD_ENV"] == consts["SILVER_ENV"] == "prod"
-    for task in ("check_embedding_drift", "embed_photos", "embed_text"):
+    for task in ("check_embedding_drift", "embed_photos"):
         args = _arguments(_embed_tasks()[task])
         assert args[args.index("--gold-env") + 1] == consts["GOLD_ENV"], task
         assert "--profile" not in args, task  # 파드는 노드 역할로 접속
     src = DAG_FILE.read_text(encoding="utf-8")
     assert '"--gold-env", "prod"' not in src and '"--gold-env", "test"' not in src  # 값을 직접 쓰지 않고 상수로
     assert "RDS_SYNC_GOLD_ENV" not in src
-
-
-def test_text_embedding_writes_same_run_ready_publication(monkeypatch):
-    source = DAG_FILE.read_text(encoding="utf-8")
-    publisher = next(
-        {kw.arg: kw.value for kw in node.keywords}
-        for node in ast.walk(_tree())
-        if isinstance(node, ast.Call)
-        and getattr(node.func, "id", None) == "KubernetesPodOperator"
-        and any(kw.arg == "task_id" and isinstance(kw.value, ast.Constant)
-                and kw.value.value == "silver_gold_publish" for kw in node.keywords)
-    )
-    constants = _constants()
-
-    def args(node):
-        return [constants[value.id] if isinstance(value, ast.Name) else ast.literal_eval(value)
-                for value in node.elts]
-
-    publish_args = args(publisher["arguments"])
-    plan_args = args(_embed_tasks()["embed_text"]["arguments"])
-    assert ast.literal_eval(publisher["do_xcom_push"]) is True
-    assert publish_args[publish_args.index("--publish-output") + 1] == "/airflow/xcom/return.json"
-    assert "silver_gold_publish >> embed_text" in source
-    assert plan_args[0] == "embed-text" and "--write" in plan_args  # 12-01: 계획만 하던 task 를 쓰기로
-    assert int(plan_args[plan_args.index("--limit") + 1]) >= 1000  # 하루 새·바뀐 카드보다 넉넉한 상한
-    assert "embed_text >> sync_text_vector" in source  # 이번 실행의 글 벡터까지 RDS 에 올린다
-    assert plan_args[plan_args.index("--publish-id") + 1] == (
-        "{{ ti.xcom_pull(task_ids='silver_gold_publish')['publish_id'] }}"
-    )
-    for option in ("--gold-env", "--silver-env"):
-        assert plan_args[plan_args.index(option) + 1] == "prod"
-    from rebom.storage.silver.environment_config import get_silver_environment
-
-    monkeypatch.setenv("REBOM_SILVER_PROD_ENABLED", "1")
-
-    publish_env = publish_args[publish_args.index("--environment") + 1]
-    silver_config = get_silver_environment(publish_env)
-
-    assert publish_env == "prod"
-    assert plan_args[plan_args.index("--silver-env") + 1] == publish_env
-    assert plan_args[plan_args.index("--publish-prefix") + 1] == (
-        silver_config.publish_prefix
-    )
-    assert plan_args[plan_args.index("--publish-bucket") + 1] == publish_args[publish_args.index("--bucket") + 1]
 
 
 def test_embedding_tasks_label_openrouter_usage():
@@ -364,22 +326,22 @@ def _sync_tasks() -> dict[str, list[ast.expr]]:
 
 
 def test_rds_sync_tasks_routes_and_order():
-    """RDS 동기화: 경로 4개, 공고는 사진을 기다리지 않고, 사진·벡터는 발행·임베딩 뒤, 태그·글 벡터는 사진 뒤 (11/23 분리안)."""
+    """RDS 동기화: 경로 3개, 공고는 사진을 기다리지 않고, 사진·벡터는 발행·임베딩 뒤, 태그는 사진 뒤. 글 벡터는 after_tagging (12/2)."""
     tasks = _sync_tasks()
     assert {t: ast.literal_eval(a[2]) for t, a in tasks.items()} == {
         "sync_notice_status": "notice_status", "sync_photo_vector": "photo_vector",
-        "sync_tag": "tag", "sync_text_vector": "text_vector"}
+        "sync_tag": "tag"}
     consts = _constants()
     refs = {t: [consts[e.id] if isinstance(e, ast.Name) else ast.literal_eval(e) for e in a[3].elts]
             for t, a in tasks.items()}
     assert refs["sync_notice_status"] == ["--run-id", consts["BRONZE_RUN_ID"]]
-    for t in ("sync_photo_vector", "sync_tag", "sync_text_vector"):
+    for t in ("sync_photo_vector", "sync_tag"):
         assert refs[t] == ["--publish-id", consts["PUBLISH_ID"]], t
     assert consts["PUBLISH_ID"] == "silver_" + consts["BRONZE_RUN_ID"]
     assert consts["GOLD_ENV"] == "prod"
     src = DAG_FILE.read_text(encoding="utf-8")
     assert "[rds_sync_enabled, silver_notice_apply] >> sync_notice_status" in src
-    assert "[silver_gold_publish, embed_photos, sync_notice_status] >> sync_photo_vector >> [sync_tag, sync_text_vector]" in src
+    assert "[silver_gold_publish, embed_photos, sync_notice_status] >> sync_photo_vector >> sync_tag" in src
     assert "silver_photo_apply >> sync_notice_status" not in src
 
 
@@ -529,7 +491,7 @@ def test_prod_pods_open_silver_prod_and_sync_reads_silver_env():
                 opened.append(name)
             else:
                 closed.append(name)
-    # task_id 2개 = embed_task(canary·embed·embed_text) 와 sync_task(동기화 4경로) 안의 파드
+    # task_id 2개 = embed_task(canary·embed) 와 sync_task(동기화 3경로) 안의 파드
     assert sorted(opened) == sorted(["silver_shelter_apply", "silver_notice_apply", "silver_photo_apply",
                                      "silver_gold_publish", "write_ops_summary", "task_id", "task_id"])
     assert closed == ["task_id"]  # 수집 이미지(pod_task): Silver 를 읽지 않는다

@@ -1,5 +1,6 @@
 """글 태깅 DAG (Jev, 성격·건강정보). rescue_ingest 의 Silver 발행이 성공하면 자동으로 돈다(schedule=[Asset], 12/1).
 손으로도 실행할 수 있다(처음 전체·버전 변경은 params 를 바꿔서).
+tag_texts 가 성공하면 Asset(TEXT_TAGS_ASSET)이 갱신돼 after_tagging DAG(사진·글 태깅이 둘 다 끝나면)가 RDS 태그·글 임베딩을 이어서 한다(12/2).
 
 실제 처리는 글 태깅 이미지(ECR rebom/tag-jev, infra/docker/tag-jev.Dockerfile)가 한다.
 이 파일에는 순서와 호출만 둔다 (AGENTS.md 3번).
@@ -53,6 +54,8 @@ SILVER_ENV = "prod"
 GOLD_ENV = "prod"
 # rescue_ingest 의 silver_gold_publish 가 성공하면(매일 03:00 실행, 손으로 돌린 실행 포함) 이 DAG 가 돈다(12/1 연결).
 SILVER_PUBLISH_ASSET = Asset(name="rebom_silver_publish", uri="s3://rebom-data-559987919299/silver/rescue/publish")
+# tag_texts 가 성공하면 갱신. after_tagging DAG 가 이것으로 돈다(12/2, 이름·주소는 그 DAG 와 같게)
+TEXT_TAGS_ASSET = Asset(name="rebom_gold_text_tags", uri="s3://rebom-data-559987919299/gold/tag/text_tags")
 COMMON_ARGS = ["--run-id", RUN_ID, "--bucket", DATA_BUCKET, "--silver-env", SILVER_ENV, "--gold-env", GOLD_ENV]
 # 대상 축종: MVP v0.1 적재(2026-11-24, run mvp-v01-text)와 같이 개·고양이·기타 (run_text_tags 기본값은 개·고양이)
 SPECIES = "417000,422400,429900"
@@ -118,6 +121,7 @@ with DAG(
         name="text-tags-run",
         arguments=["run", *COMMON_ARGS, "--max-texts", "{{ params.max_texts }}", "--concurrency", "{{ params.concurrency }}"],
         execution_timeout=timedelta(hours=3),
+        outlets=[TEXT_TAGS_ASSET],  # 태깅 뒤 DAG(after_tagging)를 깨운다
     )
 
     select_texts >> tag_texts

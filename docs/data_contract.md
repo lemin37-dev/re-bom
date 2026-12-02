@@ -210,7 +210,7 @@
 ## 13. 사진 태그 (Gold, 모델 결과) [test 환경, 2026-11-20]
 
 보호중(`status_group = PROTECTING`) 개(`species_code = 417000`)의 대표 사진 한 장에 털·귀·눈매·닮은 품종 태그를 붙여 S3 Gold(Iceberg, Glue DB `rebom_gold`)에 씁니다.
-코드는 `src/rebom/tagging/`, 테이블 정의는 `src/rebom/common/gold_catalog.py`, 실행은 `dags/photo_tags.py`입니다. 수집 DAG 의 Silver 발행(`silver_gold_publish`)이 성공하면 Airflow Asset `rebom_silver_publish` 로 자동 실행됩니다(2026-12-01 연결, Silver·Gold prod 전환 뒤). 손으로도 실행할 수 있습니다. 같은 수집 실행의 `sync_tag` 는 태깅을 기다리지 않아, 새 태그는 다음 실행의 `sync_tag` 가 RDS 에 반영합니다.
+코드는 `src/rebom/tagging/`, 테이블 정의는 `src/rebom/common/gold_catalog.py`, 실행은 `dags/photo_tags.py`입니다. 수집 DAG 의 Silver 발행(`silver_gold_publish`)이 성공하면 Airflow Asset `rebom_silver_publish` 로 자동 실행됩니다(2026-12-01 연결, Silver·Gold prod 전환 뒤). 손으로도 실행할 수 있습니다. 같은 수집 실행의 `sync_tag` 는 태깅을 기다리지 않으므로, `tag_photos`·`tag_texts` 가 둘 다 성공하면 Asset `rebom_gold_photo_tags`·`rebom_gold_text_tags` 로 `after_tagging` DAG 가 돌아 새 태그를 RDS 에 반영하고 글(요약 카드) 임베딩을 합니다(2026-12-02, 16.1).
 
 ### 13.0 공용 키 (subject_type, subject_key) [2026-11-20 결정]
 
@@ -551,7 +551,7 @@ python -m rebom.tagging.run_text_tags select --profile <프로필> --run-id <id>
 - 2026-11-23 시험 적재: Silver test 보호중 개·고양이 200건 → 요청 159번(같은 글 41건), 태그 384행, 처리 기록 1,538행(NO_TEXT 569 × 2 포함), 실패 0, 비용 $0.026.
 - 2026-11-24 MVP v0.1 적재 (Gold test, run `mvp-v01-text`): Silver test 공고 스냅샷 `9071221286505043399`(11/23 10:10 KST), 보호중 전체 축종(개·고양이·기타). 대상 공고 14,297건(서로 다른 글 9,909개)이 두 작업 모두 끝났고, 키 중복 0. 건강 정보 있음 3,198 · 없음 11,099, 성격 태그 1개 이상 7,235건(태그 10,102행). 요청 14,909번, $2.45 (목록을 다시 고르기 전에 처리한 2,000번과 커밋 충돌로 다시 부른 3,000번 포함).
 
-**DAG (`dags/text_tags.py`, 2026-12-01)**: `select_texts → tag_texts`, 이미지 `rebom/tag-jev`(`infra/docker/tag-jev.Dockerfile`, 의존성 묶음 `tag-text`), 네임스페이스 `rebom-tag-jev`, 키는 K8s Secret `rebom-tag-jev-prod`. 수집 DAG 의 Silver 발행이 성공하면 Asset `rebom_silver_publish` 로 자동 실행되고(2026-12-01, 사진 태깅과 같음) `max_active_runs=1`, `tag_texts` 는 재시도하지 않습니다. 끝난 글은 다시 부르지 않으므로 같은 DAG 를 params 로 세 경우에 씁니다.
+**DAG (`dags/text_tags.py`, 2026-12-01)**: `select_texts → tag_texts`, 이미지 `rebom/tag-jev`(`infra/docker/tag-jev.Dockerfile`, 의존성 묶음 `tag-text`), 네임스페이스 `rebom-tag-jev`, 키는 K8s Secret `rebom-tag-jev-prod`. 수집 DAG 의 Silver 발행이 성공하면 Asset `rebom_silver_publish` 로 자동 실행되고(2026-12-01, 사진 태깅과 같음) `max_active_runs=1`, `tag_texts` 가 성공하면 Asset `rebom_gold_text_tags` 를 갱신해 사진 태깅과 함께 `after_tagging` 을 깨우며(2026-12-02), `tag_texts` 는 재시도하지 않습니다. 끝난 글은 다시 부르지 않으므로 같은 DAG 를 params 로 세 경우에 씁니다.
 
 | 경우 | `versions` | `max_texts` | `silver_as_of` |
 |---|---|---|---|
@@ -569,7 +569,7 @@ python -m rebom.tagging.run_text_tags select --profile <프로필> --run-id <id>
 
 - 질문지를 바꿀 때: 새 버전(`task@2`)을 레지스트리에 먼저 등록하고 `--version` 으로 후보를 만든 뒤, 채택하면 `run_text_tags.REGISTERED` 기본값을 바꾼다(13.6, 사진 태깅과 같은 순서).
 - 요청 기록(`text_jev`)의 `version`: 어떤 버전으로 태깅했는지는 태그와 처리 기록의 `text_personality@1`·`text_health@1`로 확인합니다.
-- DAG 연결: 매일 수집 DAG(`rescue_ingest`)의 Silver 발행 뒤에 붙이고(글 임베딩보다 먼저), 운영 기록(`/ops`, `gold_run_input`)을 남깁니다. v0.2 전환과 함께 합니다.
+- DAG 연결: 매일 수집 DAG 의 Silver 발행 뒤 자동 실행(12/1), 글 임베딩은 태깅 뒤 `after_tagging`(12/2)으로 연결했습니다. 운영 기록(`/ops`, `gold_run_input`)은 남은 일입니다.
 - 질문지를 버전별 파일로 나누기: 새 버전 후보를 돌리는 동안에도 증분이 지금 버전으로 돌 수 있게 합니다.
 - 같은 글 재사용을 실행 사이로 넓히기(지금은 한 실행 안에서만).
 - 기준 확인: sfe 의 "양호"(칸 이름 없이 붙어 정보 없음으로 판정), "밝은 성격"(활발 여부).
@@ -624,7 +624,7 @@ python -m rebom.tagging.run_text_tags select --profile <프로필> --run-id <id>
 - **글 벡터**: 활성 `text_embedding` 버전에서 공고마다 `gold_updated_at` 이 가장 늦은 행.
 - **활성 버전**: RDS `active_version` 을 시작할 때 읽고, `config_hash` 가 Gold 레지스트리(`--gold-env`)의 값과 다르면 멈춘다. 없는 작업은 건너뛴다(사진 칸·공고는 반영). Gold 행의 `version` 칸이 빈 옛 행은 레지스트리 설정의 옛 키(모델·`prompt_version`)로 읽는다(13.6, 끄려면 `--no-legacy`). RDS 행의 `version` 에는 활성 버전 이름을 넣는다.
 - **환경**: CLI 기본은 test 다. DAG 는 12/1 부터 `--silver-env prod --gold-env prod` 를 준다. `--silver-env` 가 Silver 경로(발행·공고 완료 기록)·보호소 표의 기본값(`storage/silver/environment_config.py`)과 운영 기록 env(`REBOM_OPS_ENV` 가 없을 때)를 정한다. prod 는 `REBOM_SILVER_PROD_ENABLED=1` 이어야 열린다.
-- **DAG**: `rescue_ingest` 의 `sync_notice_status`(Silver 공고 적재 뒤) → `sync_photo_vector`(발행·임베딩·공고 반영 뒤, all_done) → `sync_tag`·`sync_text_vector`. Variable `rebom_rds_sync_enabled = true` 일 때만 돈다. 예전 `load_photo_embeddings` 는 뺐다(`embedding/store.py`·`cli load` 는 v0.1 표와 맞지 않아 쓰지 않음, 코드는 담당자 리뷰 뒤 정리).
+- **DAG**: `rescue_ingest` 의 `sync_notice_status`(Silver 공고 적재 뒤) → `sync_photo_vector`(발행·임베딩·공고 반영 뒤, all_done) → `sync_tag`. Variable `rebom_rds_sync_enabled = true` 일 때만 돈다. 사진 임베딩은 태그를 쓰지 않아 여기서 Silver 발행 뒤 바로 돈다. 글(요약 카드) 임베딩은 카드에 사진·글 태그가 들어가므로 태깅이 모두 끝난 뒤 `dags/after_tagging.py` 가 한다(2026-12-02): `tag_photos`·`tag_texts` 의 Asset(`rebom_gold_photo_tags` & `rebom_gold_text_tags`, 둘 다 갱신돼야)으로 돌아 `sync_tag`(그날 새 태그), `embed_text`(`--publish-id latest`), 그 뒤 `sync_text_vector` 를 한다. 발행은 모두 가장 큰 순번의 READY 발행(동기화는 `--publish-id` 없이 같은 규칙)이고, 같은 순번이면 다시 적용으로 끝난다. `sync_tag` 는 `photo_vector` 가 그 순번까지 반영돼 있지 않으면 실패한다. RDS 쓰기는 같은 Variable 로 켜고, 꺼져 있어도 Gold 글 임베딩은 돈다. 태깅 하나가 실패한 날은 돌지 않으므로(다음 날 둘 다 끝나면 돎) 급하면 손으로 실행한다. 예전 `load_photo_embeddings` 는 뺐다(`embedding/store.py`·`cli load` 는 v0.1 표와 맞지 않아 쓰지 않음, 코드는 담당자 리뷰 뒤 정리).
 - 시험: `tests/test_serving_sync_plan.py`(규칙), `tests/test_serving_sync_db.py`(실제 PostgreSQL, `REBOM_TEST_PG_DSN` 이 있을 때만).
 
 **남은 일**
