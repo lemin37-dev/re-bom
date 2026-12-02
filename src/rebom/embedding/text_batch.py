@@ -11,7 +11,7 @@ from uuid import uuid4
 
 from rebom.common import gold_catalog as gc
 from rebom.common.gold_version_registry import require_version_column, resolve_version
-from rebom.embedding import card_template, gemini, prep, text_card
+from rebom.embedding import card_llm, card_template, gemini, prep, text_card
 from rebom.embedding.gold_store import load_logs, table_arrow
 from rebom.tagging.run_photo_tags import representative_photos
 from rebom.tagging.tag_codes import TAGS
@@ -123,9 +123,31 @@ def text_tag_hash(row) -> str:
     return text_card.text_sha256(text_card.persona({"specialMark": _note_text(row)}))
 
 
-def build_cards(notices, photos, tags, template: str, versions: dict[str, str]) -> list[Card]:
-    """Choose the current representative photo and Jev's current input per notice."""
+def personality_labels(index, notice: str, jev_hash: str) -> list[str]:
+    codes = index.get(("text_personality", notice, jev_hash), ())
+    return [label for code, label in PERSONALITY.items() if f"personality.{code}" in codes]
+
+
+def card_inputs(notices, tags, versions: dict[str, str]) -> dict[str, dict[str, str]]:
+    """A4: 보호중 공고 → 글 카드 LLM 입력(card_llm.build_input). 서버·실험실이 같은 입력·해시를 만든다."""
+    index = _tag_index(tags, versions)
+    out = {}
+    for row in notices:
+        if row.get("status_group") != "PROTECTING":
+            continue
+        notice = str(row["desertion_no"])
+        labels = personality_labels(index, notice, text_tag_hash(row)) if "text_personality" in versions else []
+        out[notice] = card_llm.build_input(row.get("special_mark"), row.get("sfe_soci"), row.get("sfe_health"), labels)
+    return out
+
+
+def build_cards(notices, photos, tags, template: str, versions: dict[str, str],
+                card_outputs: dict[tuple[str, str], dict] | None = None, this_year: int | None = None) -> list[Card]:
+    """Choose the current representative photo and Jev's current input per notice.
+    A4(card_llm 템플릿): card_outputs = (공고, LLM 입력 해시) → LLM 출력. 출력이 없는 공고는 카드를 만들지 않는다."""
     spec = card_template.load(template)
+    if spec.card_llm:
+        return _build_llm_cards(notices, tags, spec, versions, card_outputs or {}, this_year or date.today().year)
     current_photos = representative_photos(photos)
     index = _tag_index(tags, versions)
     cards = []
@@ -163,6 +185,26 @@ def build_cards(notices, photos, tags, template: str, versions: dict[str, str]) 
         )
         if card:
             cards.append(Card(notice, card, source_hash, row.get("source_updated_at_raw"), used_versions))
+    return cards
+
+
+def _build_llm_cards(notices, tags, spec, versions, card_outputs, this_year: int) -> list[Card]:
+    index = _tag_index(tags, versions)
+    cards = []
+    for row in sorted(notices, key=lambda row: str(row["desertion_no"])):
+        if row.get("status_group") != "PROTECTING":
+            continue
+        notice = str(row["desertion_no"])
+        labels = personality_labels(index, notice, text_tag_hash(row)) if "text_personality" in spec.tag_tasks else []
+        payload = card_llm.build_input(row.get("special_mark"), row.get("sfe_soci"), row.get("sfe_health"), labels)
+        output = card_outputs.get((notice, card_llm.input_hash(payload))) if payload else card_llm.EMPTY_OUTPUT
+        if output is None:
+            continue  # LLM 정리 결과를 아직 못 받음(다음 실행)
+        card = card_llm.card_text(row, labels, output, this_year)
+        if card:
+            used = {"text_personality": versions["text_personality"]} if labels else {}
+            cards.append(Card(notice, card, text_card.text_sha256(card), row.get("source_updated_at_raw"),
+                              used | {card_llm.TASK: spec.card_llm}))
     return cards
 
 
@@ -222,8 +264,31 @@ def verify_template(catalog, gold, config: dict, *, write: bool) -> bool:
     return text_version.verify(catalog, gold, config, write=write)
 
 
+def _card_llm_step(catalog, gold, card_version: str, notice_rows, tags, versions, *, limit: int, write: bool,
+                   workers: int) -> tuple[dict, dict]:
+    """A4: Gold 에 있는 LLM 정리 결과를 읽고, 없는 공고만 불러 Gold 에 쓴다(card_llm.plan). 쓰기 전에 등록된 설정이
+    지금 프롬프트·스키마·입력 규칙과 같은지 확인한다(다르면 모델을 부르기 전에 멈춤)."""
+    from rebom.common.gold_version_registry import verify_runtime_config
+
+    verify_runtime_config(catalog, gold, card_llm.TASK, card_version, card_llm.config())
+    inputs = card_inputs(notice_rows, tags, versions)
+    outputs = card_llm.load_outputs(catalog, gold, card_version)
+    todo = card_llm.plan(inputs, set(outputs))
+    called, failed = [], {}
+    if write and todo:
+        records, failed = card_llm.generate({no: inputs[no] for no in todo[:limit]}, workers=workers)
+        card_llm.write_gold(catalog, gold, card_version, records, f"text-card-{uuid4().hex}")
+        outputs.update({(r["no"], r["input_sha256"]): r["output"] for r in records})
+        called = records
+    report = {"version": card_version, "in_gold": len(inputs) - len(todo), "todo": len(todo), "called": len(called),
+              "failed": len(failed), "cost_usd": round(sum(r.get("cost") or 0 for r in called), 4),
+              "waiting": len(todo) - len(called)}
+    return report, outputs
+
+
 def run(catalog, gold, silver, version: str, *, limit: int, write: bool, embedder_factory=gemini.GeminiEmbedder,
-        silver_as_of: str | None = None, require_tags: tuple[str, ...] = (), show: int = 0, published=None) -> dict:
+        silver_as_of: str | None = None, require_tags: tuple[str, ...] = (), show: int = 0, published=None,
+        card_workers: int = 8) -> dict:
     from pyiceberg.expressions import And, EqualTo, In
 
     if published is not None and silver_as_of is not None:
@@ -274,6 +339,8 @@ def run(catalog, gold, silver, version: str, *, limit: int, write: bool, embedde
 
     # Select only public card fields and the identifiers needed for selection.
     notice_fields = {"desertion_no", "status_group", "source_updated_at_raw", "info_text", *text_card.SILVER_TO_API}
+    if spec.card_llm:  # A4 카드 재료: 크기(필터와 같은 Silver size)·출생 연도·건강·검진·접종
+        notice_fields |= {"size", "birth_year", "sfe_health", "health_chk", "vaccination_chk"}
     available = {field.name for field in notices.schema().fields}
     notice_rows = notices.scan(
         row_filter=EqualTo("status_group", "PROTECTING"), selected_fields=tuple(sorted(notice_fields & available)),
@@ -294,7 +361,12 @@ def run(catalog, gold, silver, version: str, *, limit: int, write: bool, embedde
             tag_fields += ("version",)
         tags = tag_table.scan(row_filter=In("task", sorted(versions)), selected_fields=tag_fields).to_arrow().to_pylist()
         _check_tag_sources(tags, versions)
-    cards = build_cards(notice_rows, photos, tags, template, versions)
+    card_report = None
+    card_outputs = None
+    if spec.card_llm:
+        card_report, card_outputs = _card_llm_step(catalog, gold, spec.card_llm, notice_rows, tags, versions,
+                                                   limit=limit, write=write, workers=card_workers)
+    cards = build_cards(notice_rows, photos, tags, template, versions, card_outputs)
     with_tags = {task: sum(task in card.tag_versions for card in cards) for task in sorted(versions)}
     missing_tags = renamed_tags(tags, versions)
     if write and missing_tags:  # 모델을 부르거나 쓰기 전에 멈춘다
@@ -323,7 +395,7 @@ def run(catalog, gold, silver, version: str, *, limit: int, write: bool, embedde
     result = {"template": template, "template_sha256": spec.sha256, "template_recorded": fingerprint,
             "cards": len(cards), "with_tags": with_tags, "missing_tags": missing_tags, "selected": len(selected), "planned": len(to_write),
             "written": len(to_write) if write else 0, "silver_as_of": cutoff[0].isoformat() if cutoff else None,
-            "silver_snapshots": snapshots,
+            "silver_snapshots": snapshots, "card_llm": card_report,
             "show": [{"notice": c.notice, "text": c.text, "tag_versions": c.tag_versions} for c in to_write[:show]]}
     if published is not None:
         result.update(publish_id=published.publish_id, gold_run_id=run_id)

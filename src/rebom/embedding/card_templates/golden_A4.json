@@ -1,0 +1,37 @@
+{
+  "description": "A4 지문용 고정 예시 (지어낸 공고). card_outputs 는 LLM 출력을 대신하는 고정값, this_year 는 '지금은 …' 판정 기준 연도. 실제 공고·연락처 없음",
+  "this_year": 2026,
+  "notices": [
+    {"desertion_no": "a1", "status_group": "PROTECTING", "color_raw": "진갈색", "size": "small", "birth_year": 2021,
+     "special_mark": "사람을 좋아하고 활발함, 칩없음", "sfe_soci": null, "sfe_health": "양호", "health_chk": null,
+     "vaccination_chk": "종합백신,광견병", "info_text": null},
+    {"desertion_no": "a2", "status_group": "PROTECTING", "color_raw": "검정색", "size": "medium", "birth_year": 2023,
+     "special_mark": "관리번호 12-345 심장사상충 치료완료, 문의 010-1234-5678", "sfe_soci": null, "sfe_health": null,
+     "health_chk": "사상충,파보", "vaccination_chk": null, "info_text": null},
+    {"desertion_no": "a3", "status_group": "PROTECTING", "color_raw": "흰색", "size": "small", "birth_year": 2026,
+     "special_mark": "경계심이 없으며 순함, 피부병 있음", "sfe_soci": null, "sfe_health": null, "health_chk": null,
+     "vaccination_chk": null, "info_text": null},
+    {"desertion_no": "a4", "status_group": "PROTECTING", "color_raw": "황색", "size": null, "birth_year": 2015,
+     "special_mark": ".", "sfe_soci": null, "sfe_health": null, "health_chk": null, "vaccination_chk": null,
+     "info_text": null},
+    {"desertion_no": "a5", "status_group": "CLOSED", "color_raw": "흰색", "size": "small", "birth_year": 2020,
+     "special_mark": "순함", "sfe_soci": null, "sfe_health": null, "health_chk": null, "vaccination_chk": null,
+     "info_text": null}
+  ],
+  "photos": [],
+  "photo_tags": {},
+  "text_tags": {
+    "a1": {"text_personality": ["personality.friendly", "personality.active"]},
+    "a3": {"text_personality": ["personality.gentle"]}
+  },
+  "card_outputs": {
+    "a1": {"personality": ["사람을 좋아함", "활발함"], "appearance": [], "health_level": "good", "health": [],
+           "other": [], "rewritten": [], "dropped": [{"text": "칩없음", "reason": "admin"}]},
+    "a2": {"personality": [], "appearance": [], "health_level": "recovered", "health": ["심장사상충 치료 완료"],
+           "other": [], "rewritten": [], "dropped": [{"text": "문의 [번호]", "reason": "admin"}]},
+    "a3": {"personality": ["낯선 사람에게도 편안함"], "appearance": [], "health_level": "sick", "health": ["피부병 있음"],
+           "other": [], "rewritten": [{"from": "경계심이 없으며", "to": "낯선 사람에게도 편안함"}], "dropped": []},
+    "a4": {"personality": [], "appearance": [], "health_level": "none", "health": [], "other": [], "rewritten": [],
+           "dropped": [{"text": ".", "reason": "number_noise"}]}
+  }
+}

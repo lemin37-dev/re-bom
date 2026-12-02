@@ -27,7 +27,7 @@ from typing import Any
 
 from rebom.common import gold_catalog as gc
 from rebom.common.gold_version_registry import canonical_config, register_version
-from rebom.embedding import card_template, gemini, text_batch, text_card
+from rebom.embedding import card_llm, card_template, gemini, text_batch, text_card
 
 TASK = text_batch.TASK
 FINGERPRINTS = ("template", "template_sha256", "golden_sha256", "doc_prefix")
@@ -46,7 +46,13 @@ def golden_cards(template: str) -> list[str]:
         tags += [{"task": task, "source": "text", "subject_type": "animal", "subject_key": notice, "source_hash": source_hash,
                   "tag_code": code, "searchable": True, "version": None, "prompt_version": versions[task]}
                  for task, codes in by_task.items() for code in codes]
-    return [card.text for card in text_batch.build_cards(data["notices"], data["photos"], tags, template, versions)]
+    outputs, this_year = None, None
+    if card_template.load(template).card_llm:  # A4: 고정 LLM 출력과 기준 연도로 조립한다(LLM 을 부르지 않음)
+        inputs = text_batch.card_inputs(data["notices"], tags, versions)
+        outputs = {(no, card_llm.input_hash(inputs[no])): out for no, out in data["card_outputs"].items() if no in inputs}
+        this_year = data["this_year"]
+    return [card.text for card in text_batch.build_cards(data["notices"], data["photos"], tags, template, versions,
+                                                         outputs, this_year)]
 
 
 def runtime_config(template: str, tag_versions: dict[str, str]) -> dict[str, Any]:
