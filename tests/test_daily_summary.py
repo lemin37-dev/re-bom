@@ -8,7 +8,7 @@ NOW = datetime(2026, 12, 3, 4, 0, tzinfo=ds.KST)
 
 def facts(**over):
     base = {
-        "run_id": "20261202T030017-df50f6",
+        "run_id": "20261203T030017-df50f6",
         "ops": {
             "stages": [
                 {"stage": "bronze", "started_at": "a", "stats": {"files": {"updated": 975, "list_notice": 1659, "list_protect": 16958}}},
@@ -114,3 +114,9 @@ def test_main_dry_run_never_raises(monkeypatch, capsys):
 def test_cost_is_daily_sum_including_manual_runs():
     """비용은 마지막 실행이 아니라 하루 합계 (12/2 결정). 0.03 + 0.006 + 0.002."""
     assert "💰 *비용(임베딩)*  $0.038" in ds.build(facts(), now=NOW)
+
+
+def test_no_run_today_goes_top():
+    """9시에 오늘 수집 실행이 없으면 맨 위 확인 필요 (마지막 수집이 어제)."""
+    text = ds.build(facts(), now=datetime(2026, 12, 4, 9, 0, tzinfo=ds.KST))
+    assert text.startswith("⚠️") and "오늘 수집 실행 없음 (마지막 수집 12/03)" in text

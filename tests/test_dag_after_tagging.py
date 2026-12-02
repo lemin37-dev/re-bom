@@ -155,19 +155,3 @@ def test_dag_imports_with_airflow():
     bag = DagBag(dag_folder=str(DAG_FILE), include_examples=False)
     assert not bag.import_errors, bag.import_errors
     assert bag.get_dag("after_tagging") is not None
-
-
-def test_daily_summary_runs_last_even_if_upstream_fails(monkeypatch):
-    """하루 요약은 맨 끝에서 앞이 실패·건너뜀이어도 돈다(all_done). 인자는 요약 CLI 로 읽힌다."""
-    src = DAG_FILE.read_text(encoding="utf-8")
-    assert "[sync_tag, sync_text_vector] >> daily_summary" in src
-    assert 'cmds=["python", "-m", "rebom.common.daily_summary"]' in src
-    assert 'trigger_rule="all_done"' in src
-    args = _tasks()["daily_summary"]
-    assert args[:4] == ["--env", "prod", "--gold-env", "prod"]
-    from rebom.common import daily_summary
-
-    seen = {}
-    monkeypatch.setattr(daily_summary, "collect", lambda *a, **k: seen.setdefault("called", {}))
-    monkeypatch.setattr("rebom.ingestion.slack_alert._client", lambda *a, **k: object())
-    assert daily_summary.main([*args[:4], "--airflow-run-id", "manual__x", "--dry-run"]) == 0

@@ -1,4 +1,4 @@
-"""하루 요약 (Slack). DAG after_tagging 의 마지막 태스크 daily_summary. 하루 파이프라인이 다 끝난 뒤 한 번 보낸다.
+"""하루 요약 (Slack). DAG daily_alert 가 매일 09:00 KST 에 한 번 보낸다 (12/2 결정: 즉시 알림 대신 9시 한 장).
 
     python -m rebom.common.daily_summary --env prod --gold-env prod --profile <프로필> --dry-run   # 보내지 않고 출력
 
@@ -180,6 +180,9 @@ def build(facts: Mapping[str, Any], *, now: datetime | None = None, manual: bool
             check.append(f"• Silver: 보류 공고 {held}건 → Airflow rescue_ingest › generate_ingest_events")
     else:
         top.append("• 수집 기록을 읽지 못함 → Airflow rescue_ingest")
+    run_day = str(facts.get("run_id") or "")[:8]
+    if run_day.isdigit() and run_day != f"{now:%Y%m%d}":
+        top.append(f"• 오늘 수집 실행 없음 (마지막 수집 {run_day[4:6]}/{run_day[6:]}) → Airflow rescue_ingest")
 
     # Silver 공고
     sil = _stage(facts, "silver_notice")
@@ -240,7 +243,7 @@ def build(facts: Mapping[str, Any], *, now: datetime | None = None, manual: bool
         daily.append((None, "비용(임베딩)", f"${cost:.3f}"))
 
     for e in facts.get("read_errors", []):
-        check.append(f"• 요약: {e} 읽기 실패 → Airflow after_tagging › daily_summary")
+        check.append(f"• 요약: {e} 읽기 실패 → Airflow daily_alert › daily_summary")
 
     items = top + check
     run = facts.get("run_id") or "?"
@@ -267,7 +270,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--gold-env", default="prod", choices=("test", "prod"))
     ap.add_argument("--bucket", default=DATA_BUCKET)
     ap.add_argument("--run-id", default=None, help="수집 실행 id. 비우면 가장 큰 순번의 READY 발행")
-    ap.add_argument("--airflow-run-id", default="", help="after_tagging 의 run_id. manual__ 이면 '(손 실행)' 표시")
+    ap.add_argument("--airflow-run-id", default="", help="Airflow run_id. manual__ 이면 '(손 실행)' 표시")
     ap.add_argument("--profile", default=None, help="AWS 프로필 (PC). 파드는 노드 역할")
     ap.add_argument("--dry-run", action="store_true", help="보내지 않고 출력")
     args = ap.parse_args(argv)
@@ -287,7 +290,7 @@ def main(argv: list[str] | None = None) -> int:
             facts.setdefault("read_errors", []).append("Iceberg 표: 카탈로그 열기 실패")
         text = build(facts, manual=args.airflow_run_id.startswith("manual__"))
     except Exception as exc:  # noqa: BLE001 - 요약을 못 만들어도 파이프라인은 멈추지 않는다
-        text = f"⚠️ *하루 요약* 만들기 실패 ({type(exc).__name__}) → Airflow after_tagging › daily_summary"
+        text = f"⚠️ *하루 요약* 만들기 실패 ({type(exc).__name__}) → Airflow daily_alert › daily_summary"
     if args.dry_run:
         print(text)
         return 0

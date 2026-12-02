@@ -8,7 +8,6 @@ photo_tags(tag_photos)·text_tags(tag_texts) 가 **둘 다** 성공하면(각 As
   embed_text                           python -m rebom.embedding.cli embed-text --publish-id latest ... --write
                                        가장 큰 순번의 READY 발행의 보호중 공고 중 카드가 새로 생기거나 바뀐 공고 → Gold 글 벡터
   [rds_sync_enabled, embed_text] → sync_text_vector   python -m rebom.serving.sync text_vector   Gold 글 벡터 → RDS
-  [sync_tag, sync_text_vector] → daily_summary        python -m rebom.common.daily_summary      하루 요약 Slack (12/2)
 
 - 발행은 "가장 큰 순번의 READY 발행" 하나로 맞춘다. 임베딩은 --publish-id latest, 동기화는 --publish-id 없이(같은 규칙).
   rescue_ingest 가 이미 같은 순번으로 sync_tag 를 돌렸으면 다시 적용(멱등)으로 끝난다.
@@ -19,8 +18,6 @@ photo_tags(tag_photos)·text_tags(tag_texts) 가 **둘 다** 성공하면(각 As
 - RDS 쓰기는 Variable rebom_rds_sync_enabled 가 "true" 일 때만(rescue_ingest 와 같은 스위치). 꺼져 있어도 글 임베딩(Gold)은 돈다.
 - 동시에 두 개가 돌지 않게 max_active_runs=1. RDS 쪽도 sync_state 행 잠금으로 순서가 지켜진다.
 - 실제 처리는 임베딩 이미지(rebom/embed)가 한다. 이 파일에는 순서와 호출만 둔다 (AGENTS.md 3번).
-- daily_summary 는 앞 작업이 실패하거나 건너뛰어도 돈다(all_done). 하루 파이프라인 전체를 읽기만 하고 Slack 으로 한 번 보낸다.
-  실패해도 종료 코드 0 이라 이 DAG 를 실패로 만들지 않는다. 웹훅은 수집 알림과 같은 Secrets Manager 값을 파드 안에서 읽는다.
 - Gemini 키(rebom/embed/prod/gemini_api_key)와 DB 접속(rebom/dev/rebom-db)은 노드 역할로 Secrets Manager 에서 읽는다.
 """
 from __future__ import annotations
@@ -134,17 +131,5 @@ with DAG(
     )
     sync_text_vector = sync_pod("sync_text_vector", "sync-text-vector-after-tagging", "text_vector")
 
-    # 하루 요약: 앞이 실패·건너뜀이어도 보낸다. 손으로 돌린 실행이면 '(손 실행)' 표시
-    daily_summary = embed_pod(
-        task_id="daily_summary",
-        name="daily-summary",
-        arguments=["--env", SILVER_ENV, "--gold-env", GOLD_ENV, "--airflow-run-id", "{{ run_id }}"],
-        cmds=["python", "-m", "rebom.common.daily_summary"],
-        trigger_rule="all_done",
-        retries=0,
-        execution_timeout=timedelta(minutes=15),
-    )
-
     rds_sync_enabled >> sync_tag
     [rds_sync_enabled, embed_text] >> sync_text_vector
-    [sync_tag, sync_text_vector] >> daily_summary
