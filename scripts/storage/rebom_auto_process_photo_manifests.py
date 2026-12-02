@@ -399,6 +399,7 @@ def main():
                 config["expected_history_location"] or None
             ),
             apply=args.apply,
+            environment=args.environment,
             historical_manifest_keys=historical_manifest_keys,
         )
 

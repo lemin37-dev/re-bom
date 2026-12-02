@@ -22,6 +22,7 @@ class SilverEnvironment:
     shelter_bootstrap_run_id: str
     notice_lock_key: str
     shelter_lock_key: str
+    photo_lock_key: str
     publish_prefix: str
     notice_completion_prefix: str
     migration_record_key: str = ""
@@ -51,6 +52,7 @@ TEST = SilverEnvironment(
     shelter_bootstrap_run_id="20261124T030012-f65718",
     notice_lock_key="bench_tmp/b-storage-test/locks/notice-history.lock.json",
     shelter_lock_key="bench_tmp/b-storage-test/locks/shelter.lock.json",
+    photo_lock_key="bench_tmp/b-storage-test/locks/photo.lock.json",
     publish_prefix="bench_tmp/b-storage-test/publish",
     notice_completion_prefix="bench_tmp/b-storage-test/notice_completion",
 )
@@ -71,6 +73,7 @@ PROD = SilverEnvironment(
     shelter_bootstrap_run_id="",
     notice_lock_key="silver/rescue/locks/notice-history.lock.json",
     shelter_lock_key="silver/rescue/locks/shelter.lock.json",
+    photo_lock_key="silver/rescue/locks/photo.lock.json",
     publish_prefix="silver/rescue/publish",
     notice_completion_prefix="silver/rescue/notice_completion",
     migration_record_key="silver/rescue/migration/silver-prod-20261201/completed.json",
