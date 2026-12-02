@@ -1,0 +1,27 @@
+{
+  "template_version": "A4",
+  "description": "A3 + LLM 정리(12-02 팀 확정): 털색 원문 + 성격 태그 + LLM 이 정리한 성격·생김새·건강 + 검진·접종 + 끝에 크기(필터와 같은 Silver size). 나이 없음. 카드는 embedding/card_llm.card_text 로 조립하고 fields 는 쓰지 않는다(검사용)",
+  "fields": [
+    {
+      "value": "color_raw",
+      "text": "털색 {}"
+    },
+    {
+      "value": "tags"
+    }
+  ],
+  "separator": ", ",
+  "tail": {
+    "value": "note",
+    "text": ". 특징: {}"
+  },
+  "params": {
+    "size_small_max_inclusive": false,
+    "note_source": "special_mark",
+    "allow_soci": false,
+    "tag_tasks": [
+      "text_personality"
+    ],
+    "card_llm": "text_card@1"
+  }
+}

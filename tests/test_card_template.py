@@ -46,7 +46,9 @@ def test_card_text_does_not_change(version):
 @pytest.mark.parametrize("version", ct.available())
 def test_personal_information_never_appears(version):
     text = "\n".join(tv.golden_cards(version))
-    assert "010-1234-5678" not in text and "02-123-4567" not in text and "12-345" not in text and "[번호]" in text
+    assert "010-1234-5678" not in text and "02-123-4567" not in text and "12-345" not in text
+    # A4(card_llm): 연락처는 LLM 입력에서 [번호] 로 가리고(card_llm.mask) 카드에서는 뺀다. 그 밖의 템플릿은 카드에 [번호]
+    assert ("[번호]" not in text) if ct.load(version).card_llm else ("[번호]" in text)
     card = tc.build_card({"specialMark": "관리번호 12-345 순함 010-1234-5678"}, version)
     assert "010" not in card and "12-345" not in card
 
@@ -105,9 +107,9 @@ def test_whitespace_and_line_endings_do_not_matter(folder):
 
 
 def test_template_without_lock_or_unknown_is_rejected(folder):
-    write(folder, "A4", lock=False)
+    write(folder, "A9", lock=False)
     with pytest.raises(ct.TemplateError, match="lock.json 에 지문이 없음"):
-        ct.load_from(folder, "A4")
+        ct.load_from(folder, "A9")
     with pytest.raises(ct.TemplateError, match="Unsupported"):
         ct.load_from(folder, "B1")
 
