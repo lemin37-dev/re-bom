@@ -1,0 +1,111 @@
+"""하루 요약 문구 (rebom.common.daily_summary.build). 값은 12/2 실행을 줄여 만든 것."""
+from datetime import datetime
+
+from rebom.common import daily_summary as ds
+
+NOW = datetime(2026, 12, 3, 4, 0, tzinfo=ds.KST)
+
+
+def facts(**over):
+    base = {
+        "run_id": "20261202T030017-df50f6",
+        "ops": {
+            "stages": [
+                {"stage": "bronze", "started_at": "a", "stats": {"files": {"updated": 975, "list_notice": 1659, "list_protect": 16958}}},
+                {"stage": "photo", "started_at": "a", "stats": {"counts": {"to_process": 89, "stored": 86, "failed": 3, "bronze_notices": 18617}}},
+                {"stage": "silver_notice", "started_at": "a", "stats": {"insert_count": 22, "update_count": 30}},
+                {"stage": "gold_text_embedding", "started_at": "2026-12-01T18:19", "output_count": 1892, "stats": {"cost_usd": 0.03}},
+                {"stage": "gold_text_embedding", "started_at": "2026-12-02T04:22", "output_count": 338, "stats": {"cost_usd": 0.006}},
+                {"stage": "gold_image_embedding", "started_at": "a", "input_count": 68, "output_count": 68, "stats": {"cost_usd": 0.002}},
+            ],
+            "failures": [
+                {"stage": "bronze", "reason_code": "count_mismatch",
+                 "evidence": {"start_date": "2025-08-07", "total_count": 12, "received_count": 11, "known_exception": False}},
+            ],
+        },
+        "events": {"reprocess_ids": ["x"]},
+        "text_tags": {"targets": 1752, "unique_texts": 1208},
+        "photo_tags": {"targets": 1341},
+        "canary": {"ok": True, "min_cosine": 1.0},
+        "coverage": {"protecting": 18618, "missing_vector": 0},
+    }
+    base.update(over)
+    return base
+
+
+def test_normal_day_has_both_sections_and_flow_checks():
+    text = ds.build(facts(), now=NOW)
+    assert text.startswith("✅ *하루 요약* 12/03 04:00 KST")
+    assert "보호중 18,617 + 보류 1 = Silver 18,618 ✅" in text
+    assert "변경 목록 975 → 같은 내용 923 건너뜀 · 바뀜 52(신규 22·변경 30)" in text
+    assert "*[매일 보는 것]*" in text and "*[오늘 확인할 것" in text
+
+
+def test_last_run_only_for_repeated_stage():
+    """같은 날 글 임베딩이 여러 번이면 마지막 실행만 (12/2 결정)."""
+    assert "오늘 바뀐 카드 338" in ds.build(facts(), now=NOW)
+
+
+def test_photo_tag_cap_is_estimated_remaining():
+    text = ds.build(facts(), now=NOW)
+    assert "남음 341(추정) ⚠️" in text
+    assert "사진 태깅: 상한 1,000장 도달, 약 341장 남음(추정) → Airflow photo_tags › tag_photos" in text
+
+
+def test_text_tag_cap_uses_requests_not_notices():
+    """글 태깅 상한은 서로 다른 글(요청) 수 기준. 공고 1,752건이어도 요청 1,208번이면 상한 안."""
+    assert "글 태깅: 대상 1,752공고 · 요청 1,208번 ✅" in ds.build(facts(), now=NOW)
+    over = ds.build(facts(text_tags={"targets": 3000, "unique_texts": 2500}), now=NOW)
+    assert "글 태깅: 상한 2,000번 도달, 약 500번 남음(추정)" in over
+
+
+def test_count_gap_one_is_check_two_goes_top_and_ignores_ops_known_flag():
+    one = ds.build(facts(), now=NOW)
+    assert "2025-08-07: 12건 중 11건 받음 (1건 차이, null 레코드 추정)" in one
+    assert "*확인 필요*" not in one
+    f = facts()
+    f["ops"]["failures"] = [{"stage": "bronze", "reason_code": "count_mismatch",
+                             "evidence": {"start_date": "2026-11-30", "total_count": 10, "received_count": 7,
+                                          "known_exception": True}}]
+    two = ds.build(f, now=NOW)
+    assert two.startswith("⚠️") and "*확인 필요*" in two and "10건 중 7건 받음 (3건 차이)" in two
+
+
+def test_missing_vector_and_canary_go_to_check():
+    text = ds.build(facts(coverage={"protecting": 18618, "missing_vector": 2},
+                          canary={"ok": False, "min_cosine": 0.97}), now=NOW)
+    assert "보호중인데 벡터 없는 공고 2" in text
+    assert "기준 사진 코사인 0.97" in text
+
+
+def test_read_errors_are_listed_not_raised():
+    f = facts(read_errors=["coverage: AccessDenied"])
+    f.pop("coverage")
+    text = ds.build(f, now=NOW)
+    assert "요약: coverage: AccessDenied 읽기 실패" in text
+
+
+def test_missing_bronze_goes_top():
+    text = ds.build({"run_id": None}, now=NOW)
+    assert text.startswith("⚠️") and "수집 기록을 읽지 못함" in text
+
+
+def test_manual_run_is_marked():
+    assert "(손 실행)" in ds.build(facts(), now=NOW, manual=True)
+
+
+def test_no_check_items_says_none():
+    f = facts(photo_tags={"targets": 10}, events={}, coverage={"protecting": 18617, "missing_vector": 0})
+    f["ops"]["failures"] = []
+    f["ops"]["stages"][1]["stats"]["counts"].update(failed=0, stored=89)
+    text = ds.build(f, now=NOW)
+    assert "*[오늘 확인할 것]* 없음" in text
+
+
+def test_main_dry_run_never_raises(monkeypatch, capsys):
+    """모으다 터져도 종료 코드 0, 실패 문구를 낸다."""
+    from rebom.ingestion import slack_alert
+
+    monkeypatch.setattr(slack_alert, "_client", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("x")))
+    assert ds.main(["--dry-run"]) == 0
+    assert "만들기 실패 (RuntimeError)" in capsys.readouterr().out

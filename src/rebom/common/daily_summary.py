@@ -1,0 +1,293 @@
+"""하루 요약 (Slack). DAG after_tagging 의 마지막 태스크 daily_summary. 하루 파이프라인이 다 끝난 뒤 한 번 보낸다.
+
+    python -m rebom.common.daily_summary --env prod --gold-env prod --profile <프로필> --dry-run   # 보내지 않고 출력
+
+두 칸으로 나눈다 (2026-12-02 결정, 노션 '운영 알림 Slack' 12/2 변경 결정).
+  [매일 보는 것]   단계마다 한 줄 "들어온 것 → 건너뜀 · 처리 ✅/⚠️". 정상인 날도 보낸다(요약이 안 오면 안 돈 것).
+  [오늘 확인할 것] 고정 기준을 넘은 것만. 한 줄에 "어디 · 무엇 · 숫자 하나 → 확인할 곳".
+
+모으는 곳 (읽기만 한다. RDS·ops 기록에 쓰지 않는다):
+  ops_summary.collect_s3 / collect_gold   수집·사진·Silver·발행 manifest, Gold 임베딩 집계 (운영 화면과 같은 계산)
+                                          단, ops 의 '알려진 예외' 판정은 쓰지 않는다. 건수 차이는 여기 규칙으로 본다.
+  gold/_work/{photo,text}_tags/<run>/targets.json   태깅 대상 수 → 상한에 걸렸는지 (로그를 읽지 않는다)
+  gold/image_embedding_canary/.../checks/           임베딩 기준 사진 코사인
+  Silver 보호중 공고 · Gold 글 벡터 표              보호중인데 글 벡터가 없는 공고 수
+
+알림은 파이프라인에 영향을 주지 않는다: 모으다 한 곳이 실패하면 그 줄에 '읽기 실패'를 적고, 전송이 실패해도 종료 코드는 0.
+웹훅은 수집 알림과 같은 Secrets Manager 값(slack_alert.SECRET_ID)을 파드 안에서 읽는다. 값은 로그에 남기지 않는다.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from datetime import datetime, timedelta, timezone
+from typing import Any, Callable, Mapping
+
+DATA_BUCKET = "rebom-data-559987919299"
+KST = timezone(timedelta(hours=9))
+PUBLISH_PREFIX = "silver/rescue/publish"
+TAG_WORK = {"photo": "gold/_work/photo_tags/", "text": "gold/_work/text_tags/"}
+CANARY_PREFIX = "gold/image_embedding_canary/model=gemini-embedding-2/dim=768/checks/"
+TEXT_EMBEDDING_VERSION = "text_embedding@3"
+
+# 기준값. 12/3 이후 실측으로 고친다.
+PHOTO_TAG_LIMIT = 1000   # photo_tags params max_photos 기본값
+TEXT_TAG_LIMIT = 2000    # text_tags params max_texts 기본값 (서로 다른 글 = 요청 수)
+COUNT_GAP_ALERT = 2      # 구간 건수 차이가 이 이상이면 맨 위 '확인 필요'
+CANARY_MIN = 0.99
+
+
+def n(v: Any) -> str:
+    return f"{int(v):,}" if isinstance(v, (int, float)) else "?"
+
+
+# ---- 모으기 ------------------------------------------------------------------------------------------
+
+def _guard(facts: dict[str, Any], key: str, fn: Callable[[], Any]) -> None:
+    """한 곳이 실패해도 나머지는 모은다. 예외 메시지에는 주소·값이 섞일 수 있어 종류만 남긴다."""
+    try:
+        facts[key] = fn()
+    except Exception as exc:  # noqa: BLE001
+        facts.setdefault("read_errors", []).append(f"{key}: {type(exc).__name__}")
+
+
+def _latest_json(s3, bucket: str, prefix: str, name: str) -> dict[str, Any] | None:
+    keys = []
+    for page in s3.get_paginator("list_objects_v2").paginate(Bucket=bucket, Prefix=prefix):
+        keys += [o for o in page.get("Contents", []) if o["Key"].endswith(name)]
+    if not keys:
+        return None
+    key = max(keys, key=lambda o: o["LastModified"])["Key"]
+    return json.loads(s3.get_object(Bucket=bucket, Key=key)["Body"].read())
+
+
+def latest_publish_run(s3, bucket: str, prefix: str = PUBLISH_PREFIX) -> str:
+    """가장 큰 순번의 발행 기록의 수집 실행 id (after_tagging 이 쓰는 발행과 같은 규칙)."""
+    best: tuple[int, str] | None = None
+    for page in s3.get_paginator("list_objects_v2").paginate(Bucket=bucket, Prefix=f"{prefix}/silver_"):
+        for o in page.get("Contents", []):
+            rec = json.loads(s3.get_object(Bucket=bucket, Key=o["Key"])["Body"].read())
+            if rec.get("status", "READY") != "READY":
+                continue
+            seq, run_id = int(rec.get("publish_seq") or 0), str(rec.get("bronze_run_id") or "")
+            if run_id and (best is None or seq > best[0]):
+                best = (seq, run_id)
+    if best is None:
+        raise LookupError("READY 발행 없음")
+    return best[1]
+
+
+def coverage(catalog, silver_env: str, gold_env: str) -> dict[str, int]:
+    """Silver 보호중 공고 수와, 그중 활성 버전 글 벡터가 Gold 에 없는 수."""
+    from pyiceberg.expressions import EqualTo
+
+    from rebom.common.gold_catalog import TEXT_EMBEDDING_TABLE, get_gold_environment
+    from rebom.storage.silver.environment_config import get_silver_environment
+
+    notice = catalog.load_table(get_silver_environment(silver_env).notice_table)
+    protecting = set(notice.scan(row_filter=EqualTo("status_group", "PROTECTING"),
+                                 selected_fields=("desertion_no",)).to_arrow().column("desertion_no").to_pylist())
+    gold = catalog.load_table(get_gold_environment(gold_env).table(TEXT_EMBEDDING_TABLE))
+    vec = set(gold.scan(row_filter=EqualTo("version", TEXT_EMBEDDING_VERSION),
+                        selected_fields=("subject_key",)).to_arrow().column("subject_key").to_pylist())
+    return {"protecting": len(protecting), "missing_vector": len(protecting - vec), "closed_vector": len(vec - protecting)}
+
+
+def collect(s3, catalog, bucket: str, silver_env: str, gold_env: str, run_id: str | None = None) -> dict[str, Any]:
+    from rebom.common import ops_summary
+
+    facts: dict[str, Any] = {}
+    if run_id is None:
+        _guard(facts, "run_id", lambda: latest_publish_run(s3, bucket))
+        run_id = facts.get("run_id")
+    facts["run_id"] = run_id
+    if run_id:
+        def ops():
+            stages, failures = ops_summary.collect_s3(s3, bucket, silver_env, run_id, PUBLISH_PREFIX)
+            if catalog is not None:
+                from rebom.common.gold_catalog import get_gold_environment
+                stages += ops_summary.collect_gold(catalog, get_gold_environment(gold_env), silver_env, run_id,
+                                                   f"silver_{run_id}")
+            return {"stages": stages, "failures": failures}
+        _guard(facts, "ops", ops)
+        _guard(facts, "events", lambda: json.loads(s3.get_object(
+            Bucket=bucket, Key=f"silver/rescue/events/dt={ops_summary.run_dt(run_id)}/run_id={run_id}/manifest.json")["Body"].read()))
+    for kind, prefix in TAG_WORK.items():
+        _guard(facts, f"{kind}_tags", lambda p=prefix: _latest_json(s3, bucket, p, "targets.json"))
+    _guard(facts, "canary", lambda: _latest_json(s3, bucket, CANARY_PREFIX, ".json"))
+    if catalog is not None:
+        _guard(facts, "coverage", lambda: coverage(catalog, silver_env, gold_env))
+    return facts
+
+
+# ---- 문구 --------------------------------------------------------------------------------------------
+
+def _stage(facts: Mapping[str, Any], name: str) -> Mapping[str, Any] | None:
+    """같은 단계가 여러 번이면(손 실행) 가장 늦게 시작한 것 (12/2 결정: 마지막 실행만)."""
+    rows = [s for s in (facts.get("ops") or {}).get("stages", []) if s.get("stage") == name]
+    return max(rows, key=lambda s: str(s.get("started_at") or "")) if rows else None
+
+
+def _gaps(facts: Mapping[str, Any]) -> list[tuple[str, int, int]]:
+    out = []
+    for f in (facts.get("ops") or {}).get("failures", []):
+        if f.get("stage") == "bronze" and f.get("reason_code") == "count_mismatch":
+            ev = f.get("evidence") or {}
+            out.append((str(ev.get("start_date")), int(ev.get("total_count") or 0), int(ev.get("received_count") or 0)))
+    return sorted(out)
+
+
+def build(facts: Mapping[str, Any], *, now: datetime | None = None, manual: bool = False) -> str:
+    now = now or datetime.now(KST)
+    daily: list[str] = []
+    check: list[str] = []
+    top: list[str] = []
+
+    # 수집
+    bronze, photo = _stage(facts, "bronze"), _stage(facts, "photo")
+    events = facts.get("events") or {}
+    cov = facts.get("coverage") or {}
+    gaps = _gaps(facts)
+    if bronze:
+        held = len(events.get("reprocess_ids") or [])
+        bronze_protect = ((photo or {}).get("stats") or {}).get("counts", {}).get("bronze_notices")
+        parts = (bronze.get("stats") or {}).get("files") or {}
+        line = f"수집: 받은 {n(sum(parts.values()))}건"
+        if bronze_protect is not None and cov.get("protecting") is not None:
+            ok = bronze_protect + held == cov["protecting"]
+            line += f" · 보호중 {n(bronze_protect)} + 보류 {held} = Silver {n(cov['protecting'])} {'✅' if ok else '⚠️'}"
+            if not ok:
+                check.append(f"• 수집: 보호중 수가 Silver 와 다름 ({n(bronze_protect)}+{held} ≠ {n(cov['protecting'])}) → Airflow rescue_ingest › generate_ingest_events")
+        daily.append(line)
+        for day, total, got in gaps:
+            gap = total - got
+            text = f"{day}: {n(total)}건 중 {n(got)}건 받음 ({gap}건 차이"
+            if gap >= COUNT_GAP_ALERT:
+                top.append(f"• 수집 {text}) → Airflow rescue_ingest › rescue_incremental")
+            else:
+                check.append(f"• 수집 {text}, null 레코드 추정) → Airflow rescue_ingest › rescue_incremental")
+        if held:
+            check.append(f"• Silver: 보류 공고 {held}건 → Airflow rescue_ingest › generate_ingest_events")
+    else:
+        top.append("• 수집 기록을 읽지 못함 → Airflow rescue_ingest")
+
+    # Silver 공고
+    sil = _stage(facts, "silver_notice")
+    if sil and bronze:
+        st = sil.get("stats") or {}
+        got = ((bronze.get("stats") or {}).get("files") or {}).get("updated")
+        changed = int(st.get("insert_count") or 0) + int(st.get("update_count") or 0)
+        skipped = f" → 같은 내용 {n(got - changed)} 건너뜀" if isinstance(got, int) and got >= changed else ""
+        daily.append(f"Silver 공고: 변경 목록 {n(got)}{skipped} · 바뀜 {n(changed)}(신규 {n(st.get('insert_count'))}·변경 {n(st.get('update_count'))}) 처리 ✅")
+
+    # 사진 수집
+    if photo:
+        c = (photo.get("stats") or {}).get("counts") or {}
+        ok = c.get("to_process") == (c.get("stored") or 0) + (c.get("failed") or 0)
+        daily.append(f"사진: 대상 {n(c.get('to_process'))} → 받음 {n(c.get('stored'))} · 실패 {n(c.get('failed'))} {'✅' if ok else '⚠️'}")
+        if c.get("failed"):
+            check.append(f"• 사진: 받지 못한 칸 {n(c.get('failed'))} (이전 사진 유지) → Airflow rescue_ingest › rescue_photos")
+
+    # 태깅 (대상 수와 상한으로 판단, 로그를 읽지 않음)
+    tt = facts.get("text_tags") or {}
+    if tt:
+        req = tt.get("unique_texts")
+        capped = isinstance(req, int) and req > TEXT_TAG_LIMIT
+        daily.append(f"글 태깅: 대상 {n(tt.get('targets'))}공고 · 요청 {n(req)}번 {'⚠️ 상한 초과' if capped else '✅'}")
+        if capped:
+            check.append(f"• 글 태깅: 상한 {n(TEXT_TAG_LIMIT)}번 도달, 약 {n(req - TEXT_TAG_LIMIT)}번 남음(추정) → Airflow text_tags › tag_texts")
+    pt = facts.get("photo_tags") or {}
+    if pt:
+        tg = pt.get("targets")
+        capped = isinstance(tg, int) and tg > PHOTO_TAG_LIMIT
+        done = min(tg, PHOTO_TAG_LIMIT) if isinstance(tg, int) else None
+        line = f"사진 태깅: 대상 {n(tg)} → 처리 {n(done)}"
+        daily.append(line + (f" · 상한으로 남음 {n(tg - PHOTO_TAG_LIMIT)}(추정) ⚠️" if capped else " ✅"))
+        if capped:
+            check.append(f"• 사진 태깅: 상한 {n(PHOTO_TAG_LIMIT)}장 도달, 약 {n(tg - PHOTO_TAG_LIMIT)}장 남음(추정) → Airflow photo_tags › tag_photos")
+
+    # 임베딩·벡터
+    te, ie = _stage(facts, "gold_text_embedding"), _stage(facts, "gold_image_embedding")
+    if te or cov:
+        line = "글 카드·벡터:"
+        if cov.get("protecting") is not None:
+            miss = cov.get("missing_vector", 0)
+            line += f" 보호중 {n(cov['protecting'])} · 벡터 없음 {n(miss)}"
+            if miss:
+                check.append(f"• 글 벡터: 보호중인데 벡터 없는 공고 {n(miss)} → Airflow after_tagging › embed_text")
+        if te:
+            line += f" · 오늘 바뀐 카드 {n(te.get('output_count'))}"
+        daily.append(line + (" ✅" if not cov.get("missing_vector") else " ⚠️"))
+    if ie:
+        daily.append(f"사진 벡터: {n(ie.get('input_count'))} → {n(ie.get('output_count'))} {'✅' if ie.get('input_count') == ie.get('output_count') else '⚠️'}")
+    can = facts.get("canary") or {}
+    if can and (not can.get("ok", True) or (can.get("min_cosine") or 1) < CANARY_MIN):
+        check.append(f"• 임베딩: 기준 사진 코사인 {can.get('min_cosine')} (기준 {CANARY_MIN}) → Airflow rescue_ingest › check_embedding_drift")
+
+    # 비용 (로그에 남는 임베딩만. 태깅·OpenRouter 키별 비용은 관리 키를 받은 뒤)
+    cost = sum(float((s.get("stats") or {}).get("cost_usd") or 0) for s in (te, ie) if s)
+    if cost:
+        daily.append(f"비용(임베딩): ${cost:.3f}")
+
+    for e in facts.get("read_errors", []):
+        check.append(f"• 요약: {e} 읽기 실패 → Airflow after_tagging › daily_summary")
+
+    items = top + check
+    run = facts.get("run_id") or "?"
+    head = f"{'⚠️' if top else '✅'} *하루 요약* {now:%m/%d %H:%M} KST · 수집 {run}{' (손 실행)' if manual else ''}"
+    out = [head]
+    if top:
+        out.append("*확인 필요*")
+        out += top
+    out.append("*[매일 보는 것]*")
+    out += daily
+    out.append(f"*[오늘 확인할 것 {len(check)}]*" if check else "*[오늘 확인할 것]* 없음")
+    out += check
+    return "\n".join(out)
+
+
+# ---- 실행 --------------------------------------------------------------------------------------------
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--env", default="prod", choices=("test", "prod"), help="Silver 환경")
+    ap.add_argument("--gold-env", default="prod", choices=("test", "prod"))
+    ap.add_argument("--bucket", default=DATA_BUCKET)
+    ap.add_argument("--run-id", default=None, help="수집 실행 id. 비우면 가장 큰 순번의 READY 발행")
+    ap.add_argument("--airflow-run-id", default="", help="after_tagging 의 run_id. manual__ 이면 '(손 실행)' 표시")
+    ap.add_argument("--profile", default=None, help="AWS 프로필 (PC). 파드는 노드 역할")
+    ap.add_argument("--dry-run", action="store_true", help="보내지 않고 출력")
+    args = ap.parse_args(argv)
+
+    from rebom.ingestion import slack_alert
+
+    try:
+        s3 = slack_alert._client("s3", args.profile)
+        catalog = None
+        try:
+            from rebom.storage.silver.aws_catalog import get_aws_catalog
+            catalog = get_aws_catalog(profile=args.profile)
+        except Exception as exc:  # noqa: BLE001 - 표를 못 열어도 S3 쪽 요약은 보낸다
+            print(f"카탈로그 열기 실패: {type(exc).__name__}", file=sys.stderr)
+        facts = collect(s3, catalog, args.bucket, args.env, args.gold_env, args.run_id)
+        if catalog is None:
+            facts.setdefault("read_errors", []).append("Iceberg 표: 카탈로그 열기 실패")
+        text = build(facts, manual=args.airflow_run_id.startswith("manual__"))
+    except Exception as exc:  # noqa: BLE001 - 요약을 못 만들어도 파이프라인은 멈추지 않는다
+        text = f"⚠️ *하루 요약* 만들기 실패 ({type(exc).__name__}) → Airflow after_tagging › daily_summary"
+    if args.dry_run:
+        print(text)
+        return 0
+    try:
+        url = slack_alert.load_webhook(slack_alert._client("secretsmanager", args.profile))
+        sent = slack_alert.send(url, text)
+    except Exception as exc:  # noqa: BLE001
+        print(f"웹훅 읽기 실패: {type(exc).__name__}", file=sys.stderr)
+        sent = False
+    print("보냄" if sent else "보내지 못함")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
