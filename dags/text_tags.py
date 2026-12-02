@@ -86,6 +86,21 @@ def tag_task(task_id: str, name: str, arguments: list[str], **kwargs):
     )
 
 
+# 작업이 실패하면 부른다(재시도를 끈 DAG 라 첫 실패가 곧 최종 실패). 웹훅 주소는 Airflow 연결에만 있다.
+# 태깅이 실패하면 Asset 이 갱신되지 않아 after_tagging 이 돌지 않는다. '실패'가 아니라 '안 돎'이라 그쪽 알림도 오지 않으므로 여기서 알린다(12/2).
+try:
+    from airflow.providers.slack.notifications.slack_webhook import SlackWebhookNotifier
+
+    FAILURE_CALLBACKS = [SlackWebhookNotifier(
+        slack_webhook_conn_id="slack_rebom_alerts",
+        text=(":rotating_light: *[글 태깅 DAG] 작업 실패* · {{ ti.task_id }}\n"
+              "RDS 태그·글 벡터 미반영(after_tagging 미실행) → Airflow text_tags › 실행 {{ run_id }} 로그 확인 후 손으로 재실행"),
+        timeout=10,
+    )]
+except Exception:  # noqa: BLE001 - 알림을 못 만들어도 태깅 DAG 는 읽혀야 한다 (이때 작업 실패 알림만 꺼진다)
+    FAILURE_CALLBACKS = []
+
+
 with DAG(
     dag_id="text_tags",
     description="보호중 공고 글(개·고양이·기타) → 성격·건강정보 태그 (Jev, Gold)",
@@ -105,6 +120,7 @@ with DAG(
     default_args={
         "owner": "tag",
         "retries": 0,
+        "on_failure_callback": FAILURE_CALLBACKS,
     },
     tags=["tag", "text"],
 ) as dag:
