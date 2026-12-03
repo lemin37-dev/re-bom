@@ -129,7 +129,7 @@ def test_read_errors_are_listed_not_raised():
     f = facts(read_errors=["coverage: AccessDenied"])
     f.pop("coverage")
     text = ds.build(f, now=NOW)
-    assert "요약: coverage: AccessDenied 읽기 실패" in text
+    assert "요약: coverage: AccessDenied 기록 못 읽음 (요약 쪽 접속 문제, 작업 실패 아님)" in text
 
 
 def test_missing_bronze_goes_top():
@@ -204,7 +204,7 @@ def test_airflow_quiet_and_read_error():
     ok = ds.build(facts(airflow={"total": 30, "failed": [], "retried": []}), now=NOW)
     assert "✅ *Airflow 실행*  task 30 · 실패 0 · 재시도 후 성공 0" in ok
     err = ds.build(facts(read_errors=["airflow: ConnectionError"]), now=NOW)
-    assert "요약: airflow: ConnectionError 읽기 실패" in err and "Airflow 실행" not in err
+    assert "요약: airflow: ConnectionError 기록 못 읽음 (요약 쪽 접속 문제, 작업 실패 아님)" in err and "Airflow 실행" not in err
 
 
 def test_airflow_window_monday_from_friday():

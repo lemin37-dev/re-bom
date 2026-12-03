@@ -355,7 +355,7 @@ def _parts(facts: Mapping[str, Any], now: datetime) -> tuple[list[tuple[bool | N
         daily.append((None, "비용(임베딩)", f"${cost:.3f}"))
 
     for e in facts.get("read_errors", []):
-        check.append(f"• 요약: {e} 읽기 실패 → Airflow daily_alert › daily_summary")
+        check.append(f"• 요약: {e} 기록 못 읽음 (요약 쪽 접속 문제, 작업 실패 아님) → Airflow daily_alert › daily_summary")
 
     return daily, check, top
 
