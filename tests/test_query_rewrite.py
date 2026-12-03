@@ -88,3 +88,36 @@ def test_api_returns_conditions_and_rest_text():
     fake.error = OpenRouterError("down")
     down = client.get("/query/rewrite", params={"text": "온순한 아이"}).json()
     assert (down["source"], down["restText"], down["conditions"]["regions"]) == ("fallback", "온순한 아이", [])
+
+
+V3_ANSWER = {  # '피부병 없고 아이 있는 집에서 키울 작은 강아지' 에 대한 v3 모델 답(가짜)
+    "species": "dog", "regions": [], "sex": None, "neuter": None, "size": "small", "breeds": [], "breed_mode": None,
+    "colors": [], "tags": [], "exclude": ["피부병"],
+    "changes": [{"from": "피부병 없고", "to": "피부가 건강하고", "kind": "negation"},
+                {"from": "아이 있는 집에서 키울", "to": "순하고 사람을 좋아하며 친화적인", "kind": "expansion"},
+                {"from": "", "to": "버림", "kind": "negation"}, {"from": "x", "to": "y", "kind": "모름"}],
+    "rest_text": "피부가 건강하고  순하고 사람을 좋아하며 친화적인",
+}
+
+
+def test_v3_keeps_negation_as_positive_words_and_records_changes():
+    rw = qr.QueryRewriter(Fake(V3_ANSWER)).rewrite("피부병 없고 아이 있는 집에서 키울 작은 강아지")
+    assert rw.rest_text == "피부가 건강하고 순하고 사람을 좋아하며 친화적인"
+    assert rw.conditions.size == "small" and rw.conditions.exclude == ("피부병",)
+    assert [c["kind"] for c in rw.changes] == ["negation", "expansion"]  # 빈 구절·모르는 종류는 버린다
+    assert rw.version["prompt"] == "query-rewrite-v3"
+
+
+def test_v3_prompt_asks_for_changes_and_uses_card_words_only():
+    schema = qr.SCHEMA
+    assert "changes" in schema["required"] and "size_pref" not in schema["properties"]  # β 없음(12-02 결정)
+    assert "건강한" in qr.SYSTEM and "생활환경 말로 크기를 짐작하지 않는다" in qr.SYSTEM
+    assert not {"어린 강아지", "성견", "노견"} & set(qr.CARD_WORDS)  # A4 카드에는 나이가 없다
+
+
+def test_api_returns_v3_changes():
+    client = TestClient(create_app(Settings(data_mode=DataMode.SAMPLE, _env_file=None),
+                                   rewriter=qr.QueryRewriter(Fake(V3_ANSWER))))
+    body = client.get("/query/rewrite", params={"text": "피부병 없고 아이 있는 집에서 키울 작은 강아지"}).json()
+    assert body["changes"][0] == {"from": "피부병 없고", "to": "피부가 건강하고", "kind": "negation"}
+    assert body["conditions"]["exclude"] == ["피부병"] and body["conditions"]["size"] == "small"

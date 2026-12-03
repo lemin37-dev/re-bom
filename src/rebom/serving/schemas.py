@@ -9,7 +9,7 @@ from collections.abc import Iterable
 from datetime import date
 from typing import Any, ClassVar, Literal
 
-from pydantic import BaseModel, ConfigDict, model_serializer
+from pydantic import BaseModel, ConfigDict, Field, model_serializer
 from pydantic.alias_generators import to_camel
 
 from rebom.serving.derive import age_label, age_years, birth_year, sido, sigungu, size, weight_kg
@@ -234,9 +234,16 @@ class RewriteConditions(_Model):
     exclude: list[str] = []  # 원하지 않는 것. 검색 GET /animals 의 exclude 로 보내면 순위를 내린다
 
 
+class RewriteChange(_Model):
+    from_: str = Field(alias="from")  # 원문 구절 (예: 피부병 없는)
+    to: str  # 바꾼 말 (예: 피부가 건강한)
+    kind: str  # negation(부정 → 긍정) / expansion(두루뭉술한 말 → 카드 말)
+
+
 class QueryRewriteOut(_Model):
     conditions: RewriteConditions
     rest_text: str  # 조건을 뺀 남은 문장. 글 벡터 검색에 쓰고, 비면 조건만으로 찾는다
+    changes: list[RewriteChange] = []  # v3: 남은 문장에서 바꾼 말 (화면·로그용, 검색에는 rest_text 만 씀)
     source: str  # model / fallback (원문 그대로)
     reason: str | None = None  # fallback 이유: empty / no_key / model_error / bad_answer
     version: dict  # prompt · model · provider · effort
