@@ -33,3 +33,18 @@ def test_a4_golden_cards_are_stable():
     cards = text_version.golden_cards("A4")
     assert cards[0] == "털색 진갈색. 성격: 친화적, 활발, 사람을 좋아함. 건강: 건강 양호, 예방접종(종합백신·광견병) 받음. 크기: 소형견."
     assert len(cards) == 4  # 보호 종료 공고는 카드 없음
+
+
+def test_a4_cards_skip_cats_but_keep_rows_without_species():
+    dog = {**ROW, "desertion_no": "10", "species_name": "개 믹스견"}
+    cat = {**ROW, "desertion_no": "11", "species_name": "고양이 한국 고양이"}
+    rows = [ROW, dog, cat]
+    tags = _tags(ROW, []) + _tags(dog, []) + _tags(cat, [])
+    inputs = text_batch.card_inputs(rows, tags, VERSIONS)
+    assert sorted(inputs) == ["10", "9"]  # 고양이는 LLM 입력도 만들지 않는다(Haiku 를 부르지 않음)
+    out = {"personality": [], "appearance": [], "health_level": "none", "health": [], "other": [],
+           "rewritten": [], "dropped": []}
+    outputs = {(no, card_llm.input_hash(p)): out for no, p in inputs.items()}
+    outputs[("11", card_llm.input_hash(card_llm.build_input(cat["special_mark"], None, None, [])))] = out
+    cards = text_batch.build_cards(rows, [], tags, "A4", VERSIONS, outputs, 2026)
+    assert sorted(c.notice for c in cards) == ["10", "9"]  # Gold 에 결과가 있어도 고양이 카드는 만들지 않는다
