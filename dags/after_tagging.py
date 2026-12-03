@@ -46,17 +46,7 @@ TEXT_EMBEDDING_VERSION = "text_embedding@4"
 PHOTO_TAGS_ASSET = Asset(name="rebom_gold_photo_tags", uri="s3://rebom-data-559987919299/gold/tag/photo_tags")
 TEXT_TAGS_ASSET = Asset(name="rebom_gold_text_tags", uri="s3://rebom-data-559987919299/gold/tag/text_tags")
 
-try:
-    from airflow.providers.slack.notifications.slack_webhook import SlackWebhookNotifier
-
-    FAILURE_CALLBACKS = [SlackWebhookNotifier(
-        slack_webhook_conn_id="slack_rebom_alerts",
-        text=(":rotating_light: *[태깅 뒤 DAG] 작업 실패* · {{ ti.task_id }}\n"
-              "실행 {{ run_id }} · 시도 {{ ti.try_number }}번\nAirflow 에서 이 작업의 로그를 확인해 주세요"),
-        timeout=10,
-    )]
-except Exception:  # noqa: BLE001 - 알림을 못 만들어도 DAG 는 읽혀야 한다
-    FAILURE_CALLBACKS = []
+# 작업 실패 알림은 출근 요약(daily_alert, 평일 09:20)이 Airflow API 로 모아 보낸다 (12/3, 즉시 실패 콜백 끔).
 
 
 def is_rds_sync_enabled():
@@ -111,7 +101,6 @@ with DAG(
         "retries": 1,
         "retry_delay": timedelta(minutes=10),
         "execution_timeout": timedelta(hours=1),
-        "on_failure_callback": FAILURE_CALLBACKS,
     },
     tags=["embed", "serve", "rds", "tag"],
 ) as dag:

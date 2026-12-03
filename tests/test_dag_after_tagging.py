@@ -155,3 +155,9 @@ def test_dag_imports_with_airflow():
     bag = DagBag(dag_folder=str(DAG_FILE), include_examples=False)
     assert not bag.import_errors, bag.import_errors
     assert bag.get_dag("after_tagging") is not None
+
+
+def test_no_immediate_failure_callback():
+    """작업 실패는 출근 요약(daily_alert)이 Airflow API 로 모아 알린다 (12/3)."""
+    src = DAG_FILE.read_text(encoding="utf-8")
+    assert "on_failure_callback" not in src and "SlackWebhookNotifier" not in src
