@@ -91,7 +91,7 @@ def test_text_embedding_reads_latest_ready_publication():
     assert args[args.index("--publish-id") + 1] == "latest"
     assert args[args.index("--publish-bucket") + 1] == rescue["DATA_BUCKET"]
     assert args[args.index("--publish-prefix") + 1] == rescue["SILVER_PUBLISH_PREFIX"] == "silver/rescue/publish"
-    assert args[args.index("--version") + 1] == "text_embedding@3"
+    assert args[args.index("--version") + 1] == "text_embedding@4"
     assert int(args[args.index("--limit") + 1]) >= 1000
     for option in ("--gold-env", "--silver-env"):
         assert args[args.index(option) + 1] == "prod"

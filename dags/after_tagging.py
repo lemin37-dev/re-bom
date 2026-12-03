@@ -41,7 +41,7 @@ SILVER_ENV = "prod"
 GOLD_ENV = "prod"
 SILVER_PROD_ENABLED = "1" if SILVER_ENV == "prod" else "0"
 SILVER_PUBLISH_PREFIX = "bench_tmp/b-storage-test/publish" if SILVER_ENV == "test" else "silver/rescue/publish"
-TEXT_EMBEDDING_VERSION = "text_embedding@3"
+TEXT_EMBEDDING_VERSION = "text_embedding@4"
 # 태깅 DAG 의 outlets 와 같은 이름·주소여야 한다(tests/test_dag_after_tagging.py 가 확인)
 PHOTO_TAGS_ASSET = Asset(name="rebom_gold_photo_tags", uri="s3://rebom-data-559987919299/gold/tag/photo_tags")
 TEXT_TAGS_ASSET = Asset(name="rebom_gold_text_tags", uri="s3://rebom-data-559987919299/gold/tag/text_tags")
@@ -128,6 +128,7 @@ with DAG(
             "--publish-bucket", DATA_BUCKET,
             "--publish-prefix", SILVER_PUBLISH_PREFIX,
             # 상한. 평소 하루 새·바뀐 카드 수백 개(글이라 5000개도 약 $0.05). 시험할 때는 "--write" 를 뺀다(계획만)
+            # @4(A4) 부터 Gold 에 없는 개 공고만 Haiku 글 카드 정리를 먼저 부른다(같은 상한, 건당 약 $0.00044)
             "--limit", "5000",
             "--write",
         ],
