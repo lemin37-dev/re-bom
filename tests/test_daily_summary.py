@@ -1,0 +1,190 @@
+"""하루 요약 문구 (rebom.common.daily_summary.build). 값은 12/2 실행을 줄여 만든 것."""
+from datetime import datetime
+
+from rebom.common import daily_summary as ds
+
+NOW = datetime(2026, 12, 3, 4, 0, tzinfo=ds.KST)
+
+
+def facts(**over):
+    base = {
+        "run_id": "20261203T030017-df50f6",
+        "ops": {
+            "stages": [
+                {"stage": "bronze", "started_at": "a", "stats": {"files": {"updated": 975, "list_notice": 1659, "list_protect": 16958}}},
+                {"stage": "photo", "started_at": "a", "stats": {"counts": {"to_process": 89, "stored": 86, "failed": 3, "bronze_notices": 18617}}},
+                {"stage": "silver_notice", "started_at": "a", "stats": {"insert_count": 22, "update_count": 30}},
+                {"stage": "gold_text_embedding", "started_at": "2026-12-01T18:19", "output_count": 1892, "stats": {"cost_usd": 0.03}},
+                {"stage": "gold_text_embedding", "started_at": "2026-12-02T04:22", "output_count": 338, "stats": {"cost_usd": 0.006}},
+                {"stage": "gold_image_embedding", "started_at": "a", "input_count": 68, "output_count": 68, "stats": {"cost_usd": 0.002}},
+            ],
+            "failures": [
+                {"stage": "bronze", "reason_code": "count_mismatch",
+                 "evidence": {"start_date": "2025-08-07", "total_count": 12, "received_count": 11, "known_exception": False}},
+            ],
+        },
+        "events": {"reprocess_ids": ["x"]},
+        "text_tags": {"targets": 1752, "unique_texts": 1208},
+        "photo_tags": {"targets": 1341},
+        "canary": {"ok": True, "min_cosine": 1.0},
+        "coverage": {"protecting": 18618, "missing_vector": 0},
+    }
+    base.update(over)
+    return base
+
+
+def test_normal_day_has_both_sections_and_flow_checks():
+    text = ds.build(facts(), now=NOW)
+    assert text.startswith("✅ *하루 요약* 12/03 04:00 KST")
+    assert "✅ *수집*  받은 19,592건 · 보호중 18,617 + 보류 1 = Silver 18,618" in text
+    assert "✅ *Silver 공고*  변경 목록 975 → 같은 내용 923 건너뜀 · 바뀜 52 처리(신규 22·변경 30)" in text
+    assert "📋 *매일 보는 것*" in text and "🔎 *오늘 확인할 것" in text
+
+
+def test_embedding_counts_sum_all_runs():
+    """같은 수집 실행에서 임베딩이 여러 번 돌면 합계 (12/3: 다시 돈 실행이 0 이라 사진 벡터가 0 으로 보임)."""
+    f = facts()
+    f["ops"]["stages"].append({"stage": "gold_image_embedding", "started_at": "b", "input_count": 0, "output_count": 0})
+    text = ds.build(f, now=NOW)
+    assert "오늘 바뀐 카드 2,230 (2번 실행 합계)" in text
+    assert "✅ *사진 벡터*  68 → 68 (2번 실행 합계)" in text
+
+
+def test_text_cards_count_only_summary_version():
+    """글 카드 수는 요약 버전(@3)만. 다른 버전 시험 실행은 수에서 빼고 비용에는 넣는다 (12/3)."""
+    f = facts()
+    f["ops"]["stages"].append({"stage": "gold_text_embedding", "started_at": "c", "output_count": 6200,
+                               "stats": {"version": "text_embedding@4", "cost_usd": 0.05}})
+    text = ds.build(f, now=NOW)
+    assert "오늘 바뀐 카드 2,230 (2번 실행 합계)" in text
+    assert "$0.088" in text
+
+
+def test_old_tag_file_is_not_shown_as_today():
+    """targets.json 이 오늘 것이 아니면 어제 숫자 대신 '오늘 실행 없음' (12/3)."""
+    text = ds.build(facts(photo_tags={"targets": 1341, "_written_kst": "20261202"},
+                          text_tags={"targets": 5, "unique_texts": 5, "_written_kst": "20261203"}), now=NOW)
+    assert "⚠️ *사진 태깅*  오늘 실행 없음 (마지막 12/02)" in text
+    assert "• 사진 태깅: 오늘 실행 없음 (마지막 12/02) → Airflow photo_tags" in text
+    assert "1,341" not in text and "✅ *글 태깅*  대상 5공고" in text
+
+
+def test_old_canary_goes_to_check():
+    text = ds.build(facts(canary={"ok": True, "min_cosine": 1.0, "_written_kst": "20261201"}), now=NOW)
+    assert "오늘 기준 사진 점검 기록 없음 (마지막 12/01)" in text
+
+
+def test_pending_cards_goes_to_check():
+    """embed_text 계획(쓰기 없음)에 다시 만들 카드가 남으면 오늘 확인할 것 (12/3: 185개)."""
+    ok = ds.build(facts(pending_cards={"planned": 0, "cards": 18504}), now=NOW)
+    assert "✅ *글 카드·벡터*" in ok and "반영 대기 0" in ok
+    text = ds.build(facts(pending_cards={"planned": 185, "cards": 18504}), now=NOW)
+    assert "⚠️ *글 카드·벡터*" in text and "반영 대기 185" in text
+    assert "• 글 카드: 태그가 바뀌었는데 벡터에 안 들어간 카드 185 (태깅보다 먼저 임베딩됐을 수 있음) → Airflow after_tagging 손 실행" in text
+
+
+def test_missing_stage_is_flagged_not_dropped():
+    """단계가 아예 안 돌면 줄이 사라지지 않고 ⚠️ (12/3)."""
+    f = facts()
+    f["ops"]["stages"] = [s for s in f["ops"]["stages"] if s["stage"] not in ("gold_image_embedding", "gold_text_embedding")]
+    text = ds.build(f, now=NOW)
+    assert "⚠️ *사진 벡터*  실행 기록 없음" in text
+    assert "⚠️ *글 카드·벡터*  보호중 18,618 · 벡터 없음 0 · 임베딩 실행 기록 없음" in text
+    assert "• 글 카드·벡터: 이번 수집 실행 기록 없음 → Airflow after_tagging › embed_text" in text
+
+
+def test_photo_tag_cap_is_estimated_remaining():
+    text = ds.build(facts(), now=NOW)
+    assert "⚠️ *사진 태깅*  대상 1,341 → 처리 1,000 · 상한으로 남음 341(추정)" in text
+    assert "사진 태깅: 상한 1,000장 도달, 약 341장 남음(추정) → Airflow photo_tags › tag_photos" in text
+
+
+def test_text_tag_cap_uses_requests_not_notices():
+    """글 태깅 상한은 서로 다른 글(요청) 수 기준. 공고 1,752건이어도 요청 1,208번이면 상한 안."""
+    assert "✅ *글 태깅*  대상 1,752공고 · 요청 1,208번" in ds.build(facts(), now=NOW)
+    over = ds.build(facts(text_tags={"targets": 3000, "unique_texts": 2500}), now=NOW)
+    assert "글 태깅: 상한 2,000번 도달, 약 500번 남음(추정)" in over
+
+
+def test_count_gap_one_is_check_two_goes_top_and_ignores_ops_known_flag():
+    one = ds.build(facts(), now=NOW)
+    assert "2025-08-07: 12건 중 11건 받음 (1건 차이, null 레코드 추정)" in one
+    assert "🚨 *확인 필요*" not in one
+    f = facts()
+    f["ops"]["failures"] = [{"stage": "bronze", "reason_code": "count_mismatch",
+                             "evidence": {"start_date": "2026-11-30", "total_count": 10, "received_count": 7,
+                                          "known_exception": True}}]
+    two = ds.build(f, now=NOW)
+    assert two.startswith("⚠️") and "🚨 *확인 필요*" in two and "10건 중 7건 받음 (3건 차이)" in two
+
+
+def test_missing_vector_and_canary_go_to_check():
+    text = ds.build(facts(coverage={"protecting": 18618, "missing_vector": 2},
+                          canary={"ok": False, "min_cosine": 0.97}), now=NOW)
+    assert "보호중인데 벡터 없는 공고 2" in text
+    assert "기준 사진 코사인 0.97" in text
+
+
+def test_read_errors_are_listed_not_raised():
+    f = facts(read_errors=["coverage: AccessDenied"])
+    f.pop("coverage")
+    text = ds.build(f, now=NOW)
+    assert "요약: coverage: AccessDenied 읽기 실패" in text
+
+
+def test_missing_bronze_goes_top():
+    text = ds.build({"run_id": None}, now=NOW)
+    assert text.startswith("⚠️") and "수집 기록을 읽지 못함" in text
+
+
+def test_manual_run_is_marked():
+    assert "(손 실행)" in ds.build(facts(), now=NOW, manual=True)
+
+
+def test_no_check_items_says_none():
+    f = facts(photo_tags={"targets": 10}, events={}, coverage={"protecting": 18617, "missing_vector": 0})
+    f["ops"]["failures"] = []
+    f["ops"]["stages"][1]["stats"]["counts"].update(failed=0, stored=89)
+    text = ds.build(f, now=NOW)
+    assert "🔎 *오늘 확인할 것* 없음" in text
+
+
+def test_main_dry_run_never_raises(monkeypatch, capsys):
+    """모으다 터져도 종료 코드 0, 실패 문구를 낸다."""
+    from rebom.ingestion import slack_alert
+
+    monkeypatch.setattr(slack_alert, "_client", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("x")))
+    assert ds.main(["--dry-run"]) == 0
+    assert "만들기 실패 (RuntimeError)" in capsys.readouterr().out
+
+
+def test_cost_is_daily_sum_including_manual_runs():
+    """비용은 마지막 실행이 아니라 하루 합계 (12/2 결정). 0.03 + 0.006 + 0.002."""
+    assert "💰 *비용(임베딩)*  $0.038" in ds.build(facts(), now=NOW)
+
+
+def test_no_run_today_goes_top():
+    """9시에 오늘 수집 실행이 없으면 맨 위 확인 필요 (마지막 수집이 어제)."""
+    text = ds.build(facts(), now=datetime(2026, 12, 4, 9, 0, tzinfo=ds.KST))
+    assert text.startswith("⚠️") and "오늘 수집 실행 없음 (마지막 수집 12/03)" in text
+
+
+def test_monday_adds_weekend_items_with_day_tag():
+    """월요일엔 토·일 실행의 확인할 것·확인 필요를 [토]·[일] 을 붙여 앞에 (12/3: 서버가 주말 낮에 꺼짐)."""
+    sat = datetime(2026, 12, 5, 9, 0, tzinfo=ds.KST)
+    sun = datetime(2026, 12, 6, 9, 0, tzinfo=ds.KST)
+    mon = datetime(2026, 12, 7, 9, 20, tzinfo=ds.KST)
+    sat_facts = facts(run_id="20261205T030010-aaaaaa")
+    weekend = ds.weekend_parts([(sat, sat_facts), (sun, None)])
+    text = ds.build(facts(run_id="20261207T030010-bbbbbb"), now=mon, weekend=weekend)
+    assert "🚨 *확인 필요*" in text and "• [일] 수집 실행 없음 → Airflow rescue_ingest" in text
+    assert "• [토] 수집 2025-08-07: 12건 중 11건 받음" in text
+    assert "[토] 오늘 수집 실행 없음" not in text  # 토요일 실행은 토요일 기준으로 판단
+
+
+def test_monday_quiet_weekend_says_none():
+    f = facts(photo_tags={"targets": 10}, events={}, coverage={"protecting": 18617, "missing_vector": 0})
+    f["ops"]["failures"] = []
+    f["ops"]["stages"][1]["stats"]["counts"].update(failed=0, stored=89)
+    text = ds.build(f, now=NOW, weekend=([], []))
+    assert "• 주말(토·일) 확인할 것 없음" in text
