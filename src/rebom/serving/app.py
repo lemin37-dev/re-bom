@@ -33,6 +33,7 @@ from rebom.serving.schemas import (
     PlaceCount,
     PlaceList,
     QueryRewriteOut,
+    RewriteChange,
     RewriteConditions,
     RankDebug,
     ShelterList,
@@ -257,6 +258,7 @@ def create_app(settings: Settings | None = None,
         """실패해도 200: source=fallback 이면 조건 없이 원문이 rest_text 다(화면은 그대로 문장 검색)."""
         out = request.app.state.rewriter.rewrite(text, cat_breeds=r.breed_counts("cat")[0].keys())
         return QueryRewriteOut(conditions=RewriteConditions(**asdict(out.conditions)), rest_text=out.rest_text,
+                               changes=[RewriteChange.model_validate(c) for c in out.changes],
                                source=out.source, reason=out.reason, version=out.version)
 
     @app.get("/breeds", response_model=BreedCatalog, response_model_by_alias=True)

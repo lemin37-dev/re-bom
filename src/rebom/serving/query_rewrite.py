@@ -1,4 +1,4 @@
-"""사용자 입력 Query Rewrite v2 (2026-12-01): 문장 → 필터 조건 + 제외할 것 + 남은 문장.
+"""사용자 입력 Query Rewrite v3 (2026-12-03): 문장 → 필터 조건 + 감점할 것 + 남은 문장(카드 말로 다듬음).
 
 뽑는 조건은 필터 결정표에 있는 항목뿐이다(12/1 결정): 축종 · 지역(시·도) · 성별 · 중성화 · 크기(개) · 품종 · 털색 ·
 털·귀·눈매(사진 태그). 나이·성격·건강·'귀염' 같은 표현은 조건으로 뽑지 않고 남은 문장에 둔다. 남은 문장은 글 벡터
@@ -12,6 +12,13 @@ v1(query-rewrite-v1) 에서 바꾼 것 (12-01 실측, docs/search_threshold_v0.2
 - 부정: '~없이·~없는·~하지 않는' 대상은 exclude 로 뽑고 남은 문장에서 뺀다. 검색 API 가 exclude 말의 유사도로 순위를 내린다
   (serving/ranking.py NEG_ALPHA). 임베딩 유사도는 '없이'를 읽지 못해 '피부병 없이' 에 피부병 공고를 올렸다.
 - 뽑은 조건의 말은 남은 문장에서 반드시 지운다.
+
+v2 에서 바꾼 것 (12-02 실험실 /a4 평가 · 팀 확정, 글 카드 A4 = text_embedding@4 와 짝):
+- 부정문을 지우지 않고 긍정 표현으로 남은 문장에 둔다. 대상 없는 건강 부정('아프지 않은')은 '건강한'만(감점 없음),
+  대상 있는 부정('피부병 없는')은 '피부가 건강한' + exclude 피부병(α 0.3 감점). '치료를 마친' 같은 회복은 부정이 아니다.
+- 두루뭉술한 말('집에서 키우기 좋은', '아이 있는 집')은 A4 카드에 실제로 있는 말로만 넓힌다.
+- 크기는 사용자가 직접 말했을 때만 필터로 뽑고 남은 문장에서 지운다. 생활환경 말로 크기를 짐작하지 않는다
+  (선호 크기 가산점 β 는 넣지 않음, 12-02 결정). 바꾼 말은 changes 로 남긴다.
 
 모델은 OpenRouter 의 Claude Haiku 5.5, 공급자 anthropic 고정(대체 공급자 없음, require_parameters)이고 응답은 JSON 스키마로
 강제한다(구조화 출력). 이 모델은 temperature 등 샘플링 값을 기본값 밖으로 보내면 거절하므로 보내지 않는다. 그래서 재현용
@@ -30,7 +37,7 @@ from rebom.tagging import breed_tags
 
 log = logging.getLogger(__name__)
 
-PROMPT_VERSION = "query-rewrite-v2"
+PROMPT_VERSION = "query-rewrite-v3"
 MODEL = "anthropic/claude-haiku-5.5"
 PROVIDER = "anthropic"
 EFFORT = None  # OpenRouter 가 Anthropic 에 effort 를 어떻게 넘기는지 실제 호출로 확인하기 전까지 보내지 않는다(모델 기본값)
@@ -53,6 +60,12 @@ COLOR_SHADES = {
     "회색계열": ("실버",),
 }
 SHADE_FAMILY = {w: fam for fam, words in COLOR_SHADES.items() for w in words}
+# A4 글 카드(embedding/card_llm.card_text)에 실제로 나오는 말. 두루뭉술한 질의는 이 말로만 넓힌다
+PERSONALITY_WORDS = ("순함", "친화적", "겁많음", "경계", "활발", "사나움", "예민", "호기심")  # 성격 태그 이름표
+CARD_WORDS = ("순함", "얌전함", "온순함", "차분함", "조용함", "친화적", "사람을 잘 따름", "사람을 좋아함", "애교 많음",
+              "활발함", "호기심 많음", "산책 좋아함", "산책 매너 좋음", "배변 잘 가림", "겁이 많음", "경계심 있음",
+              "건강 양호", "건강해 보임", "건강 회복", "예방접종 받음", "건강검진 받음")
+CHANGE_KINDS = ("negation", "expansion")
 
 
 @dataclass(frozen=True)
@@ -76,6 +89,7 @@ class Rewrite:
     rest_text: str
     source: str  # model / fallback
     reason: str | None = None  # fallback 이유: empty / no_key / model_error / bad_answer
+    changes: tuple[dict, ...] = ()  # 바꾼 말 {from, to, kind: negation/expansion} (v3)
     version: dict = field(default_factory=lambda: {"prompt": PROMPT_VERSION, "model": MODEL, "provider": PROVIDER,
                                                    "effort": EFFORT})
 
@@ -88,7 +102,7 @@ SCHEMA = {
     "type": "object",
     "additionalProperties": False,
     "required": ["species", "regions", "sex", "neuter", "size", "breeds", "breed_mode", "colors", "tags", "exclude",
-                 "rest_text"],
+                 "changes", "rest_text"],
     "properties": {
         "species": _nullable_enum(("dog", "cat")),
         "regions": {"type": "array", "items": {"type": "string", "enum": list(SIDO)}},
@@ -100,19 +114,25 @@ SCHEMA = {
         "colors": {"type": "array", "items": {"type": "string", "enum": list(COLOR_GROUPS)}},
         "tags": {"type": "array", "items": {"type": "string", "enum": list(DOG_TAGS)}},
         "exclude": {"type": "array", "items": {"type": "string"}},
+        "changes": {"type": "array", "items": {
+            "type": "object", "additionalProperties": False, "required": ["from", "to", "kind"],
+            "properties": {"from": {"type": "string"}, "to": {"type": "string"},
+                           "kind": {"type": "string", "enum": list(CHANGE_KINDS)}}}},
         "rest_text": {"type": "string"},
     },
 }
 
-SYSTEM = f"""유기동물 입양 검색창에 사용자가 쓴 문장을 검색 조건, 제외할 것, 남은 문장으로 나눈다.
-문장에 분명히 적힌 것만 뽑고, 짐작하지 않는다. 해당하는 말이 없으면 null 이나 빈 목록으로 둔다.
+SYSTEM = f"""유기동물 입양 검색창에 사용자가 쓴 문장을 검색 조건, 감점할 것, 남은 문장으로 나눈다.
+남은 문장은 공고 카드와 임베딩 유사도로 비교된다. 카드에는 이런 말이 쓰여 있다:
+{", ".join(CARD_WORDS)}, 성격 태그({", ".join(PERSONALITY_WORDS)}), 공고 털색 원문(크림·베이지 등), 특징 글.
 
-조건 (이 목록 밖은 뽑지 않는다):
+조건 (문장에 분명히 적힌 것만. 짐작하지 않는다. 없으면 null 이나 빈 목록):
 - species: 강아지·개·견·멍멍이 → dog, 고양이·냥이·묘 → cat
 - regions: 시·도 이름. 시·군·구가 나오면 그 시·도로 (예: 수원 → 경기, 해운대 → 부산)
 - sex: 수컷·남자아이 → M, 암컷·여자아이 → F
 - neuter: 중성화된·중성화 완료 → Y, 중성화 안 된 → N
-- size: 강아지 크기. 소형·작은 → small, 중형 → medium, 대형·큰 → large. 고양이면 null
+- size: 사용자가 크기를 직접 말했을 때만. 소형·작은 → small, 중형 → medium, 대형·큰 → large. 고양이면 null.
+  '집에서 키우기 좋은', '아파트', '아이 있는 집' 같은 생활환경 말로 크기를 짐작하지 않는다 → null
 - breeds: 품종 이름 목록 (예: 푸들, 진도견, 시베리안 허스키, 코리안숏헤어). 믹스·잡종·아무 품종이면 빈 목록
 - breed_mode: 품종이 있을 때만. 품종 이름만 쓰면 exact(그 품종만). '같은·처럼·닮은·비슷한·~처럼 생긴'이나 믹스견이 함께 있으면
   similar(그 품종을 닮은 아이까지). 품종이 없으면 null
@@ -124,16 +144,32 @@ SYSTEM = f"""유기동물 입양 검색창에 사용자가 쓴 문장을 검색 
   - 회색계열: 실버
 - tags: 강아지 생김새. fur.fluffy 복슬복슬·장모, fur.short 짧은 털, ear.drop 늘어진 귀, ear.semi 반쯤 선 귀, ear.prick 선 귀·쫑긋,
   eye.round 둥근 눈, eye.sharp 날카로운 눈매
-- exclude: 사용자가 원하지 않는다고 한 것(부정). '~없이·~없는·~안 아픈·~하지 않는' 앞의 대상을 짧은 명사로.
-  (예: '피부병 없이' → 피부병, '아프지 않은·질병이 없는' → 질병, '짖지 않는' → 짖음). 없으면 빈 목록
 
-조건으로 뽑지 않는 것: 나이(어린·성견·노견 등), 성격(순한·활발한), 생활환경(아파트·마당), '귀엽다' 같은 느낌.
+부정문 (지우지 않고 긍정 표현으로 남은 문장에 둔다):
+- 대상을 말하지 않은 건강 부정('건강에 이상이 없는', '아프지 않은', '질병이 없는', '병 없는')
+  → 남은 문장에 '건강한'. exclude 에는 넣지 않는다.
+- 대상을 말한 부정 → 남은 문장에 반대 뜻의 긍정 말 + exclude 에 그 대상(짧은 명사)
+  (예: '피부병 없는' → '피부가 건강한' + exclude 피부병, '짖지 않는' → '조용하고 얌전한' + exclude 짖음,
+   '사납지 않은' → '순한' + exclude 사나움, '입질 없는' → '순한' + exclude 입질)
+- '피부병이 있었지만 나은', '치료를 마친' 같은 회복은 부정이 아니다 → 남은 문장에 '건강을 회복한'과 그 병 이름을 그대로 둔다.
+  exclude 에는 넣지 않는다.
 
-rest_text: 원문에서 조건으로 뽑은 말과 exclude 로 뽑은 부정 표현(대상 + '없이·없는' 등)을 모두 지우고 남은 말.
-- 단, 구체 색 말(위 목록의 크림·베이지·초코 등)은 계열로 뽑았더라도 rest_text 에 그대로 남긴다 (예: '크림색').
+두루뭉술한 말은 카드에 실제로 있는 말로만 넓힌다(위 목록 밖의 말은 만들지 않는다):
+- '집에서 키우기 좋은', '아파트에서 키울', '실내에서 키울' → '순하고 얌전하며 사람을 잘 따르는'
+- '초보 보호자도 키우기 쉬운' → '순하고 얌전하며 사람을 잘 따르는'
+- '아이 있는 집' → '순하고 사람을 좋아하며 친화적인'
+- '산책 좋아하는' → '활발하고 산책을 좋아하는'
+- '예방접종 다 맞은' → '예방접종 받은' / '건강검진 받은'
+바꾼 것은 changes 에 {{from: 원문 구절, to: 바꾼 말, kind: negation 또는 expansion}}으로 남긴다. 바꾼 것이 없으면 빈 목록.
+
+rest_text: 조건으로 뽑은 말을 지우고, 부정문·두루뭉술한 말을 위처럼 바꾼 문장.
+- 크기 말(작은·소형·중형·대형·큰)은 남기지 않는다(size 가 처리).
+- 바꾼 말과 남은 말이 같은 뜻이면 한 번만 쓴다(예: '사람을 좋아하며 … 사람 좋아하는' → 한 번).
+  넓힌 뒤 뜻 없이 남은 조각('키울만한', '키우기 좋은', '강아지', '아이')은 지운다.
+- 구체 색 말(크림·베이지·초코 등)은 계열로 뽑았더라도 그대로 남긴다 (예: '크림색').
 - '같은·처럼·닮은'처럼 품종에 붙은 말도 함께 지운다.
 - 지역은 시·군·구 이름과 '~에 사는·~에 있는·~ 근처' 같은 말까지 함께 지운다 (예: '경기도 수원에 사는' → 지움).
-- 원래 어순과 표현을 그대로 두고 쉼표·조사만 자연스럽게 다듬는다. 남는 말이 없으면 빈 문자열.
+- 원래 표현을 최대한 살리고 쉼표·조사만 다듬는다. 남는 말이 없으면 빈 문자열.
 """
 
 
@@ -176,7 +212,12 @@ def normalize(answer: dict, cat_breeds: Collection[str] = ()) -> Rewrite:
         breed_mode=(pick(answer.get("breed_mode"), ("exact", "similar")) or "similar") if breeds else None,
         exclude=tuple(dict.fromkeys(str(x).strip() for x in (answer.get("exclude") or ()) if str(x).strip()))[:5],
     )
-    return Rewrite(cond, rest, "model")
+    changes = tuple(
+        {"from": str(c["from"]).strip(), "to": str(c["to"]).strip(), "kind": c["kind"]}
+        for c in (answer.get("changes") or ())
+        if isinstance(c, dict) and c.get("kind") in CHANGE_KINDS and str(c.get("from") or "").strip()
+    )[:10]
+    return Rewrite(cond, rest, "model", changes=changes)
 
 
 def fallback(text: str, reason: str) -> Rewrite:
