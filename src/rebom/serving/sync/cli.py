@@ -4,6 +4,8 @@
     python -m rebom.serving.sync photo_vector  [--publish-id <id>] [--dry-run]
     python -m rebom.serving.sync tag           [--publish-id <id>] [--dry-run]   # photo_vector 를 같은 발행으로 먼저
     python -m rebom.serving.sync text_vector   [--publish-id <id>] [--dry-run]
+    python -m rebom.serving.sync versions                                         # 읽기만: Gold 레지스트리 · RDS 활성 버전
+    python -m rebom.serving.sync activate --version <task@N> --by <이름> [--dry-run]  # 활성 버전 전환 (사람이)
 
 - notice_status: Silver 공고 완료 기록(가장 늦은 run_id, 또는 --run-id)의 공고 스냅샷 + 보호소 표 → service_notice.
 - photo_vector: READY 발행(가장 큰 순번, 또는 --publish-id)의 사진 스냅샷 → service_notice_photo, 그다음
@@ -14,6 +16,12 @@
 - 활성 버전은 RDS active_version 을 시작할 때 한 번 읽고, Gold 레지스트리의 설정 해시와 같아야 쓴다. 없는 작업은 건너뛴다.
 - photo_vector·text_vector 는 같은 트랜잭션에서 active_version.query_config 를 그 버전의 레지스트리 model_id·dim 으로
   채운다(검색 API 가 사용자 입력을 같은 모델·차원으로 임베딩하도록). 사람이 손으로 넣지 않는다.
+- versions: Gold 레지스트리(--gold-env)에 등록된 버전과 RDS active_version 을 나란히 보여 준다. 아무것도 쓰지 않는다.
+- activate: 한 트랜잭션에서 active_version 을 그 버전·레지스트리 config_hash 로 바꾸고(직전 버전은 previous_version),
+  그 작업의 경로(image_embedding → photo_vector, text_embedding → text_vector, 태그 작업 → tag)를 바로 돌려
+  새 버전 벡터·태그와 query_config 를 넣은 뒤 함께 커밋한다. 전환과 반영 사이에 검색이 비는 시간이 없고, 중간에 실패하면
+  전환도 되돌아간다. 되돌리기는 직전 버전으로 다시 activate 한다(옛 버전 벡터 행은 지우지 않아 바뀐 것만 다시 넣는다).
+  전환은 사람이 한다(AGENTS.md 6번). AI 도구는 versions 와 activate --dry-run 까지만 돌리고 명령문을 넘긴다.
 - --dry-run 은 같은 계산과 쓰기를 트랜잭션 안에서 해 보고 되돌린다(숫자만 출력).
 - 종료 코드: 0 성공, 4 이미 반영한 것보다 오래된 입력(StaleInput), 그 밖의 오류는 1.
 - 환경: --silver-env 가 Silver 경로·보호소 표의 기본값과 운영 기록 env 를, --gold-env 가 Gold 표를 정한다(기본 둘 다 test,
@@ -36,6 +44,9 @@ DATA_BUCKET = "rebom-data-559987919299"
 PHOTO_FIELDS = ("desertion_no", "image_slot", "original_s3_key", "serving_s3_key", "thumb_s3_key", "sha256")
 TAG_TASKS = ("photo_trait", "photo_breed", "text_personality", "text_health")
 TEXT_TAG_TASKS = ("text_personality", "text_health")
+VECTOR_TASKS = ("image_embedding", "text_embedding")
+ROUTE_OF = {"image_embedding": "photo_vector", "text_embedding": "text_vector", **{t: "tag" for t in TAG_TASKS}}
+COMMANDS = (*db.ROUTES, "versions", "activate")
 TAG_FIELDS = ("subject_type", "subject_key", "task", "tag_code", "source", "source_hash", "searchable", "displayable",
               "rank", "similarity", "gold_run_id")
 
@@ -64,6 +75,7 @@ class Runner:
     def __init__(self, args: argparse.Namespace):
         self.args = args
         self._s3 = self._catalog = None
+        self._outer = False  # activate 안에서 경로를 돌릴 때: 커밋·되돌리기는 activate 의 트랜잭션이 정한다
 
     @property
     def s3(self):
@@ -108,16 +120,23 @@ class Runner:
     def publication(self) -> dict[str, Any]:
         return inputs.ready_publication(self.s3, self.args.bucket, self.args.publish_prefix, self.args.publish_id)
 
-    def transaction(self, conn, route: str, pos: db.Position, work) -> dict[str, Any]:
-        """sync_state 잠금 → 순번 확인 → work(conn) → sync_state 저장. --dry-run 이면 되돌린다."""
+    def transaction(self, conn, route: str, pos: db.Position, work,
+                    active: dict[str, dict[str, Any]] | None = None) -> dict[str, Any]:
+        """sync_state 잠금 → 순번 확인 → work(conn) → sync_state 저장. --dry-run 이면 되돌린다.
+
+        active 를 주면 잠근 뒤 활성 버전을 다시 읽어 같은지 본다. 이 경로가 활성 버전을 읽은 뒤 잠금을 기다리는 사이에
+        activate 가 커밋했으면, 옛 버전으로 새 버전의 행을 덮지 않게 멈춘다(다시 돌리면 새 버전으로 돈다)."""
         out: dict[str, Any] = {"route": route, "dry_run": self.args.dry_run}
         try:
             with conn.transaction():
                 state = db.lock_route(conn, route)
+                if active is not None and db.active_versions(conn) != active:
+                    raise RuntimeError(f"{route}: 활성 버전을 읽은 뒤 active_version 이 바뀌었습니다(activate 와 겹침). "
+                                       "다시 실행하세요")
                 out["rerun"] = not db.check_order(route, state, pos)
                 out.update(work(conn))
                 db.save_route(conn, route, pos)
-                if self.args.dry_run:
+                if self.args.dry_run and not self._outer:
                     raise _DryRun
         except _DryRun:
             pass
@@ -184,7 +203,7 @@ class Runner:
             out["image_vector"] = {"version": version, "gold_vectors": len(vectors), **vp.stats}
             return out
 
-        return self.transaction(conn, "photo_vector", pos, work)
+        return self.transaction(conn, "photo_vector", pos, work, active)
 
     def tag(self, conn) -> dict[str, Any]:
         from rebom.common import gold_catalog as gc
@@ -221,7 +240,7 @@ class Runner:
                     "skipped_tasks": [t for t in TAG_TASKS if t not in versions], "gold_rows": len(gold),
                     "tag": tp.stats}
 
-        return self.transaction(conn, "tag", pos, work)
+        return self.transaction(conn, "tag", pos, work, active)
 
     def text_vector(self, conn) -> dict[str, Any]:
         rec = self.publication()
@@ -242,12 +261,63 @@ class Runner:
             return {"publish_seq": rec["publish_seq"], "version": version, "gold_rows": len(rows), "query_config": qc,
                     "text_vector": tp.stats}
 
-        return self.transaction(conn, "text_vector", pos, work)
+        return self.transaction(conn, "text_vector", pos, work, active)
+
+    # ---- 활성 버전 ---------------------------------------------------------------------------------------------------
+
+    def versions(self, conn) -> dict[str, Any]:
+        """Gold 레지스트리와 RDS active_version 을 나란히. 읽기만 한다."""
+        active = {r["task"]: r for r in db.active_rows(conn)}
+        registry: dict[str, list[dict[str, Any]]] = {}
+        for r in inputs.registry_versions(self.catalog, self.gold_env):
+            act = active.get(r["task"])
+            registry.setdefault(r["task"], []).append({
+                "version": r["version"], "config_hash": r["config_hash"], "registered_at": r["registered_at"],
+                "active": bool(act and act["version"] == r["version"]),
+                **({"hash_matches": act["config_hash"] == r["config_hash"]}
+                   if act and act["version"] == r["version"] else {})})
+        tasks = sorted(set(registry) | set(active))
+        return {"route": "versions", "gold_env": self.gold_env.name,
+                "tasks": {t: {"active": active.get(t), "registry": registry.get(t, []),
+                              "sync_route": ROUTE_OF.get(t)} for t in tasks}}
+
+    def activate(self, conn) -> dict[str, Any]:
+        """active_version 전환 + 그 작업의 경로 동기화를 한 트랜잭션으로. --dry-run 이면 둘 다 되돌린다."""
+        a = self.args
+        task = a.version.split("@", 1)[0]
+        if task not in ROUTE_OF:
+            raise ValueError(f"activate 할 수 없는 작업입니다: {task} (가능: {', '.join(ROUTE_OF)})")
+        # 레지스트리에 없거나 해시가 맞지 않으면 여기서 멈춘다(resolve_version 이 확인)
+        _, config_hash = inputs.registry_config(self.catalog, self.gold_env, task, a.version)
+        route = ROUTE_OF[task]
+        out: dict[str, Any] = {"route": "activate", "dry_run": a.dry_run, "task": task, "version": a.version,
+                               "config_hash": config_hash, "gold_env": self.gold_env.name, "sync_route": route}
+        self._outer = True
+        try:
+            with conn.transaction():
+                db.lock_route(conn, route)  # 같은 경로의 매일 동기화와 겹치지 않게 먼저 잠근다
+                before = db.activate(conn, task, a.version, config_hash, a.by)
+                out["before"] = before
+                out["changed"] = before is None or (before["version"], before["config_hash"]) != (a.version, config_hash)
+                progress(f"active_version {task}: {before and before['version']} → {a.version}, {route} 동기화")
+                out["sync"] = getattr(self, route)(conn)
+                if task in VECTOR_TASKS:
+                    out["query_config"] = db.query_config_of(conn, task)
+                    if not out["query_config"]:
+                        raise RuntimeError(f"{a.version}: query_config 를 채우지 못해 전환을 되돌립니다 "
+                                           "(레지스트리 설정에 model_id·dim 이 있어야 검색 API 가 질의를 임베딩한다)")
+                if a.dry_run:
+                    raise _DryRun
+        except _DryRun:
+            pass
+        finally:
+            self._outer = False
+        return out
 
 
 def build_parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(prog="python -m rebom.serving.sync", description="S3(Silver·Gold) → RDS 동기화")
-    ap.add_argument("route", choices=db.ROUTES)
+    ap.add_argument("route", choices=COMMANDS)
     ap.add_argument("--dry-run", action="store_true", help="계산·쓰기를 해 보고 되돌린다 (사진·글 벡터는 올리지 않고 건수만)")
     ap.add_argument("--run-id", help="notice_status: Silver 공고 완료 기록의 bronze_run_id (기본: 가장 늦은 것)")
     ap.add_argument("--publish-id", help="photo_vector·tag·text_vector: READY 발행 id (기본: 가장 큰 순번)")
@@ -261,6 +331,8 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument("--no-legacy", dest="legacy", action="store_false",
                     help="version 칸이 빈 옛 Gold 행을 레지스트리 설정의 옛 키로 읽지 않는다")
     ap.add_argument("--profile", default=None, help="AWS 프로필 (PC). 파드는 노드 역할")
+    ap.add_argument("--version", help="activate: 활성으로 바꿀 버전 task@N (Gold 레지스트리 등록값)")
+    ap.add_argument("--by", help="activate: 전환한 사람 (active_version.activated_by)")
     return ap
 
 
@@ -268,7 +340,12 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     """비워 둔 Silver 경로·표를 --silver-env 의 값으로 채운다 (environment_config 가 원본)."""
     from rebom.storage.silver.environment_config import get_silver_environment
 
-    args = build_parser().parse_args(argv)
+    ap = build_parser()
+    args = ap.parse_args(argv)
+    if args.route == "activate" and not (args.version and "@" in args.version and args.by and args.by.strip()):
+        ap.error("activate 는 --version <task@N> 과 --by <이름> 이 필요합니다")
+    if args.route == "versions":  # Silver 를 읽지 않는다
+        return args
     fields = {"notice_completion_prefix": "notice_completion_prefix", "publish_prefix": "publish_prefix",
               "shelter_table": "shelter_table"}
     if any(getattr(args, a) is None for a in fields):
@@ -292,7 +369,7 @@ def ops_rows(args: argparse.Namespace, started_at: str, result: dict[str, Any] |
     """운영 기록 줄 (rds_<경로> 단계 1줄 + 실패 0~1줄). bronze_run_id 를 모르면 쓰지 않는다. --dry-run 도 쓰지 않는다."""
     from rebom.common import ops_log
 
-    if args.dry_run:
+    if args.dry_run or args.route not in db.ROUTES:  # versions·activate 는 실행(run_id) 단계가 아니다
         return [], []
     result = result or {}
     run_id = result.get("silver_run_id") or args.run_id

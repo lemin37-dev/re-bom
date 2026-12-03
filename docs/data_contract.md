@@ -652,12 +652,28 @@ python -m rebom.tagging.run_text_tags select --profile <프로필> --run-id <id>
 - **질의 임베딩 키**: API 파드는 검색 전용 OpenRouter 키 `OPENROUTER_KEY_SEARCH_EMBED`(OpenRouter 키 이름 `rebom-search-embed-prod`, Secret `rebom-search`)만 읽고 OpenRouter `google/gemini-embedding-2` 로 임베딩한다[2026-12-01 변경, 이전에는 Gold 와 같은 `GEMINI_API_KEY`·Secrets Manager `rebom/embed/prod/gemini_api_key`]. 못 읽으면 503 과 함께 로그에 사람에게 키를 넣어 달라고 남긴다.
 - **probe**: liveness 는 `/livez`(DB 안 봄), readiness 는 `/health`(DB 봄).
 
-**활성 버전을 바꾸는 순서 (사람이)**
+**활성 버전을 바꾸는 순서 (사람이) [2026-12-03, `sync activate`]**
 
-1. 새 버전을 Gold 레지스트리에 등록하고 Gold 벡터를 다 만든다.
-2. `active_version` 의 `version`·`config_hash` 를 바꾼다(사람이). `query_config` 는 건드리지 않는다.
-3. 바로 `python -m rebom.serving.sync text_vector`(사진은 `photo_vector`)를 돌린다. 새 버전 벡터를 넣고 `query_config` 를 채운다. 동기화는 활성 버전만 읽으므로 전환 전에 미리 넣을 수 없다. 2번과 3번 사이에는 새 버전 행이 없어 벡터 순위가 비고, 결과는 원래 정렬로 나온다. 사용이 적은 시간에 한다.
-4. 동기화 출력의 `query_config` 가 채워졌는지, `GET /animals?text=…` 에서 `similarity` 가 채워지는지 확인한다.
+전환은 `python -m rebom.serving.sync activate` 한 명령으로 한다. 한 트랜잭션에서 `active_version` 을 그 버전·Gold 레지스트리 `config_hash` 로 바꾸고(직전 버전은 `previous_version`), 그 작업의 경로(`image_embedding` → `photo_vector`, `text_embedding` → `text_vector`, 태그 작업 → `tag`)를 바로 돌려 새 버전 벡터·태그와 `query_config` 를 넣은 뒤 함께 커밋한다. 전환과 반영 사이에 벡터 순위가 비는 시간이 없고, 중간에 실패하면(레지스트리에 없음·해시 불일치·`query_config` 를 못 채움 등) 전환도 되돌아간다. SQL 을 손으로 쓰지 않는다(예전 `scripts/serve/active_version_sql.py` 는 SQL 확인용으로만 남김).
+
+```powershell
+# PC: RDS 터널(127.0.0.1:15432) 뒤
+$env:AWS_PROFILE="rebom"; $env:REBOM_DB_HOST="127.0.0.1"; $env:REBOM_DB_PORT="15432"; $env:REBOM_SILVER_PROD_ENABLED="1"
+python -m rebom.serving.sync versions --gold-env prod                                                    # 1) 확인 (읽기만)
+python -m rebom.serving.sync activate --version text_embedding@4 --by <이름> --gold-env prod --silver-env prod --dry-run   # 2) 건수만
+python -m rebom.serving.sync activate --version text_embedding@4 --by <이름> --gold-env prod --silver-env prod             # 3) 전환
+```
+
+1. 새 버전을 Gold 레지스트리에 등록하고 Gold 결과(벡터·태그)를 다 만든다. `versions` 로 레지스트리 등록값과 지금 활성 버전을 본다.
+2. `--dry-run` 으로 넣을·지울 건수를 본다(쓰기를 해 보고 되돌린다).
+3. `activate` 를 돌린다. 출력의 `before`(직전 버전), `sync`(경로 결과), `query_config`(벡터 작업)를 확인한다.
+4. `GET /animals?text=…` 에서 `similarity` 가 채워지는지 확인한다.
+
+- 되돌리기: 직전 버전으로 다시 `activate` 한다. 벡터 표의 옛 버전 행은 지우지 않으므로 그사이 바뀐 것만 다시 넣는다. 태그 표는 버전을 키에 두지 않아 그 버전 태그로 다시 바꿔 넣는다.
+- 같은 버전·같은 해시로 다시 돌리면 `previous_version`·`activated_by` 를 바꾸지 않고 동기화만 다시 한다.
+- 태그 작업 전환은 `tag` 경로와 같이 `photo_vector` 가 최신 READY 발행까지 반영돼 있어야 한다.
+- 매일 동기화가 활성 버전을 읽은 뒤 잠금을 기다리는 사이에 전환이 커밋되면, 그 경로는 옛 버전으로 쓰지 않고 실패한다. Airflow 재시도(10분 뒤)나 다시 실행하면 새 버전으로 돈다.
+- 전환이 도는 동안(사진 전체 벡터는 몇 분) 같은 경로의 매일 동기화는 잠금을 기다린다. 사용이 적고 DAG 가 돌지 않는 시간에 한다.
 
 **실측 후 보완**
 

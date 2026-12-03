@@ -125,6 +125,19 @@ def registry_config(catalog, env, task: str, version: str) -> tuple[dict[str, An
     return config, canonical_config(config)[1]
 
 
+def registry_versions(catalog, env) -> list[dict[str, Any]]:
+    """Gold 레지스트리에 등록된 버전 전체 (task, version, config_hash, registered_at)."""
+    from rebom.common.gold_catalog import VERSION_REGISTRY_TABLE
+
+    rows = scan(catalog, env.table(VERSION_REGISTRY_TABLE), fields=("task", "version", "config_hash", "registered_at"))
+    return sorted(rows, key=lambda r: (r["task"], _version_no(r["version"])))
+
+
+def _version_no(version: str) -> int:
+    tail = str(version).rsplit("@", 1)[-1]
+    return int(tail) if tail.isdigit() else -1
+
+
 def legacy_key(task: str, config: dict[str, Any]) -> tuple[str | None, str | None]:
     """version 칸이 빈 옛 Gold 행을 읽을 (model, prompt_version). 모를 때는 (None, None) = 옛 행을 읽지 않음."""
     model = config.get("model_id")
