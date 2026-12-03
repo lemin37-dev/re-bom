@@ -23,10 +23,6 @@ blockquote { border-left: 2px solid #a2b183; background: #f7f6f1; color: #717667
 blockquote.card-intro { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; line-height: 1.5; }
 /* 한 줄 소개는 배경과 대비되게: 진한 글씨 · 굵게 · 조금 크게 */
 .card-body blockquote.card-intro, .mobile-pet-copy blockquote.card-intro { color: #3f4a33; font-weight: 700; font-size: 12px; }
-/* 조건 칩 (크기 · 털색 계열 · 성별 · 중성화): 검색 조건과 같은 묶음. 사진 태그 칩(.photo-tags)과 크기는 같고 색만 다름(조건 붉은 계열 · 사진 특징 초록 계열) */
-.filter-tags { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px; margin-top: 10px; }
-.filter-tags > span { padding: 5px 4px; border-radius: 7px; font-size: 11px; font-weight: 700; line-height: 1.4; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: #7a5a3c; background: #fbf3e8; border: 1px solid #ecdcc6; }
-.filter-tags > span.matched { color: #fffdf6; background: #b9773f; border-color: #b9773f; }
 .card-bottom { border-top: 1px solid #ece9e0; margin-top: 11px; padding-top: 10px; display: flex; flex-direction: column; gap: 7px; }
 .card-bottom p { display: flex; align-items: center; gap: 5px; font-size: 9px; white-space: nowrap; }
 .card-bottom p:first-child { color: #69745d; }
@@ -75,12 +71,22 @@ blockquote.card-intro { white-space: normal; display: -webkit-box; -webkit-box-o
 .card-title-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .status-badge.inline { position: static; flex-shrink: 0; font-size: 11px; color: white; }
 .status-badge.inline.pending { color: var(--color-peach-deep); }
-.filter-tags > span.wide, .photo-tags > span.wide { grid-column: span 2; }
 /* 카드 제목 줄: '믹스견  2024년생 · 20kg' 을 가로로. 품종이 크고 요약은 작게(크기 차이는 유지, 둘 다 키움) */
 .card-title { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
 .card-title h3 { flex-shrink: 0; }
 .card-title > span { min-width: 0; margin-top: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.card-body .card-title h3 { font-size: 21px; }
-.card-body .card-title .animal-meta { font-size: 13px; }
+.card-body .card-title h3 { font-size: 21px; font-weight: 850; letter-spacing: -.8px; }
+.card-body .card-title .animal-meta { font-size: 13px; font-weight: 600; color: #7d8471; }
 .mobile-pet-title .card-title h3 { font-size: 16px; }
 .mobile-pet-title .card-title > span.mobile-pet-meta { font-size: 11px; color: #9ba48d; }
+/* 카드 해시태그 (인스타그램처럼 상자 없이 글로): 조건은 붉은 계열, 사진 특징은 초록 계열. 고른 조건·태그는 밑줄 */
+.card-hashtags { margin-top: 10px; line-height: 1.75; }
+/* 조건 줄과 사진 특징 줄을 나눔: 각 묶음이 한 줄(넘치면 그 안에서 줄바꿈) */
+.card-hashtags .filter-tags, .card-hashtags .photo-tags { display: block; margin: 0; }
+.card-hashtags .filter-tags > span, .card-hashtags .photo-tags > span { display: inline; padding: 0; margin-right: 9px; border: 0; border-radius: 0; background: none; font-size: 13px; font-weight: 750; letter-spacing: -.3px; white-space: nowrap; }
+.card-hashtags .filter-tags > span { color: #c0603a; }
+.card-hashtags .photo-tags > span { color: #4f7a3a; }
+.card-hashtags .filter-tags > span.matched, .card-hashtags .photo-tags > span.matched { background: none; text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 2px; }
+.card-hashtags .filter-tags > span.matched { color: #a8461f; }
+.card-hashtags .photo-tags > span.matched { color: #2f5d22; }
+.card-hashtags .photo-tags > span.none { color: #a5ad97; font-weight: 500; }
