@@ -209,7 +209,7 @@
 
 ## 13. 사진 태그 (Gold, 모델 결과) [test 환경, 2026-11-20]
 
-보호중(`status_group = PROTECTING`) 개(`species_code = 417000`)의 대표 사진 한 장에 털·귀·눈매·닮은 품종 태그를 붙여 S3 Gold(Iceberg, Glue DB `rebom_gold`)에 씁니다.
+보호중(`status_group = PROTECTING`) 개(`species_code = 417000`)의 대표 사진 한 장에 털·귀·눈매·닮은 품종 태그를, 고양이(`species_code = 422400`)의 대표 사진에 털·눈매 태그를(2026-12-03) 붙여 S3 Gold(Iceberg, Glue DB `rebom_gold`)에 씁니다.
 코드는 `src/rebom/tagging/`, 테이블 정의는 `src/rebom/common/gold_catalog.py`, 실행은 `dags/photo_tags.py`입니다. 수집 DAG 의 Silver 발행(`silver_gold_publish`)이 성공하면 Airflow Asset `rebom_silver_publish` 로 자동 실행됩니다(2026-12-01 연결, Silver·Gold prod 전환 뒤). 손으로도 실행할 수 있습니다. `tag_photos`·`tag_texts` 가 둘 다 성공하면 Asset `rebom_gold_photo_tags`·`rebom_gold_text_tags` 로 `after_tagging` DAG 가 돌아 글(요약 카드) 임베딩을 한 뒤 새 태그를 RDS 에 반영합니다(2026-12-02, 순서 2026-12-03, 16.1).
 
 ### 13.0 공용 키 (subject_type, subject_key) [2026-11-20 결정]
@@ -227,14 +227,15 @@ Gold 모델 결과 테이블은 공고번호 대신 **무엇을 처리했는지*
 ### 13.1 대상과 다시 태깅하는 조건
 
 - 대표 사진: Silver 이미지 테이블에서 `original_s3_key` 가 있는 가장 작은 `image_slot`. 키는 Silver 값을 그대로 쓰고(`_v002` 같은 교체 사진 포함), 받은 사진의 sha256 이 Silver 값과 다르면 그 사진은 실패(`SHA_MISMATCH`)로 둡니다.
-- 보호중 개들의 대표 사진을 sha256 으로 묶어 사진 단위로 부릅니다. 다른 공고에서 이미 태깅한 사진이면 부르지 않습니다.
+- 고양이 [2026-12-03]: 보호중 고양이의 대표 사진(개와 같은 기준)에는 고양이 질문지(`photo_cat_trait`)만 묻습니다. 강아지 질문지(`photo_trait`)·품종 질문지(`photo_breed`)는 고양이에 묻지 않고, 고양이 질문지는 개에 묻지 않습니다. 사진 없는 고양이는 `photo_cat_trait` 만 `NO_PHOTO` 로 남깁니다. 등록 버전(`--version`)에 `photo_cat_trait` 가 없으면 고양이는 고르지 않습니다.
+- 보호중 개·고양이의 대표 사진을 sha256 으로 묶어 사진 단위로 부릅니다. 다른 공고에서 이미 태깅한 사진이면 부르지 않습니다.
 - 품종 질문지(`photo_breed`)는 믹스견 공고(Silver `is_mix`)만 묻습니다 [2026-11-30 결정]. 특징 질문지(`photo_trait`)는 보호중 개 전부입니다. 같은 사진을 믹스견·순종 공고가 함께 쓰면 품종도 묻고, 사진 없는 순종 공고는 특징만 `NO_PHOTO` 로 남깁니다. 질문지가 같아 버전(`breed-vision-v2-open`)은 그대로 둡니다. 결정 전에 순종 공고 사진에 붙은 품종 태그는 `python -m rebom.tagging.run_photo_tags drop-non-mix-breed --apply` 로 지웁니다(사람이 실행, 믹스견 공고가 한 번이라도 쓴 사진은 남김, RDS 는 다음 동기화가 따라 지움).
 - 사진이 없는 개는 `NO_PHOTO` 로 한 번만 기록합니다(`subject_type = animal`, `subject_key` = 공고번호, `input_hash = "no-photo"`). 나중에 사진이 생기면 그 사진(sha256)이 새 대상이 됩니다.
 - 다시 부르는 경우는 둘뿐입니다. 공고의 대표 사진이 아직 태깅하지 않은 sha256 으로 바뀌었을 때, 질문지 버전(`version`)이 바뀌었을 때. 모델 실패(`FAILED`)는 3번까지, 사진을 못 읽었거나(`READ_ERROR`) sha256 이 다른(`SHA_MISMATCH`) 사진은 매 실행 다시 봅니다. 열리지 않는 사진(`BAD_IMAGE`)은 다시 보지 않습니다.
 - 모델: OpenRouter `google/gemini-3.1-flash-lite`, 공급자 `google-ai-studio` 고정(대체 공급자 없음), reasoning low, `media_resolution = MEDIA_RESOLUTION_MEDIUM`, temperature 1.0(평가 때 Google 기본값과 같은 값을 명시). seed 는 보내지 않습니다. 2회 답의 일치로 판정하므로 두 회차가 독립이어야 합니다.
-- 실행을 멈추는 경우: 특징 질문 하나의 prompt_tokens 가 1,500 을 넘을 때(해상도 설정이 빠진 것으로 봄, medium 약 1,294, high 약 1,818), 그리고 키·계정 오류(401, 402, 검열 표시가 없는 403, 키 한도)일 때. 계정 오류를 사진 실패로 세면 모든 대상의 시도 횟수가 쌓여 3번 뒤 영구히 건너뛰기 때문입니다.
+- 실행을 멈추는 경우: 특징 질문 하나의 prompt_tokens 가 1,500 을 넘을 때(해상도 설정이 빠진 것으로 봄, 개 medium 약 1,294·high 약 1,818, 고양이 medium 1,402~1,434(평가 200회)로 같은 상한을 씀), 그리고 키·계정 오류(401, 402, 검열 표시가 없는 403, 키 한도)일 때. 계정 오류를 사진 실패로 세면 모든 대상의 시도 횟수가 쌓여 3번 뒤 영구히 건너뛰기 때문입니다.
 - 사진 크기: 10MB 를 넘는 원본은 보내지 않고 실패(`IMAGE_TOO_LARGE`)로 둡니다.
-- 질문지: 특징 `trait-vision-v10`(작업 `photo_trait`), 품종 `breed-vision-v2-open`(작업 `photo_breed`). 같은 사진에 작업마다 2번 묻습니다(사진당 요청 4번, 약 $0.0033).
+- 질문지: 특징 `trait-vision-v10`(작업 `photo_trait`), 품종 `breed-vision-v2-open`(작업 `photo_breed`), 고양이 특징 `cat-trait-vision-v1`(작업 `photo_cat_trait`). 같은 사진에 작업마다 2번 묻습니다(개 믹스견 사진당 요청 4번, 약 $0.0033. 고양이는 2번, 평가에서 약 $0.0007).
 
 ### 13.2 태그와 최종 판정 기준
 
@@ -250,7 +251,13 @@ Gold 모델 결과 테이블은 공고번호 대신 **무엇을 처리했는지*
 | `ear.prick` | 선 귀 | 귀가 끝까지 위로 곧게 섬. 2회 모두 '섬' | O | O |
 | `eye.round` | 둥근 눈매 | 크고 동그란 눈. 2회 모두 '둥글함' | O | O |
 | `eye.sharp` | 날카로운 눈매 | 눈이 가늘고 눈꼬리가 길거나 올라감. 2회 모두 '날카로움' | O | O |
+| `cat_fur.long` | 장모 | 고양이. 털이 확실히 길어 몸이 푹신하고 부풀어 보임(중장모 포함). 2회 모두 '장모' | O | O |
+| `cat_fur.short` | 단모 | 고양이. 털이 짧고 몸에 붙어 몸 윤곽이 보임. 2회 모두 '단모' | O | O |
+| `cat_eye.round` | 둥근 눈 | 고양이. 눈이 크게 열려 홍채 위·아래 경계가 거의 다 보임. 2회 모두 '둥근 눈' | O | O |
+| `cat_eye.almond` | 아몬드형 눈 | 고양이. 위 눈꺼풀이 홍채 윗부분을 덮어 가늘고 눈꼬리가 뾰족함. 2회 모두 '아몬드형' | O | O |
 | `breed.<품종>` | 닮은 품종 | 두 회차 모두 Top3 에 든 품종을 한 행씩 둡니다(`rank`, `similarity` = 두 회차 평균). 평균 유사도 90 이상(강 신호)만 검색에 씁니다 | 강 신호만 | X |
+
+고양이 태그 [2026-12-03, `docs/cat_photo_tags_task_20261203.md`]: 질문지는 실험(`exp/tag-cat-eye-fur`)의 `cat-v4` 문구를 그대로 쓰고(`src/rebom/tagging/cat_trait_tags.py`), 강아지 질문지와 섞지 않습니다. 보기는 털 장모·단모·애매함·판단 어려움, 눈 모양 둥근 눈·아몬드형·애매함·안 보임이며 앞의 두 값만 태그가 됩니다. 무늬·색은 공고 글에서 오므로 사진 태그로 만들지 않습니다. 새끼 여부(`kitten`, 예·아니오·모름)는 태그로 만들지 않고 처리 기록 `detail` 에만 남깁니다(공고 나이는 성묘인데 새끼 사진인 경우를 나중에 찾는 용도). 평가(사람 라벨 1명, 100장씩): 털 전체 일치 74%·94%(1차·2차), 눈매 태그 정확도 76%·84% 이나 blind 20장 기준 9/15 라 70% 중반으로 봅니다.
 
 품종은 모델이 세계의 모든 품종 중에서 자기 지식으로 고릅니다(특징표 없음, 11/17 결정). 3년치 공고 빈도로 고른 62종(`src/rebom/tagging/data/breed_candidates_3y.json`)은 질문지의 참고 목록이고, 모델이 같은 품종을 다르게 쓴 이름(진돗개 → 진도견, 토이푸들 → 푸들 등)을 한 표기로 맞추는 데만 씁니다. 목록 밖 품종은 모델이 쓴 이름 그대로 태그가 됩니다. 같은 품종 안의 크기·계통 차이(푸들·닥스훈트 크기, 저먼 셰퍼드 독 → 셰퍼드 등)만 하나로 묶고, 테리어처럼 품종 그룹으로는 묶지 않습니다. 모델이 쓴 원래 이름은 `detail` 의 `raw_breed` 에 남습니다.
 
@@ -269,6 +276,7 @@ Gold 모델 결과 테이블은 공고번호 대신 **무엇을 처리했는지*
 | 작업 | OK | NO_RESULT | `tag_count` |
 |---|---|---|---|
 | `photo_trait` | 태그 행이 하나 이상 | 2회 답이 맞는 요소가 하나도 없음(태그 행 없음) | 태그 행 수(모두 검색용) |
+| `photo_cat_trait` | 태그 행이 하나 이상 | 2회 답이 맞는 털·눈매가 없음(태그 행 없음) | 태그 행 수(모두 검색용) |
 | `photo_breed` | 강 신호(평균 유사도 90 이상) 품종이 하나 이상 | 강 신호 없음. 두 회차 모두 Top3 에 든 품종이 있으면 검색에 안 쓰는 품종 행(`searchable = false`)은 남아 있음 | 강 신호(검색용) 행 수 |
 
 그 밖의 상태는 아래와 같습니다. 사진 입력 문제 세 가지는 사진 임베딩과 같은 값·같은 `last_error`·`detail` 을 씁니다(공용 로그에서 같은 상황이 같은 값으로 보이게, 11/24).
@@ -281,19 +289,19 @@ Gold 모델 결과 테이블은 공고번호 대신 **무엇을 처리했는지*
 | `BAD_IMAGE` | 이미지로 열리지 않거나 10MB 초과 | 안 함 | 다시 안 함 | `bad_image:<예외 이름>` | `{"s3_key": …}` |
 | `NO_PHOTO` | 사진 없는 공고 (`subject_type = animal`) | 안 함 | 다시 안 함 | 비움 | 비움 |
 
-`OK`·`NO_RESULT` 는 `detail` 을 비웁니다. 키·계정 오류나 해상도 감시로 실행이 멈추면 그 사진은 처리 기록을 남기지 않고 다음 실행에서 다시 부릅니다.
+`OK`·`NO_RESULT` 는 `detail` 을 비웁니다. 단 `photo_cat_trait` 는 두 회차 답(`fur`·`eyes`·`kitten`)을 `detail` 에 남깁니다(새끼 답은 태그가 없어도 남기려고). 키·계정 오류나 해상도 감시로 실행이 멈추면 그 사진은 처리 기록을 남기지 않고 다음 실행에서 다시 부릅니다.
 
 `gold_animal_tag` 칸: `subject_type`, `subject_key`, `tag_code`, `source`(출처: photo 사진 · text 공고 글 · rule 공고 칸. 모델 이름은 넣지 않고 `model`·버전으로 구분, 11/24), `tagger_version`, `task`, `model`, `prompt_version`, `source_hash`(입력 해시, 사진은 sha256), `searchable`, `displayable`, `rank`, `similarity`, `detail`(근거 JSON), `gold_run_id`, `gold_updated_at`.
 
 - 위치: test `s3://rebom-data-559987919299/gold/_test/iceberg/`, prod `s3://rebom-data-559987919299/gold/iceberg/`. 실행 중간 파일(대상 목록)은 `gold/_work_test/photo_tags/<run_id>/targets.json`.
 - 테이블 만들기는 클라우드 리소스를 만드는 일이라 사람이 직접 실행합니다: `python -m rebom.common.gold_catalog --env test --create --profile rebom`. 이미 있는 테이블에는 빠진 칸을 더합니다. 칸이 없으면 새 값이 소리 없이 버려지므로, 칸을 늘린 코드를 돌리기 전에 먼저 실행합니다. `subject_type`·`subject_key` 가 없는 옛 테이블(11/20 이전 `desertion_no` 키)은 칸 추가로 맞추지 않고 멈추며, test 는 `--create --recreate` 로 지우고 다시 만듭니다(옛 행은 버림, prod 는 거부). 파드(노드 역할)는 읽기·쓰기만 합니다.
-- 처리·요청 기록은 임베딩과 같이 쓰는 공용 로그입니다(11-24 결정). 만들 때는 `--group log`, 태그 표는 `--group tagging` 입니다. 사진 태깅은 처리 기록에서 자기 `task`(`photo_trait`·`photo_breed`) 행만 읽습니다.
+- 처리·요청 기록은 임베딩과 같이 쓰는 공용 로그입니다(11-24 결정). 만들 때는 `--group log`, 태그 표는 `--group tagging` 입니다. 사진 태깅은 처리 기록에서 자기 `task`(`photo_trait`·`photo_breed`·`photo_cat_trait`) 행만 읽습니다.
 - 서비스 DB 적재(pgvector 쪽 태그 테이블)는 별도 작업입니다.
 - 이전 버전 보존(2026-11-20 결정): `gold_animal_tag` 는 사진이 바뀌거나 질문지 버전을 올려도 이전 행을 지우지 않습니다. 오래된 버전 정리는 공고·이미지 정리 기준이 정해진 뒤에 따로 합니다.
 - 서비스 DB 에 넣을 행(활성 태그): Silver 에서 공고별 대표 사진을 구해 사진 태그와 잇습니다. 아래 조건을 모두 만족하는 행만 고릅니다.
   1. 공고 `status_group` 이 보호중
   2. 그 공고의 대표 사진(Silver 현재 사진 테이블에서 키가 있는 가장 작은 칸)의 sha256 = 태그의 `subject_key` (`subject_type = photo`)
-  3. `prompt_version` 이 작업별 현재 질문지 버전(`run_photo_tags.VERSIONS`: `photo_trait` = `trait-vision-v10`, `photo_breed` = `breed-vision-v2-open`)
+  3. `prompt_version` 이 작업별 현재 질문지 버전(`run_photo_tags.VERSIONS`: `photo_trait` = `trait-vision-v10`, `photo_breed` = `breed-vision-v2-open`, `photo_cat_trait` = `cat-trait-vision-v1`)
 - 남아 있는 태그: `gold_animal_tag` 는 이전 사진·이전 버전·보호가 끝난 공고의 사진 태그를 지우지 않습니다. 위 조건으로 걸러서 씁니다.
 
 
@@ -745,20 +753,22 @@ python -m rebom.serving.sync activate --version text_embedding@4 --by <이름> -
 보조 필터는 고른 것과 **다른** 값이 확인된 아이만 빼고, 정보가 없는 아이(태깅 전이거나 모델이 답하지 않음, 털색 원문이 비어 있음)는 남긴다.
 
 - **털색** `GET /animals?color=흰색계열,갈색계열`: `service_notice.color_tag`(공고 `colorCd` 를 정제 단계 `cleaning/color.py` 가 파싱한 계열 배열)와 하나라도 겹치면 남긴다. 값은 `흰색계열·검정계열·갈색계열·노랑계열·회색계열·기타`(DBML `color_group`), 밖이면 422. sample 모드는 같은 파서로 `colorCd` 를 읽는다.
-- **털·귀·눈매** `GET /animals?tags=`: 사진 태그(`serving/tags.py` `TAG_SETS`). 범주가 모두 `exclusive` 라 고른 범주에 다른 태그가 붙은 아이는 빼고, 그 범주 태그가 없는 아이는 남긴다. 같은 범주 안은 하나라도 맞으면 맞음. 남은 아이는 모두 맞음(`all`) → 일부 맞음(`some`) → 정보 없음(`unknown`) 순으로 앞에 둔다. 이전(11/23)에는 털만 뺐고 귀·눈매는 순서만 정했다.
+- **털·귀·눈매** `GET /animals?tags=`: 사진 태그(`serving/tags.py` `TAG_SETS`). 고양이 세트는 털(`cat_fur.*`)·눈매(`cat_eye.*`) 두 범주이고 둘 다 `exclusive` 다(2026-12-03 사용자 결정. 지시서는 눈매 정확도가 70% 중반이라 `exclusive` 가 아닌 쪽을 제안했으나 개와 같게 둠). 범주가 모두 `exclusive` 라 고른 범주에 다른 태그가 붙은 아이는 빼고, 그 범주 태그가 없는 아이는 남긴다. 같은 범주 안은 하나라도 맞으면 맞음. 남은 아이는 모두 맞음(`all`) → 일부 맞음(`some`) → 정보 없음(`unknown`) 순으로 앞에 둔다. 이전(11/23)에는 털만 뺐고 귀·눈매는 순서만 정했다.
 - 무늬(`color_pattern`)는 필터로 만들지 않는다(1절).
 
 ### 16.7 검색 API Query Rewrite [2026-12-01, 11/30 작업 지시서 작업 4]
 
 `GET /query/rewrite?text=` 가 검색창 문장을 필터 조건과 남은 문장(`restText`)으로 나눈다(`serving/query_rewrite.py`). 화면은 뽑힌 조건을 탭·조건 칩·사진 태그에 넣고(사용자가 보고 지울 수 있음) 남은 문장으로 `GET /animals?text=` 를 부른다. 남은 문장이 비면 조건만으로 찾는다.
 
-- **뽑는 조건**: 필터 결정표 항목만(12/1 결정). `species`(dog·cat), `regions`(시·도), `sex`(M·F), `neuter`(Y·N), `size`(small·medium·large, 개만), `breeds`(강아지 62종 + 별칭 정규화, 고양이는 보호중 공고 품종 원문, `breed` = 첫 품종), `colors`(털색 계열), `tags`(털·귀·눈매 사진 태그, 개만), `exclude`(원하지 않는 것). 나이·성격·건강·생활환경·'귀염'은 뽑지 않고 남은 문장에 둔다. 목록 밖 값은 버린다.
+- **뽑는 조건**: 필터 결정표 항목만(12/1 결정). `species`(dog·cat), `regions`(시·도), `sex`(M·F), `neuter`(Y·N), `size`(small·medium·large, 개만), `breeds`(강아지 62종 + 별칭 정규화, 고양이는 보호중 공고 품종 원문, `breed` = 첫 품종), `colors`(털색 계열), `tags`(사진 태그. 개는 털·귀·눈매, 고양이는 털·눈매 `cat_*` 코드. 축종이 cat 이면 고양이 코드만, 아니면 개 코드만 남김, v3), `exclude`(원하지 않는 것). 나이·성격·건강·생활환경·'귀염'은 뽑지 않고 남은 문장에 둔다. 목록 밖 값은 버린다.
+- **v4 [2026-12-03, `query-rewrite-v4`]**: 고양이 사진 태그(장모·단모·둥근 눈·아몬드형 눈)를 `tags` 로 뽑는다. 질문지 태그 설명을 강아지·고양이로 나눴고 나머지는 v3 와 같다.
+- **v3 [2026-12-03, `query-rewrite-v3`, PR #142]**: 글 카드 A4(`text_embedding@4`)와 짝. 부정문은 지우지 않고 긍정 표현으로 남은 문장에 둔다(대상 없는 건강 부정은 '건강한'만, 대상 있는 부정은 긍정 말 + `exclude`). 두루뭉술한 말은 A4 카드에 있는 말로만 넓힌다. 크기는 직접 말했을 때만 뽑는다. 바꾼 말은 `changes`(from·to·kind)로 남긴다. 자세한 규칙은 `serving/query_rewrite.py` 머리말.
 - **v2 [2026-12-01, `query-rewrite-v2`]**: 실측(`docs/search_threshold_v0.2_20261201.md`)에서 v1 의 문제를 고쳤다.
   - 구체 색(크림·베이지·초코·치즈 …)은 계열 필터와 함께 남은 문장에도 둔다(공고 털색 원문과 글로 맞춤). 모델이 '기타'로 잡아도 남은 문장의 구체 색으로 계열을 바로잡는다.
   - 품종 `breed_mode`: 품종만 쓰면 `exact`(그 품종만), '같은·처럼·닮은'·믹스견이 붙으면 `similar`(닮은 믹스견까지, `with_similar=true`).
   - 부정 `exclude`: '피부병 없이' → 피부병. 남은 문장에서 빼고, 화면이 `GET /animals?exclude=` 로 보내 순위를 내린다(16.2).
   - 뽑은 조건의 말(지역의 '~에 사는' 포함)은 남은 문장에서 지운다.
 - **사진이 있을 때 [2026-12-01 결정]**: 생김새(품종·털색·털·귀·눈매)는 사진이 대신 본다. 화면은 문장에서 뽑혀도 이 조건을 넣지 않고, 조건 창·태그에서도 고를 수 없게 한다. 일반 조건(지역·성별·중성화·크기)만 쓴다.
-- **모델**: OpenRouter `anthropic/claude-haiku-5.5`, 공급자 `anthropic` 고정(`allow_fallbacks: false`, `require_parameters: true`), 응답은 JSON 스키마 강제(구조화 출력, 모든 칸 필수·`additionalProperties: false`). temperature 등 샘플링 값은 이 모델이 기본값 밖을 거절해 보내지 않고, effort 도 OpenRouter 의 Anthropic 전달 방식을 실제 호출로 확인하기 전까지 보내지 않는다(모델 기본값). 재현용 버전은 응답 `version`(질문지 `query-rewrite-v2`·모델·공급자·effort). 키는 `OPENROUTER_KEY_QUERY_REWRITE` 에 OpenRouter 키 `rebom-search-llm-prod`(검색 LLM 키, 나중의 챗봇도 같이 씀)를 넣는다. 시간 제한 8초, 재시도 없음.
+- **모델**: OpenRouter `anthropic/claude-haiku-5.5`, 공급자 `anthropic` 고정(`allow_fallbacks: false`, `require_parameters: true`), 응답은 JSON 스키마 강제(구조화 출력, 모든 칸 필수·`additionalProperties: false`). temperature 등 샘플링 값은 이 모델이 기본값 밖을 거절해 보내지 않고, effort 도 OpenRouter 의 Anthropic 전달 방식을 실제 호출로 확인하기 전까지 보내지 않는다(모델 기본값). 재현용 버전은 응답 `version`(질문지 `query-rewrite-v4`·모델·공급자·effort). 키는 `OPENROUTER_KEY_QUERY_REWRITE` 에 OpenRouter 키 `rebom-search-llm-prod`(검색 LLM 키, 나중의 챗봇도 같이 씀)를 넣는다. 시간 제한 8초, 재시도 없음.
 - **검색 API 키 나누기 [2026-12-01 결정]**: 검색 LLM(Query Rewrite·챗봇)은 `rebom-search-llm-prod`, 검색 질의 임베딩(이미지·텍스트)은 `rebom-search-embed-prod`. 변수명은 용도 이름으로 둔다(`OPENROUTER_KEY_QUERY_REWRITE`, `OPENROUTER_KEY_SEARCH_EMBED`). 검색 API 의 질의 임베딩(`serving/query_embed.py`)은 `OPENROUTER_KEY_SEARCH_EMBED` 만 쓰고 Gold 임베딩 키(`GEMINI_API_KEY`·Secrets Manager)로 넘어가지 않는다. 배포는 Secret `rebom-search`(`infra/k8s/web/README.md`).
 - **실패**: 키가 없거나 호출 실패·시간 초과·답이 깨지면 200 으로 `source: fallback`, 조건 없이 원문이 `restText` 다. 화면은 원문으로 지금처럼 문장 검색한다.

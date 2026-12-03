@@ -530,6 +530,22 @@
     "value": "eye.sharp"
    },
    {
+    "note": "장모(중장모 포함) · photo_cat_trait · 검색O 화면O",
+    "value": "cat_fur.long"
+   },
+   {
+    "note": "단모 · photo_cat_trait · 검색O 화면O",
+    "value": "cat_fur.short"
+   },
+   {
+    "note": "둥근 눈 · photo_cat_trait · 검색O 화면O",
+    "value": "cat_eye.round"
+   },
+   {
+    "note": "아몬드형 눈 · photo_cat_trait · 검색O 화면O",
+    "value": "cat_eye.almond"
+   },
+   {
     "note": "순함 · text_personality (확률 0.75 이상)",
     "value": "personality.gentle"
    },
@@ -590,12 +606,16 @@
   ],
   "tag_task": [
    {
-    "note": "사진 외형(털·귀·눈매)",
+    "note": "개 사진 외형(털·귀·눈매)",
     "value": "photo_trait"
    },
    {
-    "note": "사진 닮은 품종",
+    "note": "개 사진 닮은 품종 (믹스견만)",
     "value": "photo_breed"
+   },
+   {
+    "note": "고양이 사진 외형(털·눈매), 12/3 추가",
+    "value": "photo_cat_trait"
    },
    {
     "note": "공고 글 성격 (Jev)",
@@ -1039,7 +1059,7 @@
     ],
     "table": "gold_animal_tag"
    },
-   "how": "사진 태그 (photo_trait·photo_breed)",
+   "how": "사진 태그 (photo_trait·photo_breed·photo_cat_trait)",
    "key": "sha256",
    "kind": "link",
    "to": {
@@ -3665,7 +3685,7 @@
     {
      "example": "photo_trait",
      "notNull": true,
-     "note": "작업: photo_trait · photo_breed · image_embedding · text_personality · text_health · text_embedding",
+     "note": "작업: photo_trait · photo_breed · photo_cat_trait · image_embedding · text_personality · text_health · text_embedding",
      "pk": false
     },
     {

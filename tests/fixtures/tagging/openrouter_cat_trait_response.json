@@ -1,0 +1,23 @@
+{
+  "id": "gen-cat-trait-0001",
+  "model": "google/gemini-3.1-flash-lite-20260507",
+  "provider": "Google AI Studio",
+  "choices": [
+    {
+      "finish_reason": "stop",
+      "native_finish_reason": "STOP",
+      "message": {
+        "role": "assistant",
+        "content": "{\"fur\": {\"evidence\": \"털이 길고 꼬리가 풍성하다.\", \"value\": \"장모\"}, \"eyes\": {\"evidence\": \"홍채 윗부분을 위 눈꺼풀이 살짝 덮는다.\", \"value\": \"아몬드형\"}, \"kitten\": \"아니오\"}"
+      }
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 1418,
+    "completion_tokens": 90,
+    "completion_tokens_details": {
+      "reasoning_tokens": 30
+    },
+    "cost": 0.000352
+  }
+}

@@ -11,10 +11,11 @@ from rebom.common.config import DEFAULT_SAMPLE_PATH, DataMode, Settings
 from rebom.serving.app import create_app
 
 SAMPLE_TAGS = DEFAULT_SAMPLE_PATH.with_name("photo_tags.json")
-PROTECTED_DOGS = [
-    r["desertionNo"] for r in json.loads(DEFAULT_SAMPLE_PATH.read_text(encoding="utf-8"))
-    if r.get("upKindCd") == "417000" and r.get("processState") == "보호중"
-]
+PROTECTED_DOGS, PROTECTED_CATS = (
+    [r["desertionNo"] for r in json.loads(DEFAULT_SAMPLE_PATH.read_text(encoding="utf-8"))
+     if r.get("upKindCd") == kind and r.get("processState") == "보호중"]
+    for kind in ("417000", "422400")
+)
 
 
 def app_with_tags(tmp_path, items):
@@ -150,5 +151,37 @@ def test_tag_catalog_per_species(client):
     dog = client.get("/tags").json()
     assert dog["species"] == "dog" and dog == client.get("/tags", params={"species": "dog"}).json()
     cat = client.get("/tags", params={"species": "cat"}).json()
-    assert cat == {"species": "cat", "categories": []}
+    assert cat["species"] == "cat" and [c["key"] for c in cat["categories"]] == ["fur", "eye"]
+    assert {t["code"] for c in cat["categories"] for t in c["tags"]}.isdisjoint(
+        {t["code"] for c in dog["categories"] for t in c["tags"]})
     assert client.get("/tags", params={"species": "etc"}).status_code == 422
+
+
+@pytest.fixture()
+def cat_client(tmp_path):
+    a, b, c, _ = PROTECTED_CATS[:4]
+    return app_with_tags(tmp_path, [
+        {"desertionNo": a, "tags": ["cat_fur.long", "cat_eye.round"]},
+        {"desertionNo": b, "tags": ["cat_fur.short", "cat_eye.almond"]},
+        {"desertionNo": c, "tags": ["cat_fur.long"]},
+    ])
+
+
+def test_cat_catalog_has_fur_and_eye(cat_client):
+    body = cat_client.get("/tags", params={"species": "cat"}).json()
+    assert [(c["key"], c["label"]) for c in body["categories"]] == [("fur", "털"), ("eye", "눈매")]
+    assert [(t["code"], t["label"], t["count"]) for c in body["categories"] for t in c["tags"]] == [
+        ("cat_fur.long", "장모", 2), ("cat_fur.short", "단모", 1),
+        ("cat_eye.round", "둥근 눈", 1), ("cat_eye.almond", "아몬드형 눈", 1)]
+
+
+def test_cat_fur_conflict_is_excluded_and_untagged_cat_stays(cat_client):
+    a, b, c, d = PROTECTED_CATS[:4]
+    got = dict(ranked(cat_client, tags="cat_fur.long", species="cat")[0])
+    assert got[a] == got[c] == "all" and got[d] == "unknown" and b not in got
+
+
+def test_cat_eye_conflict_is_excluded_and_untagged_cat_stays(cat_client):
+    a, b, c, d = PROTECTED_CATS[:4]
+    got = dict(ranked(cat_client, tags="cat_eye.round", species="cat")[0])
+    assert got[a] == "all" and got[c] == got[d] == "unknown" and b not in got

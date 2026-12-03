@@ -8,7 +8,7 @@ Bronze 사진 task(photos_done) 뒤가 아니라 Silver 발행 뒤에 돈다. Si
 실제 처리는 사진 태깅 이미지(ECR rebom/tag-img, infra/docker/tag-img.Dockerfile)가 한다.
 이 파일에는 순서와 호출만 둔다 (AGENTS.md 3번).
 
-  select_targets → python -m rebom.tagging.run_photo_tags select   Silver 에서 보호중 개의 대표 사진을 골라 대상 목록을 S3 에 쓴다
+  select_targets → python -m rebom.tagging.run_photo_tags select   Silver 에서 보호중 개·고양이의 대표 사진을 골라 대상 목록을 S3 에 쓴다
   tag_photos     → python -m rebom.tagging.run_photo_tags run      대상 목록을 읽어 OpenRouter 로 태깅하고 Gold 에 쓴다
 
 - 두 task 는 같은 --run-id(Airflow run_id)를 받는다. 대상 목록 위치는 그 값으로 정해진다
@@ -20,7 +20,7 @@ Bronze 사진 task(photos_done) 뒤가 아니라 Silver 발행 뒤에 돈다. Si
 - silver_as_of 를 주면 select 가 그 날짜(그날 끝, KST) 기준 Silver 스냅샷으로 대상을 고른다. 비우면 현재 Silver.
   MVP v0.1 백필은 2026-11-23 으로 준다(11/24 이후 데이터는 v0.1 에서 다루지 않음, 2026-11-24 결정).
 - max_photos 는 이번 실행의 사진 상한이다. 일일 증분은 1000(기본), 백필은 실행할 때 params 로 0(상한 없음)을 준다.
-  1000장은 약 30분, 백필 약 1만4천 장은 약 6~7시간(사진당 약 1.75초 × 4요청, 동시 4).
+  1000장은 약 30분, 백필 약 1만4천 장은 약 6~7시간(개 사진당 약 1.75초 × 4요청, 동시 4). 고양이는 사진당 2요청이다.
 - concurrency 는 동시에 태깅하는 사진 수다(기본 4). 백필을 빨리 끝낼 때 8 로 준다. 늘려도 비용은 같고,
   파드 메모리(한도 1Gi)와 OpenRouter·AI Studio 요청 한도(429)만 본다.
 - tag_photos 는 유료 호출이라 Airflow 재시도를 끈다(retries=0). 다시 돌리면 끝난 사진은 건너뛰므로 손으로 다시 실행하면 된다.
@@ -42,8 +42,9 @@ from kubernetes.client import models as k8s
 TAG_IMAGE = "559987919299.dkr.ecr.ap-northeast-2.amazonaws.com/rebom/tag-img:develop"
 DATA_BUCKET = "rebom-data-559987919299"
 RUN_ID = "{{ run_id }}"
-# 등록된 작업 버전(2026-11-24 등록). 버전을 올릴 때는 등록 먼저, 그다음 이 값을 바꾼다.
-VERSION_ARGS = ["--version", "photo_trait@1", "--version", "photo_breed@1"]
+# 등록된 작업 버전(개 2026-11-24 등록). photo_cat_trait@1 은 레지스트리에 등록한 뒤 develop 에 머지한다(등록 전이면 select 가 멈춘다).
+# 버전을 올릴 때는 등록 먼저, 그다음 이 값을 바꾼다.
+VERSION_ARGS = ["--version", "photo_trait@1", "--version", "photo_breed@1", "--version", "photo_cat_trait@1"]
 # Silver·Gold 환경 (12/1 prod 전환, rescue_ingest 의 SILVER_ENV·GOLD_ENV 와 같게). 되돌릴 때는 둘 다 "test"
 SILVER_ENV = "prod"
 GOLD_ENV = "prod"
@@ -81,7 +82,7 @@ def tag_task(task_id: str, name: str, arguments: list[str], **kwargs):
 
 with DAG(
     dag_id="photo_tags",
-    description="보호중 개 대표 사진 → 털·귀·눈매·유사 품종 태그 (Gold)",
+    description="보호중 개·고양이 대표 사진 → 개 털·귀·눈매·유사 품종, 고양이 털·눈매 태그 (Gold)",
     schedule=[SILVER_PUBLISH_ASSET],
     start_date=pendulum.datetime(2026, 11, 20, tz="Asia/Seoul"),
     catchup=False,

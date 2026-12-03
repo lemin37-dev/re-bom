@@ -121,7 +121,7 @@ def test_select_and_run_pin_registered_tag_version(sink, monkeypatch):
     target_file = {}
     monkeypatch.setattr(gc, "get_gold_environment", lambda name: env)
     monkeypatch.setattr(rpt, "_clients", lambda args: (catalog, object()))
-    monkeypatch.setattr(rpt, "read_silver", lambda *args: ({"1": True}, [image]))
+    monkeypatch.setattr(rpt, "read_silver", lambda *args: ({"1": rpt.Animal("417000", True)}, [image]))
     monkeypatch.setattr(rpt, "_write_json", lambda path, value, s3: target_file.update(value))
     monkeypatch.setattr(rpt, "_read_json", lambda *args: target_file)
     monkeypatch.setattr(rpt, "fetch_image", lambda *args: b"sample")
@@ -178,7 +178,7 @@ def test_silver_image_table_is_photo_pipeline_table():
     assert not hasattr(env, "photo_table")
 
 
-def test_read_silver_filters_protecting_dogs(tmp_path):
+def test_read_silver_filters_protecting_dogs_and_cats(tmp_path):
     import pyarrow as pa
     from pyiceberg.catalog.sql import SqlCatalog
 
@@ -203,11 +203,13 @@ def test_read_silver_filters_protecting_dogs(tmp_path):
         notice_table = "rebom_silver.notice"
         image_table = "rebom_silver.image"
 
-    dogs, rows = rpt.read_silver(catalog, Env)
-    assert dogs == {"1": True, "4": False}
-    assert {(r["desertion_no"], r["image_slot"]) for r in rows} == {("1", 1), ("1", 2)}
-    targets, no_photo = rpt.select_targets(dogs, rows, [])
-    assert [(t.desertion_nos, t.s3_key, t.sha256) for t in targets] == [(("1",), "k1", "a" * 64)] and no_photo == ["4"]
+    animals, rows = rpt.read_silver(catalog, Env)
+    assert animals == {"1": rpt.Animal("417000", True), "3": rpt.Animal("422400", False), "4": rpt.Animal("417000", False)}
+    assert {(r["desertion_no"], r["image_slot"]) for r in rows} == {("1", 1), ("1", 2), ("3", 1)}
+    targets, no_photo = rpt.select_targets(animals, rows, [])
+    assert [(t.desertion_nos, t.s3_key, t.tasks) for t in targets] == [
+        (("1",), "k1", ("photo_trait", "photo_breed")), (("3",), "k4", ("photo_cat_trait",))]
+    assert no_photo == ["4"]
 
 
 def test_silver_cutoff_date_means_end_of_day_kst():
