@@ -76,7 +76,7 @@ def filters(
     weight_lt: float | None = Query(None, gt=0),
     tags: str | None = Query(
         None, max_length=300,
-        description="사진 태그 코드, 쉼표로 여러 개 (예: ear.drop,fur.fluffy). 고른 범주에 다른 태그가 붙은 아이는 빼고, 태그가 없는 아이는 남겨 맞는 아이 뒤에 둔다",
+        description="사진 태그 코드, 쉼표로 여러 개 (예: ear.drop,fur.fluffy). species 를 주면 그 축종의 태그만 받는다(아니면 422). 고른 범주에 다른 태그가 붙은 아이는 빼고, 태그가 없는 아이는 남겨 맞는 아이 뒤에 둔다",
     ),
     sort: Literal["latest", "notice_end"] = "latest",
     page: int = Query(1, ge=1),
@@ -90,7 +90,7 @@ def filters(
     if unknown_colors:
         raise HTTPException(status_code=422, detail=f"털색 계열이 아닙니다: {', '.join(unknown_colors)}")
     try:
-        tag_groups = parse_tags(tags)
+        tag_groups = parse_tags(tags, species)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from None
     return AnimalQuery(
@@ -244,7 +244,7 @@ def create_app(settings: Settings | None = None,
 
     @app.get("/tags", response_model=TagCatalog, response_model_by_alias=True)
     def list_tags(
-        species: Literal["dog", "cat"] = Query("dog", description="태그 세트를 볼 종. 고양이 태그 세트는 준비 중이라 비어 있다"),
+        species: Literal["dog", "cat"] = Query("dog", description="태그 세트를 볼 종 (강아지 털·귀·눈매, 고양이 털·눈매)"),
         r: AnimalRepository = Depends(repo),
     ) -> TagCatalog:
         return TagCatalog(**catalog(species, r.tag_counts()))
@@ -253,10 +253,13 @@ def create_app(settings: Settings | None = None,
     def rewrite_query(
         request: Request,
         text: str = Query("", max_length=200, description="검색창 문장. 필터 결정표의 조건과 남은 문장으로 나눈다"),
+        species: Literal["dog", "cat"] | None = Query(
+            None, description="지금 검색 탭. 문장에 축종이 없으면 이 축종의 사진 태그·품종·크기로 뽑는다. "
+                              "conditions.species 는 문장에 적힌 축종만(탭을 바꿀 때만 값이 있다)"),
         r: AnimalRepository = Depends(repo),
     ) -> QueryRewriteOut:
         """실패해도 200: source=fallback 이면 조건 없이 원문이 rest_text 다(화면은 그대로 문장 검색)."""
-        out = request.app.state.rewriter.rewrite(text, cat_breeds=r.breed_counts("cat")[0].keys())
+        out = request.app.state.rewriter.rewrite(text, cat_breeds=r.breed_counts("cat")[0].keys(), tab=species)
         return QueryRewriteOut(conditions=RewriteConditions(**asdict(out.conditions)), rest_text=out.rest_text,
                                changes=[RewriteChange.model_validate(c) for c in out.changes],
                                source=out.source, reason=out.reason, version=out.version)

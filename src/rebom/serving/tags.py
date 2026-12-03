@@ -7,10 +7,11 @@
 
 태그는 보조 필터다(2026-11-30 결정, 지시서 7-1). 고른 범주마다(범주 안은 하나라도 맞으면 맞음) 아이의 태그를
 맞음·다름·정보 없음으로 본다. exclusive 범주에서 고른 것과 다른 태그가 붙은 아이는 결과에서 빼고, 태그가 없는 아이는
-남긴다(태깅이 안 됐거나 모델이 답하지 않았을 수 있어서). 남은 아이는 아래 순서로 앞에 둔다.
+남긴다(태깅이 안 됐거나 모델이 답하지 않았을 수 있어서). 검색 탭(species)을 주면 그 축종의 태그만 고를 수 있다(parse_tags).
+남은 아이는 아래 순서로 앞에 둔다.
   all     고른 범주가 모두 맞음
   some    일부 범주만 맞음
-  unknown 고른 범주의 태그가 없음 (태그 없는 아이, 다른 축종 포함)
+  unknown 고른 범주의 태그가 없음 (태그 없는 아이. 탭 없이 찾으면 다른 축종도)
   other   태그는 있는데 고른 것과 다름 (exclusive 가 아닌 범주만. 지금 강아지·고양이 범주는 모두 exclusive)
 """
 from __future__ import annotations
@@ -63,13 +64,19 @@ def selectable() -> list[tag_codes.TagDef]:
     return [tag_codes.TAGS[code] for c in _CATEGORIES for code in c.codes]
 
 
-def parse_tags(text: str | None) -> TagGroups:
-    """'ear.drop,fur.fluffy' → 범주별 묶음. 모르는 코드는 ValueError(코드를 알림)."""
+def parse_tags(text: str | None, species: str | None = None) -> TagGroups:
+    """'ear.drop,fur.fluffy' → 범주별 묶음. 모르는 코드는 ValueError(코드를 알림).
+    species(검색 탭)를 주면 그 축종의 태그만 받는다. 태그 세트가 없는 축종(etc)은 태그를 받지 않는다."""
     codes = [c.strip() for c in (text or "").split(",") if c.strip()]
     known = {t.code for t in selectable()}
     unknown = [c for c in codes if c not in known]
     if unknown:
         raise ValueError(f"모르는 태그: {', '.join(unknown)}")
+    if species is not None:
+        own = {code for c in TAG_SETS.get(species, ()) for code in c.codes}
+        foreign = [c for c in codes if c not in own]
+        if foreign:
+            raise ValueError(f"{species} 탭의 태그가 아닙니다: {', '.join(foreign)}")
     groups: dict[Category, set[str]] = {}
     for code in codes:
         groups.setdefault(_CATEGORY_OF[code], set()).add(code)

@@ -105,7 +105,7 @@ def test_v3_keeps_negation_as_positive_words_and_records_changes():
     assert rw.rest_text == "피부가 건강하고 순하고 사람을 좋아하며 친화적인"
     assert rw.conditions.size == "small" and rw.conditions.exclude == ("피부병",)
     assert [c["kind"] for c in rw.changes] == ["negation", "expansion"]  # 빈 구절·모르는 종류는 버린다
-    assert rw.version["prompt"] == "query-rewrite-v4"
+    assert rw.version["prompt"] == "query-rewrite-v5"
 
 
 def test_v3_prompt_asks_for_changes_and_uses_card_words_only():
@@ -144,4 +144,32 @@ def test_schema_lets_model_answer_cat_photo_tags():
     rw = qr.QueryRewriter(fake).rewrite("장모 고양이")
     enum = fake.requests[0].body()["response_format"]["json_schema"]["schema"]["properties"]["tags"]["items"]["enum"]
     assert {"cat_fur.long", "cat_fur.short", "cat_eye.round", "cat_eye.almond", "fur.fluffy"} <= set(enum)
-    assert rw.conditions.tags == ("cat_fur.long",) and rw.version["prompt"] == "query-rewrite-v4"
+    assert rw.conditions.tags == ("cat_fur.long",) and rw.version["prompt"] == "query-rewrite-v5"
+
+
+@pytest.mark.parametrize("tab, kept", [("cat", ("cat_fur.long",)), ("dog", ("fur.fluffy",)), (None, ("fur.fluffy",))])
+def test_without_species_in_text_tags_follow_the_tab(tab, kept):
+    rw = qr.normalize(answer(None, ["cat_fur.long", "fur.fluffy"]), tab=tab)
+    assert rw.conditions.tags == kept and rw.conditions.species is None  # 탭은 species 로 돌려주지 않는다
+
+
+def test_species_in_text_beats_the_tab():
+    rw = qr.normalize(answer("dog", ["cat_fur.long", "fur.fluffy"]) | {"size": "small"}, tab="cat")
+    assert rw.conditions.species == "dog" and rw.conditions.tags == ("fur.fluffy",) and rw.conditions.size == "small"
+
+
+def test_cat_tab_drops_size_and_keeps_cat_breeds():
+    got = answer(None, []) | {"size": "small", "breeds": ["페르시안"]}
+    rw = qr.normalize(got, CAT_BREEDS, tab="cat")
+    assert rw.conditions.size is None and rw.conditions.breeds == ("페르시안",)
+
+
+def test_tab_is_told_to_the_model_and_passed_by_api():
+    fake = Fake(answer(None, ["cat_fur.long"]))
+    client = TestClient(create_app(Settings(data_mode=DataMode.SAMPLE, _env_file=None), rewriter=qr.QueryRewriter(fake)))
+    body = client.get("/query/rewrite", params={"text": " 털 긴 아이 ", "species": "cat"}).json()
+    assert body["conditions"]["tags"] == ["cat_fur.long"] and body["conditions"]["species"] is None
+    assert fake.requests[0].prompt == "[검색 탭: 고양이]\n털 긴 아이"
+    client.get("/query/rewrite", params={"text": "털 긴 아이"})
+    assert fake.requests[1].prompt == "털 긴 아이"
+    assert "[검색 탭: …]" in qr.SYSTEM

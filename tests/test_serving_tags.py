@@ -91,8 +91,8 @@ def test_untagged_and_other_species_stay_after_matches(client):
     body = client.get("/animals", params={"size": 100, "tags": "ear.drop"}).json()
     assert [i["desertionNo"] for i in body["items"][:2]] == sorted([a, c], key=[i["desertionNo"] for i in body["items"]].index)
     assert {i["desertionNo"] for i in body["items"][:2]} == {a, c}
-    cats = client.get("/animals", params={"size": 100, "tags": "ear.drop", "species": "cat"}).json()
-    assert cats["total"] > 0 and {i["tagMatch"] for i in cats["items"]} == {"unknown"} and cats["matched"] == 0
+    cats = {i["desertionNo"] for i in body["items"]} & set(PROTECTED_CATS)  # 탭이 없으면(보호센터 보기) 고양이도 정보 없음으로 남는다
+    assert cats and {i["tagMatch"] for i in body["items"] if i["desertionNo"] in cats} == {"unknown"}
 
 
 def test_without_tags_no_match_fields(client):
@@ -104,6 +104,16 @@ def test_unknown_or_hidden_tag_is_rejected(client):
     for tags in ("ear.flat", "breed.진도견"):
         res = client.get("/animals", params={"tags": tags})
         assert res.status_code == 422 and tags in res.json()["detail"]
+
+
+@pytest.mark.parametrize("species, tags", [("cat", "fur.fluffy"), ("dog", "cat_fur.long"), ("etc", "ear.drop")])
+def test_tag_from_another_tab_is_rejected(client, species, tags):
+    res = client.get("/animals", params={"species": species, "tags": tags})
+    assert res.status_code == 422 and tags in res.json()["detail"]
+
+
+def test_tag_of_the_tab_is_accepted(client):
+    assert client.get("/animals", params={"species": "cat", "tags": "cat_fur.long,cat_eye.round"}).status_code == 200
 
 
 def test_without_tag_file_search_still_works(tmp_path):

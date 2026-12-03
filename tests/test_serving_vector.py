@@ -211,6 +211,31 @@ def test_closed_notices_get_no_vector_rank(app, db):
     assert "ON vt.desertion_no = n.desertion_no AND n.status_group = 'PROTECTING'" in sql
 
 
+@pytest.mark.parametrize("species, code", [("cat", "422400"), ("dog", "417000")])
+def test_text_and_photo_distances_only_cover_the_tab_species(app, db, species, code):
+    TestClient(app).post("/animals/photo-search", params={"text": "순한 아이", "species": species, "exclude": "입질"},
+                         content=_jpeg(), headers={"Content-Type": "image/png"})
+    sql, args = next(c for c in db.calls if "AS tdist" in c[0])
+    for kind in ("text_embedding t", "image_embedding e"):  # 글·사진·부정 벡터 모두 탭 축종 보호중 공고하고만 거리를 잰다
+        assert kind in sql
+    assert sql.count("WHERE t.version = %s AND s.species_code = %s") == 2  # 글 + 부정(exclude)
+    assert sql.count("WHERE e.version = %s AND s.species_code = %s") == 1
+    assert args.count(code) == 4  # 벡터 3개 + 바깥 필터
+
+
+def test_photo_only_distance_covers_the_tab_species(app, db):
+    TestClient(app).post("/animals/photo-search", params={"species": "cat"}, content=_jpeg(),
+                         headers={"Content-Type": "image/png"})
+    sql, args = next(c for c in db.calls if "AS dist" in c[0])
+    assert "WHERE e.version = %s AND s.species_code = %s" in sql and args[1:3] == ["image_embedding@1", "422400"]
+
+
+def test_without_tab_distance_still_skips_closed_notices(app, db):
+    TestClient(app).get("/animals", params={"text": "온순한 아이"})
+    sql = next(sql for sql, _ in db.calls if "AS tdist" in sql)
+    assert "s.status_group = 'PROTECTING'" in sql and "s.species_code" not in sql
+
+
 def test_missing_query_config_asks_a_human(app, db):
     db.active["text_embedding"] = ("text_embedding@3", None)
     r = TestClient(app).get("/animals", params={"text": "온순한 아이"})
