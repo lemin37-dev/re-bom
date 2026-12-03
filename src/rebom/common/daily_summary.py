@@ -201,6 +201,19 @@ def _gaps(facts: Mapping[str, Any]) -> list[tuple[str, int, int]]:
     return sorted(out)
 
 
+PHOTO_REASON_LABEL = {"not_found": "404", "replaced_not_found": "404", "gave_up": "포기", "download_failed": "받기 오류"}
+
+
+def _photo_reasons(facts: Mapping[str, Any], run_id: Any) -> str:
+    """사진 실패를 사유별로 " (404 48 · 포기 2)" 처럼. 실패가 정상처럼 읽히지 않게 (12/3)."""
+    got: dict[str, int] = {}
+    for f in (facts.get("ops") or {}).get("failures", []):
+        if f.get("stage") == "photo" and (run_id is None or f.get("bronze_run_id") == run_id):
+            label = PHOTO_REASON_LABEL.get(str(f.get("reason_code")), str(f.get("reason_code")))
+            got[label] = got.get(label, 0) + 1
+    return f" ({' · '.join(f'{k} {n(v)}' for k, v in got.items())})" if got else ""
+
+
 def _parts(facts: Mapping[str, Any], now: datetime) -> tuple[list[tuple[bool | None, str, str]], list[str], list[str]]:
     """(매일 보는 것, 오늘 확인할 것, 확인 필요) 세 칸을 만든다. 월요일의 토·일 실행에도 같은 규칙을 쓴다."""
     daily: list[tuple[bool | None, str, str]] = []  # (정상?, 단계, 내용). None 은 판정 없는 줄
@@ -251,7 +264,8 @@ def _parts(facts: Mapping[str, Any], now: datetime) -> tuple[list[tuple[bool | N
     if photo:
         c = (photo.get("stats") or {}).get("counts") or {}
         ok = c.get("to_process") == (c.get("stored") or 0) + (c.get("failed") or 0)
-        daily.append((ok, "사진 수집", f"대상 {n(c.get('to_process'))} → 받음 {n(c.get('stored'))} · 실패 {n(c.get('failed'))}"))
+        why = _photo_reasons(facts, photo.get("bronze_run_id"))
+        daily.append((ok, "사진 수집", f"대상 {n(c.get('to_process'))} → 받음 {n(c.get('stored'))} · 실패 {n(c.get('failed'))}{why}"))
         if c.get("failed"):
             check.append(f"• 사진: 받지 못한 칸 {n(c.get('failed'))} (이전 사진 유지) → Airflow rescue_ingest › rescue_photos")
 

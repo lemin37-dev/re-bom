@@ -210,3 +210,12 @@ def test_airflow_quiet_and_read_error():
 def test_airflow_window_monday_from_friday():
     assert ds.airflow_since(datetime(2026, 12, 7, 9, 20, tzinfo=ds.KST)).day == 4
     assert ds.airflow_since(datetime(2026, 12, 8, 9, 20, tzinfo=ds.KST)).day == 7
+
+
+def test_photo_failures_show_reasons():
+    from rebom.common.daily_summary import _photo_reasons
+    fails = [{"stage": "photo", "bronze_run_id": "r", "reason_code": c}
+             for c in ["not_found"] * 2 + ["replaced_not_found", "gave_up"]]
+    fails.append({"stage": "photo", "bronze_run_id": "old", "reason_code": "not_found"})
+    assert _photo_reasons({"ops": {"failures": fails}}, "r") == " (404 3 · 포기 1)"
+    assert _photo_reasons({"ops": {"failures": []}}, "r") == ""
