@@ -182,3 +182,11 @@ def test_shelter_accepts_several_reg_numbers(client):
 
 def test_places_route_is_not_an_animal_id(client):
     assert client.get("/animals/places").status_code == 200
+
+
+def test_summary_has_color_groups(client):
+    """sample 모드: 털색 계열은 원문 털색에서 정제와 같은 규칙(parse_color_tags)으로 만든다."""
+    from rebom.storage.cleaning.color import parse_color_tags
+
+    for a in client.get("/animals", params={"size": 50}).json()["items"]:
+        assert a["colorGroups"] == list(parse_color_tags(a["color"])[0] or [])

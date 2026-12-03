@@ -123,7 +123,7 @@ def test_text_search_embeds_query_and_ranks_by_similarity(app, db, no_fill):
 def test_without_text_keeps_plain_listing(app, db):
     body = TestClient(app).get("/animals").json()
     assert all(i["similarity"] is None for i in body["items"])
-    assert not any("embedding" in sql for sql, _ in db.calls)
+    assert not any("<=>" in sql for sql, _ in db.calls)  # 벡터 거리 비교 없음 (한 줄 소개는 text_embedding.card_text 를 읽기만 함)
 
 
 def test_photo_search_uses_current_photo_slots(app, db):

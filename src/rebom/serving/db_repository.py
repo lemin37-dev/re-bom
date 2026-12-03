@@ -31,7 +31,7 @@ VISIBLE = "(n.status_group = 'PROTECTING' OR (n.visible_until IS NOT NULL AND n.
 NOTICE_FIELDS = (
     "desertion_no", "notice_no", "status_group", "process_state_raw", "closure_reason_code", "species_code",
     "species_name", "breed_name_raw", "breed_full_name_raw", "sex_code", "neuter_code", "birth_year", "weight_raw",
-    "weight_kg", "color_raw", "special_mark", "sfe_soci", "sfe_health", "health_chk", "vaccination_chk", "happen_date",
+    "weight_kg", "color_raw", "color_tag", "special_mark", "sfe_soci", "sfe_health", "health_chk", "vaccination_chk", "happen_date",
     "happen_place", "org_name", "notice_start_date", "notice_end_date", "care_reg_no", "care_name", "care_tel",
     "care_address", "synced_at",
 )
@@ -98,6 +98,7 @@ def to_raw(row: dict[str, Any], photos: Sequence[dict[str, Any]], image_base: st
         "_birthYear": int(row["birth_year"]) if row.get("birth_year") is not None else None,
         "_ageYears": years,
         "_ageLabel": None if years is None else ("1살 미만" if years == 0 else f"{years}살"),
+        "_colorGroups": list(row.get("color_tag") or []),
         "_weightKg": float(row["weight_kg"]) if row.get("weight_kg") is not None else None,
         "_isProtected": row.get("status_group") == "PROTECTING",
         "_photos": [url(p["serving_s3_key"]) for p in photos],
@@ -177,6 +178,7 @@ class DbRepository:
         self._lock = threading.Lock()
         self._image_base = image_base_url
         self._today = today
+        self._card_text: bool | None = None  # text_embedding.card_text(011) 가 있는지. 처음 한 번 본다
 
     def _rows(self, sql: str, args: Sequence[Any] = ()) -> list[dict[str, Any]]:
         import psycopg
@@ -216,6 +218,21 @@ class DbRepository:
                 found[r["desertion_no"]].add(r["tag_code"])
         return {no: frozenset(v) for no, v in found.items()}
 
+    def _intros(self, nos: Sequence[str]) -> dict[str, str]:
+        """공고 → 한 줄 소개 = 활성 글 임베딩 버전의 카드 본문(text_embedding.card_text, 011). 칸이 없거나 비면 빠진다."""
+        if not nos:
+            return {}
+        if self._card_text is None:
+            self._card_text = bool(self._rows(
+                "SELECT 1 FROM information_schema.columns WHERE table_schema = current_schema() "
+                "AND table_name = 'text_embedding' AND column_name = 'card_text'"))
+        if not self._card_text:
+            return {}
+        rows = self._rows("SELECT t.desertion_no, t.card_text FROM text_embedding t "
+                          "JOIN active_version a ON a.task = 'text_embedding' AND t.version = a.version "
+                          "WHERE t.desertion_no = ANY(%s) AND t.card_text IS NOT NULL", [list(nos)])
+        return {r["desertion_no"]: r["card_text"] for r in rows}
+
     def _notices(self, nos: Sequence[str]) -> list[dict[str, Any]]:
         """nos 순서대로 raw dict (보이는 공고만)."""
         if not nos:
@@ -224,7 +241,11 @@ class DbRepository:
         rows = {r["desertion_no"]: r for r in self._rows(
             f"SELECT {_SELECT} FROM service_notice n WHERE n.desertion_no = ANY(%s) AND {VISIBLE}", [list(nos)])}
         photos = self._photos(list(rows))
-        return [to_raw(rows[no], photos.get(no, []), self._image_base, today) for no in nos if no in rows]
+        intros = self._intros(list(rows))
+        out = [to_raw(rows[no], photos.get(no, []), self._image_base, today) for no in nos if no in rows]
+        for r in out:
+            r["_intro"] = intros.get(r["desertionNo"])
+        return out
 
     # ---- AnimalRepository ----
 

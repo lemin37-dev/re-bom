@@ -20,6 +20,8 @@ export type ApiAnimal = {
   speciesCode: string | null
   breed: string | null
   color: string | null
+  /** 털색 계열 (흰색계열 · 검정계열 · 갈색계열 · 노랑계열 · 회색계열 · 기타). 털색 필터와 같은 값. 없으면 빈 배열 */
+  colorGroups?: string[]
   sex: 'M' | 'F' | 'Q' | null
   neutered: 'Y' | 'N' | 'U' | null
   ageText: string | null
@@ -35,6 +37,8 @@ export type ApiAnimal = {
   state: string | null
   isProtected: boolean
   specialMark: string | null
+  /** 한 줄 소개: 활성 글 임베딩 버전의 카드 글(털색·성격·생김새·건강·특징·크기, LLM 정리). 카드가 없으면 null 이거나 키가 없음 */
+  intro?: string | null
   thumbnail: string | null
   photos: string[]
   happenDate: string | null
@@ -229,7 +233,9 @@ export function toAnimal(a: ApiAnimal): Animal {
     weightLabel: a.weightKg !== null ? `${a.weightKg}kg` : '체중 미상',
     size: SIZE[a.size ?? ''] ?? null,
     color,
+    colorGroups: a.colorGroups ?? [],
     care: a.neutered ? NEUTER[a.neutered] : NEUTER.U,
+    neutered: a.neutered ?? 'U',
     state: a.state ?? '',
     protectedNow: a.isProtected,
     happenDate: a.happenDate,
@@ -239,6 +245,7 @@ export function toAnimal(a: ApiAnimal): Animal {
     center: a.shelter.name || '보호소 미기재',
     shelter: a.shelter,
     quote: a.specialMark || '',
+    intro: a.intro || '',
     photos: a.photos,
     photoTags: a.photoTags ?? [],
     tagMatch: a.tagMatch ?? null,
