@@ -30,8 +30,8 @@ tag_texts 가 성공하면 Asset(TEXT_TAGS_ASSET)이 갱신돼 after_tagging DAG
 - 동시에 두 개가 돌면 같은 글을 두 번 부르므로 max_active_runs=1. 전체·버전 변경 실행과 증분이 겹치지 않는다.
 - OpenRouter 키는 K8s Secret rebom-tag-jev-prod(네임스페이스 rebom-tag-jev)의 OPENROUTER_KEY_TAG_JEV 를 환경변수로 받는다.
 - S3·Glue 권한은 노드 역할(인스턴스 프로파일)로 받는다. AWS 키 없음.
-- 운영 기록(/ops) 연결은 다음 단계에서 한다. 같은 rescue_ingest 실행의 sync_tag 는 이 DAG 를 기다리지 않아,
-  새 태그는 다음 실행의 sync_tag 가 RDS 에 반영한다.
+- 운영 기록(/ops) 연결은 다음 단계에서 한다. 새 태그는 tag_texts 가 성공하면(사진 태깅도 성공한 경우)
+  after_tagging DAG 가 글 임베딩 뒤 RDS 에 반영한다.
 """
 from __future__ import annotations
 

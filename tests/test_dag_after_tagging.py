@@ -116,7 +116,7 @@ def test_sync_routes_use_latest_publish_and_order():
         assert tasks[t][2] == tasks[t][4] == "prod"
     src = DAG_FILE.read_text(encoding="utf-8")
     assert 'cmds=["python", "-m", "rebom.serving.sync"]' in src
-    assert "rds_sync_enabled >> sync_tag" in src
+    assert "[rds_sync_enabled, embed_text] >> sync_tag" in src  # 태깅 → 글 임베딩 → RDS (12/3)
     assert "[rds_sync_enabled, embed_text] >> sync_text_vector" in src
     assert "rds_sync_enabled >> embed_text" not in src  # RDS 스위치가 꺼져도 Gold 글 임베딩은 돈다
 
