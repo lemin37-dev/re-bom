@@ -50,6 +50,16 @@ def test_embedding_counts_sum_all_runs():
     assert "✅ *사진 벡터*  68 → 68 (2번 실행 합계)" in text
 
 
+def test_text_cards_count_only_summary_version():
+    """글 카드 수는 요약 버전(@3)만. 다른 버전 시험 실행은 수에서 빼고 비용에는 넣는다 (12/3)."""
+    f = facts()
+    f["ops"]["stages"].append({"stage": "gold_text_embedding", "started_at": "c", "output_count": 6200,
+                               "stats": {"version": "text_embedding@4", "cost_usd": 0.05}})
+    text = ds.build(f, now=NOW)
+    assert "오늘 바뀐 카드 2,230 (2번 실행 합계)" in text
+    assert "$0.088" in text
+
+
 def test_old_tag_file_is_not_shown_as_today():
     """targets.json 이 오늘 것이 아니면 어제 숫자 대신 '오늘 실행 없음' (12/3)."""
     text = ds.build(facts(photo_tags={"targets": 1341, "_written_kst": "20261202"},
@@ -62,6 +72,15 @@ def test_old_tag_file_is_not_shown_as_today():
 def test_old_canary_goes_to_check():
     text = ds.build(facts(canary={"ok": True, "min_cosine": 1.0, "_written_kst": "20261201"}), now=NOW)
     assert "오늘 기준 사진 점검 기록 없음 (마지막 12/01)" in text
+
+
+def test_pending_cards_goes_to_check():
+    """embed_text 계획(쓰기 없음)에 다시 만들 카드가 남으면 오늘 확인할 것 (12/3: 185개)."""
+    ok = ds.build(facts(pending_cards={"planned": 0, "cards": 18504}), now=NOW)
+    assert "✅ *글 카드·벡터*" in ok and "반영 대기 0" in ok
+    text = ds.build(facts(pending_cards={"planned": 185, "cards": 18504}), now=NOW)
+    assert "⚠️ *글 카드·벡터*" in text and "반영 대기 185" in text
+    assert "• 글 카드: 태그가 바뀌었는데 벡터에 안 들어간 카드 185 (태깅보다 먼저 임베딩됐을 수 있음) → Airflow after_tagging 손 실행" in text
 
 
 def test_missing_stage_is_flagged_not_dropped():

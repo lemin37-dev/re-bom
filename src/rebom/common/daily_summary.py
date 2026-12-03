@@ -100,6 +100,21 @@ def coverage(catalog, silver_env: str, gold_env: str) -> dict[str, int]:
     return {"protecting": len(protecting), "missing_vector": len(protecting - vec), "closed_vector": len(vec - protecting)}
 
 
+def pending_cards(s3, catalog, bucket: str, gold_env: str) -> dict[str, Any]:
+    """지금 embed_text 를 돌리면 다시 만들 글 카드 수 (12/3).
+    after_tagging 과 같은 명령을 --write 없이(계획만) 부른다. 임베딩 API·LLM 호출·Gold 쓰기 없음.
+    0 보다 크면 태그(사진·글)가 바뀌었는데 글 벡터에 아직 안 들어간 카드가 있다는 뜻
+    (12/3: after_tagging 이 사진 태깅보다 먼저 시작해 185개 누락)."""
+    from rebom.common.gold_catalog import get_gold_environment
+    from rebom.common.silver_input import load_ready
+    from rebom.embedding import text_batch
+
+    published = load_ready(s3, bucket, PUBLISH_PREFIX, "latest")
+    r = text_batch.run(catalog, get_gold_environment(gold_env), None, TEXT_EMBEDDING_VERSION,
+                       limit=1_000_000, write=False, published=published)
+    return {"planned": r["planned"], "cards": r["cards"]}
+
+
 def collect(s3, catalog, bucket: str, silver_env: str, gold_env: str, run_id: str | None = None) -> dict[str, Any]:
     from rebom.common import ops_summary
 
@@ -124,6 +139,7 @@ def collect(s3, catalog, bucket: str, silver_env: str, gold_env: str, run_id: st
     _guard(facts, "canary", lambda: _latest_json(s3, bucket, CANARY_PREFIX, ".json"))
     if catalog is not None:
         _guard(facts, "coverage", lambda: coverage(catalog, silver_env, gold_env))
+        _guard(facts, "pending_cards", lambda: pending_cards(s3, catalog, bucket, gold_env))
     return facts
 
 
@@ -135,9 +151,11 @@ def _stage(facts: Mapping[str, Any], name: str) -> Mapping[str, Any] | None:
     return max(rows, key=lambda s: str(s.get("started_at") or "")) if rows else None
 
 
-def _total(facts: Mapping[str, Any], name: str) -> dict[str, int] | None:
-    """임베딩은 같은 수집 실행의 모든 실행을 더한다 (12/3: 다시 돈 실행이 0 이면 마지막만 보면 0 으로 보임)."""
-    rows = [s for s in (facts.get("ops") or {}).get("stages", []) if s.get("stage") == name]
+def _total(facts: Mapping[str, Any], name: str, version: str | None = None) -> dict[str, int] | None:
+    """임베딩은 같은 수집 실행의 모든 실행을 더한다 (12/3: 다시 돈 실행이 0 이면 마지막만 보면 0 으로 보임).
+    version 을 주면 그 버전만 (12/3: 글 카드 @3 운영과 @4 시험 실행이 섞여 6,545 로 보임). 비용은 버전 구분 없이 _cost."""
+    rows = [s for s in (facts.get("ops") or {}).get("stages", []) if s.get("stage") == name
+            and (version is None or (s.get("stats") or {}).get("version") in (None, version))]
     if not rows:
         return None
     return {k: sum(int(s.get(k) or 0) for s in rows) for k in ("input_count", "output_count")} | {"runs": len(rows)}
@@ -244,7 +262,7 @@ def build(facts: Mapping[str, Any], *, now: datetime | None = None, manual: bool
             check.append(f"• 사진 태깅: 상한 {n(PHOTO_TAG_LIMIT)}장 도달, 약 {n(tg - PHOTO_TAG_LIMIT)}장 남음(추정) → Airflow photo_tags › tag_photos")
 
     # 임베딩·벡터
-    te, ie = _total(facts, "gold_text_embedding"), _total(facts, "gold_image_embedding")
+    te, ie = _total(facts, "gold_text_embedding", TEXT_EMBEDDING_VERSION), _total(facts, "gold_image_embedding")
     if te or cov:
         line = ""
         if cov.get("protecting") is not None:
@@ -256,7 +274,13 @@ def build(facts: Mapping[str, Any], *, now: datetime | None = None, manual: bool
             line += f" · 오늘 바뀐 카드 {n(te['output_count'])}" + (f" ({te['runs']}번 실행 합계)" if te["runs"] > 1 else "")
         else:
             line += " · 임베딩 실행 기록 없음"
-        daily.append((not cov.get("missing_vector") and te is not None, "글 카드·벡터", line.lstrip(" ·")))
+        left = (facts.get("pending_cards") or {}).get("planned")
+        if isinstance(left, int):
+            line += f" · 반영 대기 {n(left)}"
+            if left:
+                check.append(f"• 글 카드: 태그가 바뀌었는데 벡터에 안 들어간 카드 {n(left)} "
+                             "(태깅보다 먼저 임베딩됐을 수 있음) → Airflow after_tagging 손 실행")
+        daily.append((not cov.get("missing_vector") and te is not None and not left, "글 카드·벡터", line.lstrip(" ·")))
     if ie:
         daily.append((ie["input_count"] == ie["output_count"], "사진 벡터", f"{n(ie['input_count'])} → {n(ie['output_count'])}"
                       + (f" ({ie['runs']}번 실행 합계)" if ie["runs"] > 1 else "")))
