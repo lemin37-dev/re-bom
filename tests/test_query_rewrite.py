@@ -105,7 +105,7 @@ def test_v3_keeps_negation_as_positive_words_and_records_changes():
     assert rw.rest_text == "피부가 건강하고 순하고 사람을 좋아하며 친화적인"
     assert rw.conditions.size == "small" and rw.conditions.exclude == ("피부병",)
     assert [c["kind"] for c in rw.changes] == ["negation", "expansion"]  # 빈 구절·모르는 종류는 버린다
-    assert rw.version["prompt"] == "query-rewrite-v3"
+    assert rw.version["prompt"] == "query-rewrite-v4"
 
 
 def test_v3_prompt_asks_for_changes_and_uses_card_words_only():
@@ -121,3 +121,27 @@ def test_api_returns_v3_changes():
     body = client.get("/query/rewrite", params={"text": "피부병 없고 아이 있는 집에서 키울 작은 강아지"}).json()
     assert body["changes"][0] == {"from": "피부병 없고", "to": "피부가 건강하고", "kind": "negation"}
     assert body["conditions"]["exclude"] == ["피부병"] and body["conditions"]["size"] == "small"
+
+
+def answer(species, tags):
+    return {"species": species, "regions": [], "sex": None, "neuter": None, "size": None, "breeds": [],
+            "breed_mode": None, "colors": [], "tags": tags, "exclude": [], "changes": [], "rest_text": ""}
+
+
+def test_cat_keeps_only_cat_photo_tags():
+    rw = qr.normalize(answer("cat", ["cat_fur.long", "fur.fluffy", "cat_eye.almond", "eye.round"]))
+    assert rw.conditions.tags == ("cat_fur.long", "cat_eye.almond")
+
+
+@pytest.mark.parametrize("species", ["dog", None])
+def test_dog_or_unknown_species_keeps_only_dog_photo_tags(species):
+    rw = qr.normalize(answer(species, ["cat_fur.short", "fur.short", "cat_eye.round", "ear.prick"]))
+    assert rw.conditions.tags == ("fur.short", "ear.prick")
+
+
+def test_schema_lets_model_answer_cat_photo_tags():
+    fake = Fake(answer("cat", ["cat_fur.long"]))
+    rw = qr.QueryRewriter(fake).rewrite("장모 고양이")
+    enum = fake.requests[0].body()["response_format"]["json_schema"]["schema"]["properties"]["tags"]["items"]["enum"]
+    assert {"cat_fur.long", "cat_fur.short", "cat_eye.round", "cat_eye.almond", "fur.fluffy"} <= set(enum)
+    assert rw.conditions.tags == ("cat_fur.long",) and rw.version["prompt"] == "query-rewrite-v4"

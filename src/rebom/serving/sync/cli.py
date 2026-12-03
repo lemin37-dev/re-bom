@@ -10,7 +10,7 @@
 - notice_status: Silver 공고 완료 기록(가장 늦은 run_id, 또는 --run-id)의 공고 스냅샷 + 보호소 표 → service_notice.
 - photo_vector: READY 발행(가장 큰 순번, 또는 --publish-id)의 사진 스냅샷 → service_notice_photo, 그다음
   활성 image_embedding 버전의 Gold 벡터 → image_embedding.
-- tag: 활성 태그 작업(photo_trait·photo_breed·text_personality·text_health 중 active_version 에 있는 것)의 Gold 태그 →
+- tag: 활성 태그 작업(photo_trait·photo_breed·photo_cat_trait·text_personality·text_health 중 active_version 에 있는 것)의 Gold 태그 →
   service_notice_tag. 대표 사진은 RDS service_notice_photo 에서 고르므로 같은 발행의 photo_vector 가 먼저 끝나 있어야 한다.
 - text_vector: 활성 text_embedding 버전의 Gold 글 벡터 → text_embedding.
 - 활성 버전은 RDS active_version 을 시작할 때 한 번 읽고, Gold 레지스트리의 설정 해시와 같아야 쓴다. 없는 작업은 건너뛴다.
@@ -42,7 +42,7 @@ from rebom.serving.sync import db, inputs, plan
 
 DATA_BUCKET = "rebom-data-559987919299"
 PHOTO_FIELDS = ("desertion_no", "image_slot", "original_s3_key", "serving_s3_key", "thumb_s3_key", "sha256")
-TAG_TASKS = ("photo_trait", "photo_breed", "text_personality", "text_health")
+TAG_TASKS = ("photo_trait", "photo_breed", "photo_cat_trait", "text_personality", "text_health")
 TEXT_TAG_TASKS = ("text_personality", "text_health")
 VECTOR_TASKS = ("image_embedding", "text_embedding")
 ROUTE_OF = {"image_embedding": "photo_vector", "text_embedding": "text_vector", **{t: "tag" for t in TAG_TASKS}}

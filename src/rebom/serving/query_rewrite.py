@@ -1,8 +1,8 @@
-"""사용자 입력 Query Rewrite v3 (2026-12-03): 문장 → 필터 조건 + 감점할 것 + 남은 문장(카드 말로 다듬음).
+"""사용자 입력 Query Rewrite v4 (2026-12-03): 문장 → 필터 조건 + 감점할 것 + 남은 문장(카드 말로 다듬음).
 
 뽑는 조건은 필터 결정표에 있는 항목뿐이다(12/1 결정): 축종 · 지역(시·도) · 성별 · 중성화 · 크기(개) · 품종 · 털색 ·
-털·귀·눈매(사진 태그). 나이·성격·건강·'귀염' 같은 표현은 조건으로 뽑지 않고 남은 문장에 둔다. 남은 문장은 글 벡터
-검색에 쓰고, 비면 필터 결과만 본다.
+사진 태그(개 털·귀·눈매, 고양이 털·눈매). 나이·성격·건강·'귀염' 같은 표현은 조건으로 뽑지 않고 남은 문장에 둔다.
+남은 문장은 글 벡터 검색에 쓰고, 비면 필터 결과만 본다.
 
 v1(query-rewrite-v1) 에서 바꾼 것 (12-01 실측, docs/search_threshold_v0.2_20261201.md):
 - 구체 색(크림·베이지·초코·치즈 …)은 계열 필터와 함께 남은 문장에도 둔다. v1 은 '크림색'을 '기타' 계열로 뽑고 글에서 지워
@@ -19,6 +19,10 @@ v2 에서 바꾼 것 (12-02 실험실 /a4 평가 · 팀 확정, 글 카드 A4 = 
 - 두루뭉술한 말('집에서 키우기 좋은', '아이 있는 집')은 A4 카드에 실제로 있는 말로만 넓힌다.
 - 크기는 사용자가 직접 말했을 때만 필터로 뽑고 남은 문장에서 지운다. 생활환경 말로 크기를 짐작하지 않는다
   (선호 크기 가산점 β 는 넣지 않음, 12-02 결정). 바꾼 말은 changes 로 남긴다.
+
+v3 에서 바꾼 것 (12-03, 고양이 사진 태그 docs/cat_photo_tags_task_20261203.md):
+- 고양이 사진 태그(장모·단모·둥근 눈·아몬드형 눈)를 tags 로 뽑는다. 사진 태그는 축종마다 따로라 고양이면 고양이 코드만,
+  아니면(개·축종 없음) 강아지 코드만 남긴다. 나머지는 v3 와 같다.
 
 모델은 OpenRouter 의 Claude Haiku 5.5, 공급자 anthropic 고정(대체 공급자 없음, require_parameters)이고 응답은 JSON 스키마로
 강제한다(구조화 출력). 이 모델은 temperature 등 샘플링 값을 기본값 밖으로 보내면 거절하므로 보내지 않는다. 그래서 재현용
@@ -37,7 +41,7 @@ from rebom.tagging import breed_tags
 
 log = logging.getLogger(__name__)
 
-PROMPT_VERSION = "query-rewrite-v3"
+PROMPT_VERSION = "query-rewrite-v4"
 MODEL = "anthropic/claude-haiku-5.5"
 PROVIDER = "anthropic"
 EFFORT = None  # OpenRouter 가 Anthropic 에 effort 를 어떻게 넘기는지 실제 호출로 확인하기 전까지 보내지 않는다(모델 기본값)
@@ -52,6 +56,7 @@ SIDO = ("서울", "경기", "인천", "강원", "충북", "충남", "대전", "�
 SIZES = ("small", "medium", "large")  # 소형 10kg 미만 · 중형 10~25kg · 대형 25kg 이상 (serving/derive.py size)
 COLOR_GROUPS = ("흰색계열", "검정계열", "갈색계열", "노랑계열", "회색계열", "기타")
 DOG_TAGS = tuple(code for c in TAG_SETS["dog"] for code in c.codes)
+CAT_TAGS = tuple(code for c in TAG_SETS["cat"] for code in c.codes)
 # 구체 색: 계열 필터로 옮기고 남은 문장에도 둔다(공고 털색 원문과 글로 맞춤)
 COLOR_SHADES = {
     "흰색계열": ("크림", "아이보리", "미색"),
@@ -77,7 +82,7 @@ class Conditions:
     size: str | None = None  # small / medium / large (개만)
     breed: str | None = None  # 첫 품종 (화면 호환: 조건 창은 품종 하나)
     colors: tuple[str, ...] = ()  # 털색 계열
-    tags: tuple[str, ...] = ()  # 사진 태그 코드 (털·귀·눈매, 개만)
+    tags: tuple[str, ...] = ()  # 사진 태그 코드. 고양이면 고양이 코드(털·눈매)만, 아니면 강아지 코드(털·귀·눈매)만
     breeds: tuple[str, ...] = ()  # 강아지 62종 이름 또는 고양이 공고 품종
     breed_mode: str | None = None  # exact(그 품종만) / similar(닮은 믹스견까지). 품종이 없으면 None
     exclude: tuple[str, ...] = ()  # 원하지 않는 것 (부정: '피부병 없이' → 피부병). 검색이 순위를 내린다
@@ -112,7 +117,7 @@ SCHEMA = {
         "breeds": {"type": "array", "items": {"type": "string"}},
         "breed_mode": _nullable_enum(("exact", "similar")),
         "colors": {"type": "array", "items": {"type": "string", "enum": list(COLOR_GROUPS)}},
-        "tags": {"type": "array", "items": {"type": "string", "enum": list(DOG_TAGS)}},
+        "tags": {"type": "array", "items": {"type": "string", "enum": [*DOG_TAGS, *CAT_TAGS]}},
         "exclude": {"type": "array", "items": {"type": "string"}},
         "changes": {"type": "array", "items": {
             "type": "object", "additionalProperties": False, "required": ["from", "to", "kind"],
@@ -142,8 +147,11 @@ SYSTEM = f"""유기동물 입양 검색창에 사용자가 쓴 문장을 검색 
   - 갈색계열: 베이지, 초코, 쵸코, 초콜릿, 고동
   - 노랑계열: 살구, 치즈, 골드, 금색, 인절미, 호피, 브린들, 겨자, 레몬
   - 회색계열: 실버
-- tags: 강아지 생김새. fur.fluffy 복슬복슬·장모, fur.short 짧은 털, ear.drop 늘어진 귀, ear.semi 반쯤 선 귀, ear.prick 선 귀·쫑긋,
-  eye.round 둥근 눈, eye.sharp 날카로운 눈매
+- tags: 사진으로 본 생김새. species 가 cat 이면 고양이 코드만, 아니면 강아지 코드만 쓴다.
+  - 강아지 생김새: fur.fluffy 복슬복슬·장모, fur.short 짧은 털, ear.drop 늘어진 귀, ear.semi 반쯤 선 귀, ear.prick 선 귀·쫑긋,
+    eye.round 둥근 눈, eye.sharp 날카로운 눈매
+  - 고양이 생김새: cat_fur.long 장모·긴 털, cat_fur.short 단모·짧은 털, cat_eye.round 둥근 눈,
+    cat_eye.almond 아몬드형 눈·아몬드 눈
 
 부정문 (지우지 않고 긍정 표현으로 남은 문장에 둔다):
 - 대상을 말하지 않은 건강 부정('건강에 이상이 없는', '아프지 않은', '질병이 없는', '병 없는')
@@ -207,7 +215,7 @@ def normalize(answer: dict, cat_breeds: Collection[str] = ()) -> Rewrite:
         size=pick(answer.get("size"), SIZES) if species != "cat" else None,
         breed=breeds[0] if breeds else None,
         colors=tuple(colors),
-        tags=many(answer.get("tags"), DOG_TAGS) if species != "cat" else (),
+        tags=many(answer.get("tags"), CAT_TAGS if species == "cat" else DOG_TAGS),
         breeds=breeds,
         breed_mode=(pick(answer.get("breed_mode"), ("exact", "similar")) or "similar") if breeds else None,
         exclude=tuple(dict.fromkeys(str(x).strip() for x in (answer.get("exclude") or ()) if str(x).strip()))[:5],

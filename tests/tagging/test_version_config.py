@@ -4,7 +4,7 @@ import json
 import pytest
 
 from rebom.common.gold_version_registry import canonical_config
-from rebom.tagging import breed_tags, trait_tags, version_config as vc
+from rebom.tagging import breed_tags, cat_trait_tags, trait_tags, version_config as vc
 
 
 def test_config_is_stable_and_registrable():
@@ -38,3 +38,19 @@ def test_cli_prints_registration_json(capsys):
 def test_unknown_task_rejected():
     with pytest.raises(ValueError):
         vc.runtime_config("photo_ear")
+
+
+def test_dog_trait_config_unchanged_by_cat_task():
+    """photo_trait@1 은 등록된 해시 그대로여야 실행된다(고양이 작업을 더하기 전 값)."""
+    assert canonical_config(vc.runtime_config(trait_tags.TASK))[1] == (
+        "76cbc1aafe143081b2cf905dd931c80e166aec500ffa76606cd8adf2b37c6a3b")
+
+
+def test_cat_trait_config_uses_same_model_and_its_own_prompt(capsys):
+    cat, dog = vc.runtime_config(cat_trait_tags.TASK), vc.runtime_config(trait_tags.TASK)
+    assert cat["prompt_version"] == "cat-trait-vision-v1" and cat["prompt_sha256"] != dog["prompt_sha256"]
+    assert cat["postprocess"] == {"rule": "two-run-agree", "repeats": 2}
+    same = ("model_id", "provider", "media_resolution", "reasoning_effort", "temperature", "preprocess_version")
+    assert {k: cat[k] for k in same} == {k: dog[k] for k in same}
+    assert vc.main(["--task", cat_trait_tags.TASK]) == 0
+    assert json.loads(capsys.readouterr().out) == cat

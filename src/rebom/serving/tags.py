@@ -2,8 +2,8 @@
 
 화면은 강아지·고양이를 먼저 고르고 그 종의 태그 세트를 보여 준다. 고를 수 있는 태그와 범주는 아래 TAG_SETS 표만 따른다.
 태그 코드·이름은 사진 태거(rebom.tagging.tag_codes)와 같은 사전을 쓴다. 품종 태그는 화면에 보이지 않는 태그라 표에
-넣지 않는다(docs/data_contract.md 13.2, 11/17 결정). 고양이 태그는 고양이 특성에 맞게 따로 만들 예정이다. 그때 tag_codes 에
-코드를 더하고(강아지 코드와 겹치지 않게) TAG_SETS["cat"] 에 범주를 채우면 된다.
+넣지 않는다(docs/data_contract.md 13.2, 11/17 결정). 고양이 태그(털·눈매, 2026-12-03)는 고양이 질문지로 따로 붙이고
+코드가 cat_ 으로 시작해 강아지 코드와 겹치지 않는다.
 
 태그는 보조 필터다(2026-11-30 결정, 지시서 7-1). 고른 범주마다(범주 안은 하나라도 맞으면 맞음) 아이의 태그를
 맞음·다름·정보 없음으로 본다. exclusive 범주에서 고른 것과 다른 태그가 붙은 아이는 결과에서 빼고, 태그가 없는 아이는
@@ -11,7 +11,7 @@
   all     고른 범주가 모두 맞음
   some    일부 범주만 맞음
   unknown 고른 범주의 태그가 없음 (태그 없는 아이, 다른 축종 포함)
-  other   태그는 있는데 고른 것과 다름 (exclusive 가 아닌 범주만. 지금 강아지 범주는 모두 exclusive)
+  other   태그는 있는데 고른 것과 다름 (exclusive 가 아닌 범주만. 지금 강아지·고양이 범주는 모두 exclusive)
 """
 from __future__ import annotations
 
@@ -42,7 +42,10 @@ TAG_SETS: dict[Species, tuple[Category, ...]] = {
         Category("ear", "귀 모양", ("ear.drop", "ear.semi", "ear.prick"), exclusive=True),
         Category("eye", "눈매", ("eye.round", "eye.sharp"), exclusive=True),
     ),
-    "cat": (),  # 고양이 태그 세트는 준비 중
+    "cat": (
+        Category("fur", "털", ("cat_fur.long", "cat_fur.short"), exclusive=True),
+        Category("eye", "눈매", ("cat_eye.round", "cat_eye.almond"), exclusive=True),
+    ),
 }
 
 TagMatch = Literal["all", "some", "unknown", "other"]
