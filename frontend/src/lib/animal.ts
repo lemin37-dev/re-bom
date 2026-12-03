@@ -125,3 +125,14 @@ export function filterChips(a: Animal): FilterChip[] {
   if (a.neutered === 'N') chips.push({ key: 'neuter', label: '중성화 안 함', value: '중성화 안 함' })
   return chips
 }
+
+/**
+ * 상세의 '이 아이 이야기': 카드 글(A4)을 [항목, 내용] 줄로. 털색·크기는 사진 옆 필수 정보에 있어 뺍니다.
+ * 예: '털색 흰색. 성격: 순함. 특징: 목테 착용. 크기: 대형견.' → [['성격', '순함'], ['특징', '목테 착용']]
+ */
+export function introLines(intro: string): [string, string][] {
+  return intro.split(/\.\s+|\.$/).map(s => s.trim()).filter(Boolean)
+    .map(s => s.match(/^([^:]{1,6}):\s*(.+)$/))
+    .filter((m): m is RegExpMatchArray => !!m && !['털색', '크기'].includes(m[1].trim()))
+    .map(m => [m[1].trim(), m[2].trim()])
+}
