@@ -45,8 +45,12 @@ export type Animal = {
   /** Silver size(small/medium/large)를 한국어로. 개만 값이 있고, 없으면 null (화면에서 숨김) */
   size: SizeLabel | null
   color: string
+  /** 털색 계열 (털색 필터와 같은 값, 예: ['흰색계열']) */
+  colorGroups: string[]
   /** 중성화 여부 문구 */
   care: string
+  /** 중성화 코드 Y / N / U */
+  neutered: 'Y' | 'N' | 'U'
   /** 원문 상태 (보호중, 종료(입양) …) */
   state: string
   protectedNow: boolean
@@ -56,8 +60,10 @@ export type Animal = {
   noticeEnd: string | null
   center: string
   shelter: AnimalShelter
-  /** 공고 특징 문장 (specialMark) */
+  /** 공고 특징 문장 (specialMark) 원문 */
   quote: string
+  /** 한 줄 소개: 검색에 쓰는 정리된 카드 글. 없으면 빈 문자열 → 카드는 quote(원문)를 보임 */
+  intro: string
   photos: string[]
   /** 사진 태그 (털 · 귀 모양 · 눈매). 카드에 칩으로 보여 줌 */
   photoTags: PhotoTag[]

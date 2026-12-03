@@ -737,9 +737,13 @@
   {
    "filename": "010_vector_drop_trace_columns.sql",
    "sha256": "6867d405c4aea3d382a62f4f7c96a7af5dc6641025b1a3f51030c6440b523854"
+  },
+  {
+   "filename": "011_text_embedding_card_text.sql",
+   "sha256": "8d8d2d47301fc203f31fcc5ba2e2289c062d2545891026df7fc074922809f0c1"
   }
  ],
- "rds_version": "v0.4",
+ "rds_version": "v0.5",
  "refs": [
   {
    "color": "#7A3FC2",
@@ -6164,6 +6168,12 @@
      "pk": false
     },
     {
+     "example": "털색 흰색. 성격: 순함, 친화적. 크기: 소형견.",
+     "notNull": false,
+     "note": "임베딩한 카드 본문(Gold input_text, 가린 글). 공고 카드의 한 줄 소개로 보임(011). 비면 화면은 specialMark",
+     "pk": false
+    },
+    {
      "example": null,
      "notNull": true,
      "note": "RDS 적재 시각",
@@ -6188,11 +6198,15 @@
      "vector(768)"
     ],
     [
+     "card_text",
+     "text"
+    ],
+    [
      "embedded_at",
      "timestamptz"
     ]
    ],
-   "fingerprint": "11dea4854e3deb9ad82d014497c24acb99fba4cdc34e1b630dfa213a52fd196d",
+   "fingerprint": "bbe0da42ecb7d0f12ad4b28c1449932a666329caf22cf286d76a83c8a4c8c611",
    "group": "search_vector",
    "layer": "rds",
    "note": "공고 카드의 글 검색 벡터(공고 × 버전). Gold gold_text_embedding 중 현재 카드 해시와 맞는 1행. 키에 version 포함(004). 모델·카드 템플릿(Gold prompt_version)·태그 버전은 version 의 레지스트리 설정에만 두고 행에 적지 않음(006). 글 종류(text_kind, 늘 card)와 gold_run_id 는 010(11/30)에서 뺌: 모델 실행은 text_sha256·version 으로 Gold gold_text_embedding 행을 찾아 추적. v0.1 인덱스 없음",
