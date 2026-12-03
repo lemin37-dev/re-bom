@@ -24,12 +24,13 @@ export type MapMarker = {
 }
 /** 내 위치. accuracy(m)가 있으면 오차 범위를 원으로 그림 */
 type Point = { lat: number; lng: number; accuracy?: number }
-type Focus = { lat: number; lng: number; zoom: number } | null
+type Focus = { lat: number; lng: number; zoom?: number } | null
 
 /** 지도 엔진: 카카오 · Leaflet 이 같은 일을 하도록 */
 type Engine = {
-  setMarkers(markers: MapMarker[], selectedId: string | null | undefined, onSelect: (id: string) => void, cluster?: boolean): void
+  setMarkers(markers: MapMarker[], selectedId: string | null | undefined, onSelect: (id: string, memberIds?: string[]) => void, cluster?: boolean): void
   setMe(me: Point | null): void
+  setSearchPoint(point: Point | null): void
   focus(f: Focus): void
   /** 칸 크기가 바뀌었을 때 지도를 다시 맞춤 (마지막 위치 유지) */
   resize(): void
@@ -42,7 +43,44 @@ const ATTRIBUTION = '&copy; <a href="https://www.openstreetmap.org/copyright">Op
 const KOREA: [[number, number], [number, number]] = [[33.1, 125.6], [38.45, 129.6]]
 
 /** 점 하나의 HTML (두 엔진 공통) */
-function markerElement(mk: MapMarker, selected: boolean, onSelect: (id: string) => void) {
+function markerElement(mk: MapMarker, selected: boolean, onSelect: (id: string) => void, shelterStyle = false) {
+  if (shelterStyle) {
+    const el = document.createElement('button')
+    const clustered = mk.id.startsWith('cluster:')
+    const color = selected ? '#e87542' : '#475569'
+
+    el.type = 'button'
+    el.title = mk.tooltip
+    el.setAttribute('aria-label', mk.tooltip)
+    el.setAttribute('aria-pressed', String(selected))
+    el.style.cssText = 'position:relative;display:flex;align-items:center;justify-content:center;padding:0;border:0;background:transparent;cursor:pointer;outline-offset:4px'
+
+    if (clustered) {
+      const size = mk.radius * 2
+      el.style.width = `${size}px`
+      el.style.height = `${size}px`
+      el.style.borderRadius = '50%'
+      el.style.background = color
+      el.style.border = '2px solid white'
+      el.style.boxShadow = `0 0 0 3px ${color}18,0 3px 9px #0002`
+      el.style.color = '#fff'
+      el.style.fontSize = '14px'
+      el.style.fontWeight = '700'
+      el.textContent = mk.label ?? ''
+    } else {
+      el.style.width = `${mk.radius * 2}px`
+      el.style.height = `${mk.radius * 2}px`
+      el.style.overflow = 'visible'
+      el.innerHTML = `<svg width="28" height="35" viewBox="0 0 34 43" style="flex-shrink:0;overflow:visible;filter:drop-shadow(0 2px 3px #0003);transform:translateY(-11px)" aria-hidden="true"><path d="M17 41C13 34 2 25 2 16a15 15 0 0 1 30 0c0 9-11 18-15 25Z" fill="${color}" stroke="white" stroke-width="2"/><path d="M9 16l8-7 8 7v9H9Z" fill="white"/><path d="M14 25v-7h6v7" fill="${color}"/></svg>`
+    }
+
+    el.addEventListener('click', e => {
+      e.stopPropagation()
+      onSelect(mk.id)
+    })
+
+    return el
+  }
   const el = document.createElement('span')
   const size = mk.radius * 2
   el.className = `${mk.pill ? 'map-pill' : 'map-dot'} tone-${mk.tone}${selected ? ' selected' : ''}`
@@ -60,6 +98,21 @@ function markerElement(mk: MapMarker, selected: boolean, onSelect: (id: string) 
   el.tabIndex = 0
   el.addEventListener('click', e => { e.stopPropagation(); onSelect(mk.id) })
   el.addEventListener('keydown', e => { if (e.key === 'Enter') onSelect(mk.id) })
+  return el
+}
+
+function searchPointElement() {
+  const el = document.createElement('span')
+  el.setAttribute('aria-label', 'Search origin')
+  el.style.cssText = 'display:block;position:relative;width:24px;height:24px;pointer-events:auto'
+
+  el.innerHTML = `<svg width="24" height="24" viewBox="0 0 36 36" style="position:absolute;left:0;top:0;overflow:visible"><circle cx="18" cy="18" r="13" fill="#2563eb" fill-opacity=".15" stroke="white" stroke-width="3"/><circle cx="18" cy="18" r="12" fill="none" stroke="#2563eb" stroke-width="2"/><path d="M18 1v10M18 25v10M1 18h10M25 18h10" stroke="#2563eb" stroke-width="2.5" stroke-linecap="round"/><circle cx="18" cy="18" r="4" fill="#2563eb"/></svg>`
+
+  const label = document.createElement('span')
+  label.textContent = '\uac80\uc0c9 \uae30\uc900 \uc704\uce58'
+  label.style.cssText = 'position:absolute;top:29px;left:50%;transform:translateX(-50%);white-space:nowrap;padding:5px 9px;border-radius:6px;background:white;color:#1d4ed8;font-size:12px;font-weight:700;box-shadow:0 2px 8px #0002'
+  el.title = label.textContent ?? ""
+
   return el
 }
 
@@ -92,6 +145,7 @@ function kakaoEngine(k: KakaoNs, box: HTMLElement, onMapClick: (p: Point) => voi
   let redrawKakao: (() => void) | null = null
   let overlays: KakaoOverlay[] = []
   let meOverlays: KakaoOverlay[] = []
+  let searchOverlay: KakaoOverlay | null = null
   let last: Focus = null
   return {
     setMarkers(markers, selectedId, onSelect, cluster = false) {
@@ -110,6 +164,10 @@ function kakaoEngine(k: KakaoNs, box: HTMLElement, onMapClick: (p: Point) => voi
 
           const selectMarker = () => {
             if (group.members.length > 1) {
+              if (map.getLevel() <= 1) {
+                onSelect(mk.id, group.members.map(item => item.id))
+                return
+              }
               map.setCenter(new m.LatLng(mk.lat, mk.lng))
               map.setLevel(Math.max(1, map.getLevel() - 2), { animate: true })
             } else {
@@ -119,7 +177,7 @@ function kakaoEngine(k: KakaoNs, box: HTMLElement, onMapClick: (p: Point) => voi
 
           const o = new m.CustomOverlay({
             position: new m.LatLng(mk.lat, mk.lng),
-            content: markerElement(mk, active, selectMarker),
+            content: markerElement(mk, active, selectMarker, cluster),
             xAnchor: 0.5,
             yAnchor: 0.5,
             zIndex: active ? 10 : 1,
@@ -144,32 +202,97 @@ function kakaoEngine(k: KakaoNs, box: HTMLElement, onMapClick: (p: Point) => voi
       }
       meOverlays.forEach(o => o.setMap(map))
     },
+    setSearchPoint(point) {
+      searchOverlay?.setMap(null)
+      searchOverlay = null
+      if (point) {
+        searchOverlay = new m.CustomOverlay({
+          position: new m.LatLng(point.lat, point.lng),
+          content: searchPointElement(),
+          xAnchor: 0.5,
+          yAnchor: 0.5,
+          zIndex: 30,
+        })
+        searchOverlay.setMap(map)
+      }
+    },
     focus(f) {
       last = f
       map.relayout()
       if (!f) { showKorea(); return }
       // 중심을 먼저 옮기고 확대한다 (확대 애니메이션 중의 panTo 는 무시돼 먼 곳으로 못 감)
       map.setCenter(new m.LatLng(f.lat, f.lng))
-      map.setLevel(kakaoLevel(f.zoom), { animate: true })
+      if (f.zoom !== undefined) map.setLevel(kakaoLevel(f.zoom), { animate: true })
     },
     resize() {
       map.relayout()
       if (!last) showKorea()
-      else { map.setCenter(new m.LatLng(last.lat, last.lng)); map.setLevel(kakaoLevel(last.zoom)) }
+      else { map.setCenter(new m.LatLng(last.lat, last.lng)); if (last.zoom !== undefined) map.setLevel(kakaoLevel(last.zoom)) }
     },
-    destroy() { if (redrawKakao) m.event.removeListener(map, 'zoom_changed', redrawKakao); m.event.removeListener(map, 'click', handleClick); overlays.forEach(o => o.setMap(null)); meOverlays.forEach(o => o.setMap(null)); box.innerHTML = '' },
+    destroy() { if (redrawKakao) m.event.removeListener(map, 'zoom_changed', redrawKakao); m.event.removeListener(map, 'click', handleClick); overlays.forEach(o => o.setMap(null)); meOverlays.forEach(o => o.setMap(null)); searchOverlay?.setMap(null); box.innerHTML = '' },
   }
 }
 
-async function leafletEngine(box: HTMLElement, onMapClick: (p: Point) => void): Promise<Engine> {
+async function leafletEngine(box: HTMLElement, onMapClick: (p: Point) => void, shelterStyle = false): Promise<Engine> {
   const L = await import('leaflet')
-  const map = L.map(box, { zoomControl: true, scrollWheelZoom: true, attributionControl: true, minZoom: 6, maxZoom: 13, zoomSnap: 0.25 })
-  L.tileLayer(TILE_URL, { attribution: ATTRIBUTION, maxZoom: 18 }).addTo(map)
-  map.fitBounds(KOREA)
-  map.on('click', e => onMapClick({ lat: e.latlng.lat, lng: e.latlng.lng }))
+  const map = L.map(box, { zoomControl: true, scrollWheelZoom: true, attributionControl: true, minZoom: shelterStyle ? 7 : 6, maxZoom: shelterStyle ? 17 : 13, zoomSnap: shelterStyle ? 1 : 0.25, zoomDelta: 1, doubleClickZoom: !shelterStyle })
+    L.tileLayer(TILE_URL, {
+    attribution: ATTRIBUTION,
+    maxZoom: 18,
+    noWrap: shelterStyle,
+  }).addTo(map)
+
+  if (shelterStyle) {
+    map.setMaxBounds([[32.5, 123.5], [39.5, 133]])
+    map.options.maxBoundsViscosity = 1
+
+    const tilePane = map.getPane('tilePane')
+    if (tilePane) {
+      tilePane.style.filter = 'none'
+    }
+  }
+  const isMapVisible = () => box.clientWidth > 0 && box.clientHeight > 0
+  let pendingFocus: Focus | undefined
+
+  if (isMapVisible()) {
+    map.fitBounds(KOREA, { animate: false })
+  } else {
+    map.setView([35.85, 127.75], 7, { animate: false })
+    pendingFocus = null
+  }
+  let clickTimer: ReturnType<typeof setTimeout> | null = null
+
+  const cancelPendingClick = () => {
+    if (clickTimer !== null) {
+      clearTimeout(clickTimer)
+      clickTimer = null
+    }
+  }
+
+  map.on('click', e => {
+    cancelPendingClick()
+    clickTimer = setTimeout(() => {
+      clickTimer = null
+      onMapClick({ lat: e.latlng.lat, lng: e.latlng.lng })
+    }, 300)
+  })
+
+  map.on('dblclick', e => {
+    cancelPendingClick()
+
+    if (shelterStyle) {
+      const delta = e.originalEvent.shiftKey ? -2 : 2
+      const zoom = Math.max(map.getMinZoom(), Math.min(map.getMaxZoom(), map.getZoom() + delta))
+      map.setZoomAround(e.containerPoint, zoom)
+    }
+  })
+  map.on('zoomstart', cancelPendingClick)
+  map.on('dragstart', cancelPendingClick)
+  map.on('unload', cancelPendingClick)
   let redrawMarkers: (() => void) | null = null
   const layer = L.layerGroup().addTo(map)
   const meLayer = L.layerGroup().addTo(map)
+  const searchLayer = L.layerGroup().addTo(map)
   const icon = (el: HTMLElement, mk?: MapMarker) => L.divIcon({ className: '', html: el, iconSize: mk && !mk.pill ? [mk.radius * 2, mk.radius * 2] : [0, 0], iconAnchor: mk && !mk.pill ? [mk.radius, mk.radius] : [0, 0] })
   return {
     setMarkers(markers, selectedId, onSelect, cluster = false) {
@@ -184,14 +307,18 @@ async function leafletEngine(box: HTMLElement, onMapClick: (p: Point) => void): 
 
           const selectMarker = () => {
             if (group.members.length > 1) {
-              map.flyTo([mk.lat, mk.lng], Math.min(13, map.getZoom() + 2))
+              if (map.getZoom() >= map.getMaxZoom()) {
+                onSelect(mk.id, group.members.map(item => item.id))
+                return
+              }
+              map.flyTo([mk.lat, mk.lng], Math.min(map.getMaxZoom(), map.getZoom() + 2))
             } else {
               onSelect(mk.id)
             }
           }
 
           L.marker([mk.lat, mk.lng], {
-            icon: icon(markerElement(mk, active, selectMarker), mk),
+            icon: icon(markerElement(mk, active, selectMarker, cluster), mk),
             keyboard: false,
             zIndexOffset: active ? 1000 : mk.radius,
           }).addTo(layer)
@@ -207,24 +334,67 @@ async function leafletEngine(box: HTMLElement, onMapClick: (p: Point) => void): 
       if (me) L.marker([me.lat, me.lng], { icon: L.divIcon({ className: '', html: meElement(), iconSize: [18, 18], iconAnchor: [9, 9] }), zIndexOffset: 2000 }).addTo(meLayer)
     },
     focus(f) {
-      if (f) map.flyTo([f.lat, f.lng], f.zoom, { duration: 0.6 })
-      else map.flyToBounds(KOREA, { duration: 0.6 })
+      if (!isMapVisible()) {
+        pendingFocus = f
+        return
+      }
+
+      pendingFocus = undefined
+      map.invalidateSize({ pan: false, animate: false })
+
+      if (f) {
+        map.flyTo([f.lat, f.lng], f.zoom ?? map.getZoom(), { duration: 0.6 })
+      } else {
+        map.fitBounds(KOREA, { animate: false })
+      }
     },
-    resize() { map.invalidateSize() },
+    setSearchPoint(point) {
+      searchLayer.clearLayers()
+      if (point) {
+        L.marker([point.lat, point.lng], {
+          icon: L.divIcon({
+            className: '',
+            html: searchPointElement(),
+            iconSize: [24, 24],
+            iconAnchor: [12, 12],
+          }),
+          interactive: false,
+          keyboard: false,
+          zIndexOffset: 3000,
+        }).addTo(searchLayer)
+      }
+    },
+    resize() {
+      if (!isMapVisible()) return
+
+      map.invalidateSize({ pan: false, animate: false })
+
+      if (pendingFocus !== undefined) {
+        const f = pendingFocus
+        pendingFocus = undefined
+
+        if (f) {
+          map.setView([f.lat, f.lng], f.zoom ?? map.getZoom(), { animate: false })
+        } else {
+          map.fitBounds(KOREA, { animate: false })
+        }
+      }
+    },
     destroy() { map.remove() },
   }
 }
 
-export function KoreaMap({ markers, selectedId, onSelect, onMapClick, cluster = false, focus, me = null, height = 520, label }: {
+export function KoreaMap({ markers, selectedId, onSelect, onMapClick, cluster = false, focus, me = null, searchPoint = null, height = 520, label }: {
   markers: MapMarker[]
   selectedId?: string | null
-  onSelect?: (id: string) => void
+  onSelect?: (id: string, memberIds?: string[]) => void
   onMapClick?: (p: Point) => void
   cluster?: boolean
   /** 이 위치로 이동 (null 이면 전국) */
   focus?: Focus
   /** 내 위치 (파란 점) */
   me?: Point | null
+  searchPoint?: Point | null
   height?: number
   label: string
 }) {
@@ -243,7 +413,7 @@ export function KoreaMap({ markers, selectedId, onSelect, onMapClick, cluster = 
     ;(async () => {
       const k = await loadKakao()
       if (cancelled || !box.current) return
-      made = k ? kakaoEngine(k, box.current, p => mapClick.current?.(p)) : await leafletEngine(box.current, p => mapClick.current?.(p))
+      made = k ? kakaoEngine(k, box.current, p => mapClick.current?.(p)) : await leafletEngine(box.current, p => mapClick.current?.(p), cluster)
       if (cancelled) { made.destroy(); return }
       setProvider(k ? 'kakao' : 'osm')
       setEngine(made)
@@ -251,16 +421,28 @@ export function KoreaMap({ markers, selectedId, onSelect, onMapClick, cluster = 
     return () => { cancelled = true; made?.destroy() }
   }, [])
 
-  useEffect(() => { engine?.setMarkers(markers, selectedId, id => select.current?.(id), cluster) }, [engine, markers, selectedId, cluster])
+  useEffect(() => { engine?.setMarkers(markers, selectedId, (id, memberIds) => select.current?.(id, memberIds), cluster) }, [engine, markers, selectedId, cluster])
   useEffect(() => { engine?.setMe(me) }, [engine, me])
+  useEffect(() => { engine?.setSearchPoint(searchPoint) }, [engine, searchPoint])
   useEffect(() => { engine?.focus(focus ?? null) }, [engine, focus])
   // 지도를 만든 뒤 칸 크기가 바뀌면(옆 목록이 채워지는 등) 지도가 일부만 그려지거나 한쪽으로 치우친다
   useEffect(() => {
     if (!engine || !box.current) return
     let width = box.current.clientWidth
+    let height = box.current.clientHeight
+
     const watch = new ResizeObserver(([entry]) => {
-      const next = Math.round(entry.contentRect.width)
-      if (next !== width) { width = next; engine.resize() }
+      const nextWidth = Math.round(entry.contentRect.width)
+      const nextHeight = Math.round(entry.contentRect.height)
+
+      if (nextWidth !== width || nextHeight !== height) {
+        width = nextWidth
+        height = nextHeight
+
+        if (width > 0 && height > 0) {
+          engine.resize()
+        }
+      }
     })
     watch.observe(box.current)
     // 지도를 만들 때 잰 크기와 지금 크기가 다를 수 있어 준비되면 한 번 맞춘다

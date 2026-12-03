@@ -10,9 +10,14 @@ export function clusterMarkers(
   zoom: number,
   enabled: boolean,
 ): MarkerGroup[] {
-  if (!enabled || zoom >= 13) {
+  if (!enabled) {
     return markers.map(marker => ({ marker, members: [marker] }))
   }
+
+  const clusterDistance =
+    zoom < 10 ? 76 :
+    zoom < 13 ? 60 :
+    zoom < 16 ? 44 : 36
 
   const scale = 256 * 2 ** zoom
   const project = (m: MapMarker) => {
@@ -30,7 +35,7 @@ export function clusterMarkers(
     const p = project(marker)
     const group = groups.find(g => {
       const q = project(g[0])
-      return Math.hypot(p.x - q.x, p.y - q.y) <= 55
+      return Math.hypot(p.x - q.x, p.y - q.y) <= clusterDistance
     })
 
     if (group) group.push(marker)
@@ -52,7 +57,7 @@ export function clusterMarkers(
         id: `cluster:${members[0].id}`,
         lat: members.reduce((n, m) => n + m.lat, 0) / members.length,
         lng: members.reduce((n, m) => n + m.lng, 0) / members.length,
-        radius: Math.min(32, 19 + Math.sqrt(members.length)),
+        radius: Math.min(20, 14 + Math.log2(members.length) * 1.5),
         tone: 'forest',
         label: String(count),
         tooltip: `${members.length} locations / ${count} animals`,

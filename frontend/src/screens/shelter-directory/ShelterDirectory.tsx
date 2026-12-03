@@ -18,14 +18,15 @@ export function ShelterDirectory({ onFind, compact = false }: { onFind: (center:
   const [error, setError] = useState<string | null>(null)
   const [retry, setRetry] = useState(0)
   const [mapView, setMapView] = useState(false)
+  const [keyword, setKeyword] = useState('')
   const [region, setRegion] = useState(ALL)
   const [district, setDistrict] = useState(ALL_DISTRICT)
   const [limit, setLimit] = useState(LIST_STEP)
   const [selected, setSelected] = useState<string | null>(null)
-  const [expandedPlace, setExpandedPlace] = useState<string | null>(null)
+  const [expandedPlace, setExpandedPlace] = useState<string[] | null>(null)
   const [me, setMe] = useState<(Point & { accuracy: number }) | null>(null)
   const [locating, setLocating] = useState<'idle' | 'busy' | 'denied'>('idle')
-  const [focus, setFocus] = useState<{ lat: number; lng: number; zoom: number } | null>(null)
+  const [focus, setFocus] = useState<{ lat: number; lng: number; zoom?: number } | null>(null)
 
   useEffect(() => {
     const controller = new AbortController()
@@ -42,9 +43,21 @@ export function ShelterDirectory({ onFind, compact = false }: { onFind: (center:
   const base = mapBase ?? me ?? DEFAULT_BASE
   const filtered = useMemo(() => {
     const inRegion = (shelters ?? []).filter(s => (region === ALL || s.sido === region) && (district === ALL_DISTRICT || s.sigungu === district))
+    const normalize = (value: string) =>
+      value.normalize('NFKC').toLowerCase().replace(/\s+/g, '')
+
+    const tokens = keyword.trim().split(/\s+/).filter(Boolean).map(normalize)
+
+    const matched = inRegion.filter(s => {
+      const text = normalize(
+        [s.name, s.addr, s.sido, s.sigungu].filter(Boolean).join(' ')
+      )
+      return tokens.every(token => text.includes(token))
+    })
+
     const far = (s: ShelterSummary) => { const p = apiShelterPoint(s); return p ? distanceKm(base, p) : Infinity }
-    return [...inRegion].sort((a, b) => far(a) - far(b))
-  }, [shelters, region, district, base])
+    return [...matched].sort((a, b) => far(a) - far(b))
+  }, [shelters, region, district, base, keyword])
 
   const visibleLimit = limit
   const selectedShelter = filtered.find(s => s.regNo === selected)
@@ -75,7 +88,7 @@ export function ShelterDirectory({ onFind, compact = false }: { onFind: (center:
 
     return () => cancelAnimationFrame(frame)
   }, [selected, visibleLimit])
-  const current = filtered.find(s => s.regNo === selected) || list[0]
+  const current = filtered.find(s => s.regNo === selected)
   const currentPoint = apiShelterPoint(current)
   // 같은 건물에 시·군마다 따로 등록된 보호센터는 지도에서 점 하나로 묶음
   const { places } = useMemo(() => groupByPlace(filtered, s => s.regNo, apiShelterPoint), [filtered])
@@ -84,6 +97,9 @@ export function ShelterDirectory({ onFind, compact = false }: { onFind: (center:
     return placeMarker(p.id, n, `${p.items[0].name} · 보호 중 ${n}마리${p.precision === 'region' ? ' (대략 위치)' : ''}`)
   }), [places])
   const currentPlace = currentPoint ? places.find(p => p.id === placeId(currentPoint)) : undefined
+  const expandedShelters = expandedPlace
+    ? places.filter(p => expandedPlace.includes(p.id)).flatMap(p => p.items)
+    : []
   const away = (regNo: string) => { const p = apiShelterPoint(shelters?.find(s => s.regNo === regNo)); return p ? distanceLabel(distanceKm(base, p)) : null }
   const baseLabel = mapBase ? '지도 선택 위치' : me ? '내 위치' : DEFAULT_BASE.label
 
@@ -102,14 +118,38 @@ export function ShelterDirectory({ onFind, compact = false }: { onFind: (center:
   }
 
   /** 시·도를 고르면 시·군·구 목록이 그 시·도의 것으로 바뀜 */
+  function submitSearch() {
+    const points = filtered.map(s => apiShelterPoint(s)).filter(p => p !== null)
+
+    if (!points.length) return
+
+    const south = Math.min(...points.map(p => p.lat))
+    const north = Math.max(...points.map(p => p.lat))
+    const west = Math.min(...points.map(p => p.lng))
+    const east = Math.max(...points.map(p => p.lng))
+
+    const span = Math.max(north - south, east - west)
+    const zoom = points.length === 1 || span === 0
+      ? 15
+      : Math.max(7, Math.min(15, Math.floor(Math.log2(180 / span / 2))))
+
+    setExpandedPlace(null)
+    setSelected(points.length === 1 && filtered.length === 1 ? filtered[0].regNo : null)
+    setFocus({
+      lat: (south + north) / 2,
+      lng: (west + east) / 2,
+      zoom,
+    })
+  }
+
   function pickRegion(next: string) {
-    setRegion(next); setDistrict(ALL_DISTRICT); setLimit(LIST_STEP); setSelected(null)
+    setRegion(next); setDistrict(ALL_DISTRICT); setLimit(LIST_STEP); setSelected(null); setExpandedPlace(null)
     if (next === ALL) setFocus(null)
     else focusOn((shelters ?? []).filter(s => s.sido === next), /특별시|광역시/.test(next) ? 10.5 : 8.5)
   }
 
   function pickDistrict(next: string) {
-    setDistrict(next); setLimit(LIST_STEP); setSelected(null)
+    setDistrict(next); setLimit(LIST_STEP); setSelected(null); setExpandedPlace(null)
     focusOn((shelters ?? []).filter(s => s.sido === region && (next === ALL_DISTRICT || s.sigungu === next)), next === ALL_DISTRICT ? (/특별시|광역시/.test(region) ? 10.5 : 8.5) : 11)
   }
 
@@ -117,7 +157,7 @@ export function ShelterDirectory({ onFind, compact = false }: { onFind: (center:
   function choose(regNo: string | null) {
     setSelected(regNo)
     const p = apiShelterPoint(shelters?.find(s => s.regNo === regNo))
-    if (p) setFocus({ lat: p.lat, lng: p.lng, zoom: 12 })
+    if (p) setFocus({ lat: p.lat, lng: p.lng })
   }
 
   return <section className="directory-page" data-view={mapView ? 'map' : 'list'}>
@@ -127,15 +167,65 @@ export function ShelterDirectory({ onFind, compact = false }: { onFind: (center:
       : !shelters
         ? <MascotState kind="loading" />
         : <>
+          <div className="directory-toolbar">
+          <div className="directory-search">
+            <span style={{ color: '#64748b' }} aria-hidden="true">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></svg>
+            </span>
+            <input
+              type="search"
+              onKeyDown={e => {
+                if (e.key === 'Enter' && !e.nativeEvent.isComposing && e.keyCode !== 229) {
+                  e.preventDefault()
+                  submitSearch()
+                }
+              }}
+              value={keyword}
+              onChange={e => {
+                setKeyword(e.target.value)
+                setSelected(null)
+                setExpandedPlace(null)
+                setLimit(LIST_STEP)
+              }}
+              placeholder={'\ubcf4\ud638\uc18c \uc774\ub984 \ub610\ub294 \uc8fc\uc18c \uac80\uc0c9'}
+              aria-label={'\ubcf4\ud638\uc18c \uac80\uc0c9'}
+
+            />
+            <button
+              type="button"
+              onClick={submitSearch}
+              disabled={!filtered.length}
+              style={{ background: '#334155', color: '#fff', borderRadius: 8, padding: '10px 22px', fontSize: 14, fontWeight: 600, flexShrink: 0, opacity: filtered.length ? 1 : 0.5 }}
+            >
+              {'\uac80\uc0c9'}
+            </button>
+            {keyword && (
+              <button type="button" onClick={() => {
+                setKeyword('')
+                setSelected(null)
+                setExpandedPlace(null)
+                setLimit(LIST_STEP)
+              }} style={{ color: '#64748b', padding: '6px 12px' }}>
+                {'\ucd08\uae30\ud654'}
+              </button>
+            )}
+          </div>
           <div className="directory-filters">
             <label>지역<select value={region} onChange={e => pickRegion(e.target.value)} aria-label="시·도"><option>{ALL}</option>{regionOptions.map(r => <option key={r}>{r}</option>)}</select>
               <select value={district} onChange={e => pickDistrict(e.target.value)} disabled={region === ALL} aria-label="시·군·구"><option>{ALL_DISTRICT}</option>{districtOptions.map(d => <option key={d}>{d}</option>)}</select></label>
             <span className="directory-count">보호센터 <strong>{filtered.length}</strong>곳 · {baseLabel}에서 가까운 순{me ? ` (오차 약 ${distanceLabel(me.accuracy / 1000)})` : ''}</span>
             <button type="button" className="locate-button" onClick={locate} disabled={locating === 'busy'}><Icon name="pin" size={15} />{locating === 'busy' ? '위치를 찾는 중…' : me ? '내 위치 다시 찾기' : '내 위치에서 가까운 순'}</button>
           </div>
+          </div>
           {compact && <div className="mobile-directory-view" role="group" aria-label="보호센터 보기 방식"><button className={!mapView ? 'selected' : ''} aria-pressed={!mapView} onClick={() => setMapView(false)}><Icon name="grid" size={17} />목록으로</button><button className={mapView ? 'selected' : ''} aria-pressed={mapView} onClick={() => setMapView(true)}><Icon name="pin" size={17} />지도로</button></div>}
           <div className="directory-layout">
             <div className="directory-list">
+              {filtered.length === 0 && (
+                <div role="status" style={{ textAlign: 'center', padding: '48px 20px', color: '#64748b' }}>
+                  <strong>{'\uac80\uc0c9 \uacb0\uacfc\uac00 \uc5c6\uc5b4\uc694'}</strong>
+                  <p style={{ marginTop: 10 }}>{'\ub2e4\ub978 \uc774\ub984\uc774\ub098 \uc8fc\uc18c\ub85c \uac80\uc0c9\ud574 \ubcf4\uc138\uc694.'}</p>
+                </div>
+              )}
               {list.map(s => <article id={`shelter-card-${s.regNo}`} key={s.regNo} className={`directory-card ${current?.regNo === s.regNo ? 'selected-center' : ''}`}>
                 <div className="directory-card-top"><span>{s.sido} {s.sigungu}</span>{away(s.regNo) && <span className="distance-badge">{away(s.regNo)}</span>}</div>
                 <button className="center-name" onClick={() => choose(s.regNo)} aria-pressed={current?.regNo === s.regNo}>{s.name}<Icon name="pin" size={17} /></button>
@@ -144,14 +234,34 @@ export function ShelterDirectory({ onFind, compact = false }: { onFind: (center:
               </article>)}
               {filtered.length > visibleLimit && <button className="load-more" onClick={() => setLimit(visibleLimit + LIST_STEP)}>보호센터 더 보기 <span>{list.length} / {filtered.length}</span><Icon name="plus" size={15} /></button>}
             </div>
-            <aside className="directory-map" style={{ position: 'relative' }}>
-              {expandedPlace && currentPlace?.id === expandedPlace && currentPlace.items.length > 1 && (
-                <div style={{ position: 'absolute', top: 16, left: 55, right: 16, zIndex: 1001, background: '#fff', border: '1px solid #bac6ae', borderRadius: 12, padding: 12, boxShadow: '0 4px 16px #0002', maxHeight: 260, overflowY: 'auto' }}>
+            <aside className="directory-map" style={{ position: 'relative', top: 0 }}>
+              <div className="directory-map-toolbar">
+                <div className="directory-legend">
+                  <span><i className="legend-shelter" />{'\ubcf4\ud638\uc18c'}</span>
+                  <span><i className="legend-selected" />{'\uc120\ud0dd'}</span>
+                  <span><i className="legend-cluster">12</i>{'\ub3d9\ubb3c \uc218 \ud569\uacc4'}</span>
+                  <span><i className="legend-origin" />{'\uac80\uc0c9 \uae30\uc900\uc810'}</span>
+                </div>
+                <button type="button" className="directory-reset-map" onClick={() => {
+                  setKeyword('')
+                  setRegion(ALL)
+                  setDistrict(ALL_DISTRICT)
+                  setSelected(null)
+                  setExpandedPlace(null)
+                  setMapBase(null)
+                  setLimit(LIST_STEP)
+                  setFocus({ lat: 35.85, lng: 127.75, zoom: 7 })
+                }}>
+                  {'\uc804\uad6d \ubcf4\uae30'}
+                </button>
+              </div>
+              {expandedShelters.length > 1 && (
+                <div style={{ position: 'absolute', top: 90, right: 16, width: "calc(100% - 72px)", maxWidth: 340, zIndex: 1001, background: '#fff', border: '1px solid #bac6ae', borderRadius: 12, padding: 12, boxShadow: '0 4px 16px #0002', maxHeight: 260, overflowY: 'auto' }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-                    <strong>{currentPlace.items.length}개 보호센터</strong>
+                    <strong>{expandedShelters.length}개 보호센터</strong>
                     <button type="button" onClick={() => setExpandedPlace(null)} aria-label="닫기">×</button>
                   </div>
-                  {currentPlace.items.map(s => (
+                  {expandedShelters.map(s => (
                     <button
                       key={s.regNo}
                       type="button"
@@ -164,11 +274,16 @@ export function ShelterDirectory({ onFind, compact = false }: { onFind: (center:
                   ))}
                 </div>
               )}
-              <KoreaMap cluster onMapClick={p => { setExpandedPlace(null); setMapBase(p); setSelected(null); setLimit(LIST_STEP) }} label="보호센터 지도" markers={markers} selectedId={selected && currentPlace ? currentPlace.id : null} onSelect={id => {
+              <KoreaMap cluster searchPoint={mapBase} onMapClick={p => { setExpandedPlace(null); setMapBase(p); setSelected(null); setLimit(LIST_STEP) }} label="보호센터 지도" markers={markers} selectedId={selected && currentPlace ? currentPlace.id : null} onSelect={(id, memberIds) => {
+                if (memberIds?.length) {
+                  setSelected(null)
+                  setExpandedPlace(memberIds)
+                  return
+                }
                 const place = places.find(p => p.id === id)
                 if (!place) return
-                choose(place.items[0].regNo)
-                setExpandedPlace(place.items.length > 1 ? id : null)
+                setSelected(place.items[0].regNo)
+                setExpandedPlace(place.items.length > 1 ? [id] : null)
               }} me={me} focus={focus} height={compact ? 350 : 535} />
               {locating === 'denied' && <p className="locate-status">위치를 가져오지 못했어요. 브라우저의 위치 권한을 확인해 주세요. 지금은 {DEFAULT_BASE.label} 기준이에요.</p>}
               {current && <div className="selected-center-info"><span className="soft-icon"><Icon name="pin" size={22} /></span><div><strong>{current.name}</strong><p>{current.addr}{away(current.regNo) && ` · ${away(current.regNo)}`}</p><small>{currentPoint?.precision === 'region' ? '지도 위치는 대략이에요 · ' : !currentPoint ? '지도에 위치가 없어요 · ' : ''}운영 시간은 보호소에 확인해 주세요</small></div><button className="icon-button" onClick={() => onFind(current)} disabled={!current.animalCount} aria-label={`${current.name}의 아이들 보기`}><Icon name="arrow" /></button></div>}
