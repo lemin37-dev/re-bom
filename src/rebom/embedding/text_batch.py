@@ -128,12 +128,19 @@ def personality_labels(index, notice: str, jev_hash: str) -> list[str]:
     return [label for code, label in PERSONALITY.items() if f"personality.{code}" in codes]
 
 
+def card_species(row) -> bool:
+    """A4 카드는 개 공고만 (12-03: 고양이 카드는 다음 작업이라 Haiku 를 부르지 않는다).
+    종류 칸이 없는 행(고정 예시 golden)은 그대로 둔다. 그래서 등록된 text_embedding@4 지문이 바뀌지 않는다."""
+    species = row.get("species_name")
+    return species is None or str(species).startswith("개")
+
+
 def card_inputs(notices, tags, versions: dict[str, str]) -> dict[str, dict[str, str]]:
     """A4: 보호중 공고 → 글 카드 LLM 입력(card_llm.build_input). 서버·실험실이 같은 입력·해시를 만든다."""
     index = _tag_index(tags, versions)
     out = {}
     for row in notices:
-        if row.get("status_group") != "PROTECTING":
+        if row.get("status_group") != "PROTECTING" or not card_species(row):
             continue
         notice = str(row["desertion_no"])
         labels = personality_labels(index, notice, text_tag_hash(row)) if "text_personality" in versions else []
@@ -192,7 +199,7 @@ def _build_llm_cards(notices, tags, spec, versions, card_outputs, this_year: int
     index = _tag_index(tags, versions)
     cards = []
     for row in sorted(notices, key=lambda row: str(row["desertion_no"])):
-        if row.get("status_group") != "PROTECTING":
+        if row.get("status_group") != "PROTECTING" or not card_species(row):
             continue
         notice = str(row["desertion_no"])
         labels = personality_labels(index, notice, text_tag_hash(row)) if "text_personality" in spec.tag_tasks else []
@@ -340,7 +347,7 @@ def run(catalog, gold, silver, version: str, *, limit: int, write: bool, embedde
     # Select only public card fields and the identifiers needed for selection.
     notice_fields = {"desertion_no", "status_group", "source_updated_at_raw", "info_text", *text_card.SILVER_TO_API}
     if spec.card_llm:  # A4 카드 재료: 크기(필터와 같은 Silver size)·출생 연도·건강·검진·접종
-        notice_fields |= {"size", "birth_year", "sfe_health", "health_chk", "vaccination_chk"}
+        notice_fields |= {"size", "birth_year", "sfe_health", "health_chk", "vaccination_chk", "species_name"}
     available = {field.name for field in notices.schema().fields}
     notice_rows = notices.scan(
         row_filter=EqualTo("status_group", "PROTECTING"), selected_fields=tuple(sorted(notice_fields & available)),
