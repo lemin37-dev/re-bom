@@ -56,7 +56,16 @@
 4. **커밋하면 안 되는 파일**: `data/sample/` 을 제외한 `data/` 아래 파일, 모델 가중치(`*.pt`, `*.safetensors`, `*.onnx`), `*.parquet`, 로그.
 5. **인프라 적용은 사람만**: `terraform apply`·`destroy`·`import`·`state` 변경, 그리고 클라우드·클러스터 리소스를 직접 만들거나 바꾸거나 지우는 명령(aws CLI 생성·수정·삭제, `kubectl apply`·`delete`, `helm install`·`upgrade`·`uninstall` 등)은 AI 도구가 실행하지 않는다. `fmt`·`validate`·`plan` 같은 읽기 작업까지만 하고, 적용할 명령문을 적어서 사람에게 넘긴다.
 
-6. **활성 버전 전환은 사람이**: RDS `active_version` 의 `version`·`config_hash` 를 바꾸거나 Secrets Manager 권한을 고치는 일은 AI 도구가 실행하지 않는다. 전환 순서는 `docs/data_contract.md` 16.2 를 따라 명령문을 차례로 적어 사람에게 넘긴다. `query_config` 는 동기화가 레지스트리에서 채우므로 손으로 넣지 않는다(검색 API 는 사용자 입력을 활성 버전과 같은 모델·차원으로 임베딩한다). Gemini 키·시크릿을 못 읽으면 우회하지 말고 사람에게 요청한다.
+6. **활성 버전 전환은 사람이**: RDS `active_version` 의 `version`·`config_hash` 를 바꾸거나 Secrets Manager 권한을 고치는 일은 AI 도구가 실행하지 않는다. `query_config` 는 동기화가 레지스트리에서 채우므로 손으로 넣지 않는다(검색 API 는 사용자 입력을 활성 버전과 같은 모델·차원으로 임베딩한다). Gemini 키·시크릿을 못 읽으면 우회하지 말고 사람에게 요청한다.
+   - 전환은 `python -m rebom.serving.sync activate` 한 명령으로 한다(`docs/data_contract.md` 16.2). `active_version` 을 SQL 로 직접 바꾸지 않는다.
+   - AI 도구는 아래 1·2번(읽기·`--dry-run`)까지만 실행하고, 결과와 함께 3번 명령문을 채워 사람에게 넘긴다. 새 Gold 버전을 만들었거나 활성 버전을 물으면 1번부터 한다.
+     ```powershell
+     # RDS 터널(127.0.0.1:15432) 뒤. $env:AWS_PROFILE="rebom"; $env:REBOM_DB_HOST="127.0.0.1"; $env:REBOM_DB_PORT="15432"; $env:REBOM_SILVER_PROD_ENABLED="1"
+     python -m rebom.serving.sync versions --gold-env prod   # 1) Gold gold_version_registry 등록 버전 ↔ RDS active_version
+     python -m rebom.serving.sync activate --version <task@N> --by <이름> --gold-env prod --silver-env prod --dry-run   # 2) 건수만, 되돌림
+     python -m rebom.serving.sync activate --version <task@N> --by <이름> --gold-env prod --silver-env prod             # 3) 사람이 실행
+     ```
+   - 되돌리기는 `previous_version` 으로 같은 3번 명령을 사람이 실행한다.
 
 ## 작업 습관
 - 코드를 바꾸면 관련 테스트를 `tests/` 에 추가하거나 고치고 `pytest` 를 실행한다.
