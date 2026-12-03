@@ -1,19 +1,22 @@
-"""태깅이 모두 끝난 뒤의 일: RDS 태그 · 글(요약 카드) 임베딩 · RDS 글 벡터 (12/2).
+"""태깅이 모두 끝난 뒤의 일: 글(요약 카드) 임베딩 → RDS 태그 · RDS 글 벡터 (12/2, 순서 12/3).
 
 photo_tags(tag_photos)·text_tags(tag_texts) 가 **둘 다** 성공하면(각 Asset 이 지난 실행 뒤 한 번 이상 갱신) 돈다.
 글 카드에는 사진 태그(털·귀·눈매·품종)와 글 태그(성격·건강)가 들어가므로, 두 태깅이 끝나야 카드가 그날 값이 된다.
 사진 임베딩은 태그를 쓰지 않아 rescue_ingest 에서 Silver 발행 뒤 바로 돈다.
 
-  rds_sync_enabled → sync_tag          python -m rebom.serving.sync tag                    Gold 태그(활성 버전) → RDS
   embed_text                           python -m rebom.embedding.cli embed-text --publish-id latest ... --write
                                        가장 큰 순번의 READY 발행의 보호중 공고 중 카드가 새로 생기거나 바뀐 공고 → Gold 글 벡터
+  [rds_sync_enabled, embed_text] → sync_tag           python -m rebom.serving.sync tag           Gold 태그(활성 버전) → RDS
   [rds_sync_enabled, embed_text] → sync_text_vector   python -m rebom.serving.sync text_vector   Gold 글 벡터 → RDS
 
+  전체 흐름: 수집 → 정제(Silver 발행) → 이미지 임베딩 → RDS 사진 벡터            (rescue_ingest)
+                                    → 사진 태깅 · 글 태깅                    (photo_tags · text_tags)
+                                    → 글 임베딩 → RDS 태그 · RDS 글 벡터      (이 DAG)
+
 - 발행은 "가장 큰 순번의 READY 발행" 하나로 맞춘다. 임베딩은 --publish-id latest, 동기화는 --publish-id 없이(같은 규칙).
-  rescue_ingest 가 이미 같은 순번으로 sync_tag 를 돌렸으면 다시 적용(멱등)으로 끝난다.
 - sync_tag 는 photo_vector 가 같은 발행 순번까지 RDS 에 반영돼 있어야 돈다(대표 사진을 RDS 에서 고름). rescue_ingest 의
   sync_photo_vector 가 실패한 날에는 sync_tag 도 실패한다. 그때는 rescue_ingest 의 sync_* 를 먼저 다시 돌리고 이 DAG 를 다시 돌린다.
-  글 임베딩·글 벡터 동기화는 sync_tag 와 상관없이 돈다.
+  sync_tag 와 sync_text_vector 는 서로 기다리지 않는다(둘 다 embed_text 뒤). 글 임베딩이 실패한 날은 둘 다 돌지 않는다.
 - 태깅 하나가 실패하면 그날은 돌지 않는다(그 Asset 이 갱신되지 않음). 다음 날 둘 다 끝나면 돌고, 급하면 손으로 실행한다.
 - RDS 쓰기는 Variable rebom_rds_sync_enabled 가 "true" 일 때만(rescue_ingest 와 같은 스위치). 꺼져 있어도 글 임베딩(Gold)은 돈다.
 - 동시에 두 개가 돌지 않게 max_active_runs=1. RDS 쪽도 sync_state 행 잠금으로 순서가 지켜진다.
@@ -98,7 +101,7 @@ def sync_pod(task_id: str, name: str, route: str):
 
 with DAG(
     dag_id="after_tagging",
-    description="사진·글 태깅이 모두 끝나면 RDS 태그 → 글 카드 임베딩 → RDS 글 벡터",
+    description="사진·글 태깅이 모두 끝나면 글 카드 임베딩 → RDS 태그·글 벡터",
     schedule=(PHOTO_TAGS_ASSET & TEXT_TAGS_ASSET),
     start_date=pendulum.datetime(2026, 12, 2, tz="Asia/Seoul"),
     catchup=False,
@@ -131,5 +134,5 @@ with DAG(
     )
     sync_text_vector = sync_pod("sync_text_vector", "sync-text-vector-after-tagging", "text_vector")
 
-    rds_sync_enabled >> sync_tag
+    [rds_sync_enabled, embed_text] >> sync_tag
     [rds_sync_enabled, embed_text] >> sync_text_vector

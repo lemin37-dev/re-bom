@@ -2,8 +2,7 @@
 
 연계 기준(2026-11-20 결정): 태깅은 Silver 의 보호중 여부와 칸별 현재 사진(키·sha256)을 읽으므로
 Bronze 사진 task(photos_done) 뒤가 아니라 Silver 발행 뒤에 돈다. Silver 가 12/1 부터 prod 로 매일 apply 하므로 연결했다.
-돈 결과는 Gold 에 쓰이고, tag_photos 가 성공하면 Asset(PHOTO_TAGS_ASSET)이 갱신돼 after_tagging DAG(사진·글 태깅이 둘 다 끝나면)가 RDS 태그·글 임베딩을 이어서 한다(12/2).
-(같은 실행의 rescue_ingest sync_tag 는 태깅을 기다리지 않는다.)
+돈 결과는 Gold 에 쓰이고, tag_photos 가 성공하면 Asset(PHOTO_TAGS_ASSET)이 갱신돼 after_tagging DAG(사진·글 태깅이 둘 다 끝나면)가 글 임베딩 → RDS 태그를 이어서 한다(12/2).
 손으로도 실행할 수 있다(백필·버전 변경은 params 를 바꿔서).
 
 실제 처리는 사진 태깅 이미지(ECR rebom/tag-img, infra/docker/tag-img.Dockerfile)가 한다.
