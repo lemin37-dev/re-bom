@@ -6,7 +6,8 @@
 - 평일 09:20 인 이유: dev 서버는 평일 09:00 에 켜진다(infra/terraform/scheduler, RDS 08:45). 주말 낮에는 꺼져 있어 못 돈다.
   수집은 주말에도 새벽 구간에 돈다. 그래서 월요일 요약은 토·일 실행의 '확인할 것'을 날짜를 붙여 같이 보인다.
 - 읽는 곳: S3 수집·발행 기록과 Gold 표(ops_summary 숫자 함수, targets.json, 벡터 비교). 읽기만 한다.
-  task 실패·안 돎은 Airflow API(Viewer 계정, Secrets Manager rebom/alert/prod/airflow_api)로 읽을 예정이다(계정 준비 뒤 추가).
+  task 실패·재시도는 Airflow API(Viewer 계정 rebom-alert, Secrets Manager rebom/alert/prod/airflow_api)로 읽는다(12/3).
+  지난 요약 이후(월요일은 금요일부터) 시작한 task 를 본다. 안 돈 날은 S3 수집 기록으로 본다('오늘 수집 실행 없음').
 - 파드는 rebom-ingest(임베딩 이미지). 키·웹훅은 노드 역할로 Secrets Manager 에서 읽는다(전용 네임스페이스 없음, 12/2).
 - 이 DAG 자체가 실패하면 9시 알림이 안 오므로, 이 DAG 에만 실패 즉시 알림(on_failure_callback)을 남긴다.
   요약 코드는 모으다 실패해도 종료 코드 0 이라 보통은 실패하지 않는다(파드를 못 띄우는 경우 등만).

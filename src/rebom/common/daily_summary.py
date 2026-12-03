@@ -15,6 +15,7 @@
                                           태깅 숫자는 ops 연결 전이라 직접 읽는다. ops_summary 에 태깅 함수가 생기면 그 함수를 쓰도록 바꾼다.
   gold/image_embedding_canary/.../checks/           임베딩 기준 사진 코사인
   Silver 보호중 공고 · Gold 글 벡터 표              보호중인데 글 벡터가 없는 공고 수
+  Airflow API (airflow_runs, Viewer 계정)          지난 요약 이후 실패한 task(확인 필요)·재시도 후 성공한 task(확인할 것)
 
 알림은 파이프라인에 영향을 주지 않는다: 모으다 한 곳이 실패하면 그 줄에 '읽기 실패'를 적고, 전송이 실패해도 종료 코드는 0.
 웹훅은 수집 알림과 같은 Secrets Manager 값(slack_alert.SECRET_ID)을 파드 안에서 읽는다. 값은 로그에 남기지 않는다.
@@ -39,6 +40,7 @@ PHOTO_TAG_LIMIT = 1000   # photo_tags params max_photos 기본값
 TEXT_TAG_LIMIT = 2000    # text_tags params max_texts 기본값 (서로 다른 글 = 요청 수)
 COUNT_GAP_ALERT = 2      # 구간 건수 차이가 이 이상이면 맨 위 '확인 필요'
 CANARY_MIN = 0.99
+AIRFLOW_MAX_LINES = 5    # 실패·재시도 task 를 이만큼만 줄로 적고 나머지는 '외 N개'
 MARK = {True: "✅", False: "⚠️", None: "💰"}
 
 
@@ -199,6 +201,19 @@ def _gaps(facts: Mapping[str, Any]) -> list[tuple[str, int, int]]:
     return sorted(out)
 
 
+PHOTO_REASON_LABEL = {"not_found": "404", "replaced_not_found": "404", "gave_up": "포기", "download_failed": "받기 오류"}
+
+
+def _photo_reasons(facts: Mapping[str, Any], run_id: Any) -> str:
+    """사진 실패를 사유별로 " (404 48 · 포기 2)" 처럼. 실패가 정상처럼 읽히지 않게 (12/3)."""
+    got: dict[str, int] = {}
+    for f in (facts.get("ops") or {}).get("failures", []):
+        if f.get("stage") == "photo" and (run_id is None or f.get("bronze_run_id") == run_id):
+            label = PHOTO_REASON_LABEL.get(str(f.get("reason_code")), str(f.get("reason_code")))
+            got[label] = got.get(label, 0) + 1
+    return f" ({' · '.join(f'{k} {n(v)}' for k, v in got.items())})" if got else ""
+
+
 def _parts(facts: Mapping[str, Any], now: datetime) -> tuple[list[tuple[bool | None, str, str]], list[str], list[str]]:
     """(매일 보는 것, 오늘 확인할 것, 확인 필요) 세 칸을 만든다. 월요일의 토·일 실행에도 같은 규칙을 쓴다."""
     daily: list[tuple[bool | None, str, str]] = []  # (정상?, 단계, 내용). None 은 판정 없는 줄
@@ -249,7 +264,8 @@ def _parts(facts: Mapping[str, Any], now: datetime) -> tuple[list[tuple[bool | N
     if photo:
         c = (photo.get("stats") or {}).get("counts") or {}
         ok = c.get("to_process") == (c.get("stored") or 0) + (c.get("failed") or 0)
-        daily.append((ok, "사진 수집", f"대상 {n(c.get('to_process'))} → 받음 {n(c.get('stored'))} · 실패 {n(c.get('failed'))}"))
+        why = _photo_reasons(facts, photo.get("bronze_run_id"))
+        daily.append((ok, "사진 수집", f"대상 {n(c.get('to_process'))} → 받음 {n(c.get('stored'))} · 실패 {n(c.get('failed'))}{why}"))
         if c.get("failed"):
             check.append(f"• 사진: 받지 못한 칸 {n(c.get('failed'))} (이전 사진 유지) → Airflow rescue_ingest › rescue_photos")
 
@@ -318,18 +334,46 @@ def _parts(facts: Mapping[str, Any], now: datetime) -> tuple[list[tuple[bool | N
     elif can and (not can.get("ok", True) or (can.get("min_cosine") or 1) < CANARY_MIN):
         check.append(f"• 임베딩: 기준 사진 코사인 {can.get('min_cosine')} (기준 {CANARY_MIN}) → Airflow rescue_ingest › check_embedding_drift")
 
+    # Airflow 실행 기록 (12/3: 실패는 즉시 알림 대신 여기서 본다. 재시도는 결과가 정상이어도 알린다)
+    af = facts.get("airflow")
+    if af:
+        failed, retried = af.get("failed") or [], af.get("retried") or []
+        daily.append((not failed, "Airflow 실행",
+                      f"task {n(af.get('total'))} · 실패 {len(failed)} · 재시도 후 성공 {len(retried)}"))
+        for t in failed[:AIRFLOW_MAX_LINES]:
+            top.append(f"• 실패: {t['dag']} › {t['task']} ({_kst(t['start'])}) → Airflow {t['dag']} › 실행 {t['run']} 로그")
+        if len(failed) > AIRFLOW_MAX_LINES:
+            top.append(f"• 실패 외 {len(failed) - AIRFLOW_MAX_LINES}개 → Airflow 화면 Browse › Task Instances (state=failed)")
+        if retried:
+            names = ", ".join(f"{t['dag']} › {t['task']} ({_kst(t['start'])})" for t in retried[:AIRFLOW_MAX_LINES])
+            more = f" 외 {len(retried) - AIRFLOW_MAX_LINES}개" if len(retried) > AIRFLOW_MAX_LINES else ""
+            check.append(f"• 재시도 후 성공 {len(retried)}: {names}{more} → 결과는 정상. 여러 개가 같은 시각이면 스케줄러 재시작 의심")
+
     # 비용 (로그에 남는 임베딩만. 태깅·OpenRouter 키별 비용은 관리 키를 받은 뒤)
     cost = _cost(facts, "gold_text_embedding", "gold_image_embedding")
     if cost:
         daily.append((None, "비용(임베딩)", f"${cost:.3f}"))
 
     for e in facts.get("read_errors", []):
-        check.append(f"• 요약: {e} 읽기 실패 → Airflow daily_alert › daily_summary")
+        check.append(f"• 요약: {e} 기록 못 읽음 (요약 쪽 접속 문제, 작업 실패 아님) → Airflow daily_alert › daily_summary")
 
     return daily, check, top
 
 
 WEEKDAY = "월화수목금토일"
+
+
+def _kst(iso: str) -> str:
+    """API 시각(UTC ISO) → 'MM/DD HH:MM' KST. 못 읽으면 그대로."""
+    try:
+        return datetime.fromisoformat(iso.replace("Z", "+00:00")).astimezone(KST).strftime("%m/%d %H:%M")
+    except ValueError:
+        return iso or "?"
+
+
+def airflow_since(now: datetime) -> datetime:
+    """지난 요약 이후: 월요일은 금요일 같은 시각부터(주말 포함), 그 밖에는 하루 전부터."""
+    return now - timedelta(days=3 if now.weekday() == 0 else 1)
 
 
 def weekend_parts(days: list[tuple[datetime, Mapping[str, Any] | None]]) -> tuple[list[str], list[str]]:
@@ -396,9 +440,12 @@ def main(argv: list[str] | None = None) -> int:
         except Exception as exc:  # noqa: BLE001 - 표를 못 열어도 S3 쪽 요약은 보낸다
             print(f"카탈로그 열기 실패: {type(exc).__name__}", file=sys.stderr)
         facts = collect(s3, catalog, args.bucket, args.env, args.gold_env, args.run_id)
+        now = datetime.now(KST)
+        from rebom.common import airflow_runs
+        _guard(facts, "airflow", lambda: airflow_runs.collect(
+            airflow_since(now), secretsmanager=slack_alert._client("secretsmanager", args.profile)))
         if catalog is None:
             facts.setdefault("read_errors", []).append("Iceberg 표: 카탈로그 열기 실패")
-        now = datetime.now(KST)
         weekend = None
         if now.weekday() == 0 and args.run_id is None:  # 월요일: 토·일 실행도 본다
             runs = ready_runs(s3, args.bucket)

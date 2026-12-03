@@ -129,7 +129,7 @@ def test_read_errors_are_listed_not_raised():
     f = facts(read_errors=["coverage: AccessDenied"])
     f.pop("coverage")
     text = ds.build(f, now=NOW)
-    assert "요약: coverage: AccessDenied 읽기 실패" in text
+    assert "요약: coverage: AccessDenied 기록 못 읽음 (요약 쪽 접속 문제, 작업 실패 아님)" in text
 
 
 def test_missing_bronze_goes_top():
@@ -188,3 +188,34 @@ def test_monday_quiet_weekend_says_none():
     f["ops"]["stages"][1]["stats"]["counts"].update(failed=0, stored=89)
     text = ds.build(f, now=NOW, weekend=([], []))
     assert "• 주말(토·일) 확인할 것 없음" in text
+
+
+def test_airflow_failed_goes_top_and_retried_to_check():
+    """실패 task 는 맨 위 확인 필요, 재시도 후 성공은 오늘 확인할 것 (12/3: 03:24 재시도 3개)."""
+    t = lambda dag, task: {"dag": dag, "task": task, "run": "r1", "start": "2026-12-02T18:24:59Z", "state": "x", "try": 2}
+    text = ds.build(facts(airflow={"total": 40, "failed": [t("photo_tags", "tag_photos")],
+                                   "retried": [t("rescue_ingest", "embed_photos"), t("text_tags", "tag_texts")]}), now=NOW)
+    assert text.startswith("⚠️") and "⚠️ *Airflow 실행*  task 40 · 실패 1 · 재시도 후 성공 2" in text
+    assert "• 실패: photo_tags › tag_photos (12/03 03:24) → Airflow photo_tags › 실행 r1 로그" in text
+    assert "• 재시도 후 성공 2: rescue_ingest › embed_photos (12/03 03:24), text_tags › tag_texts (12/03 03:24)" in text
+
+
+def test_airflow_quiet_and_read_error():
+    ok = ds.build(facts(airflow={"total": 30, "failed": [], "retried": []}), now=NOW)
+    assert "✅ *Airflow 실행*  task 30 · 실패 0 · 재시도 후 성공 0" in ok
+    err = ds.build(facts(read_errors=["airflow: ConnectionError"]), now=NOW)
+    assert "요약: airflow: ConnectionError 기록 못 읽음 (요약 쪽 접속 문제, 작업 실패 아님)" in err and "Airflow 실행" not in err
+
+
+def test_airflow_window_monday_from_friday():
+    assert ds.airflow_since(datetime(2026, 12, 7, 9, 20, tzinfo=ds.KST)).day == 4
+    assert ds.airflow_since(datetime(2026, 12, 8, 9, 20, tzinfo=ds.KST)).day == 7
+
+
+def test_photo_failures_show_reasons():
+    from rebom.common.daily_summary import _photo_reasons
+    fails = [{"stage": "photo", "bronze_run_id": "r", "reason_code": c}
+             for c in ["not_found"] * 2 + ["replaced_not_found", "gave_up"]]
+    fails.append({"stage": "photo", "bronze_run_id": "old", "reason_code": "not_found"})
+    assert _photo_reasons({"ops": {"failures": fails}}, "r") == " (404 3 · 포기 1)"
+    assert _photo_reasons({"ops": {"failures": []}}, "r") == ""
