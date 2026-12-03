@@ -175,9 +175,10 @@ export async function fetchTagCatalog(species: TagSpecies, signal?: AbortSignal)
   return getJson<TagCatalog>(`/tags?species=${species}`, signal)
 }
 
-/** 검색창 문장을 조건과 남은 문장으로 나눔. 실패해도 200 (source=fallback) */
-export async function fetchQueryRewrite(text: string, signal?: AbortSignal) {
-  return getJson<QueryRewrite>(`/query/rewrite?${new URLSearchParams({ text })}`, signal)
+/** 검색창 문장을 조건과 남은 문장으로 나눔. 실패해도 200 (source=fallback).
+ * species: 지금 검색 탭. 문장에 축종이 없으면 API 가 이 축종의 사진 태그·품종·크기로 뽑음 */
+export async function fetchQueryRewrite(text: string, species: SearchSpecies, signal?: AbortSignal) {
+  return getJson<QueryRewrite>(`/query/rewrite?${new URLSearchParams({ text, species })}`, signal)
 }
 
 export async function fetchBreedCatalog(species: SearchSpecies, signal?: AbortSignal) {

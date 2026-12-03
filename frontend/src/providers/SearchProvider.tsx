@@ -174,7 +174,7 @@ export function SearchProvider({ children }: { children: ReactNode }) {
     const seq = ++rewriteSeq.current
     if (!q.trim()) { setRewriting(false); submit(base, q); return }
     setRewriting(true)
-    fetchQueryRewrite(q)
+    fetchQueryRewrite(q, species)
       .then(rw => rw.source === 'model'
         ? { next: applyRewrite(rw, base, !!photo), sentence: rw.restText, exclude: rw.conditions.exclude ?? [] }
         : { next: base, sentence: q, exclude: [] as string[] })

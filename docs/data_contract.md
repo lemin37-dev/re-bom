@@ -755,12 +755,15 @@ python -m rebom.serving.sync activate --version text_embedding@4 --by <이름> -
 - **털색** `GET /animals?color=흰색계열,갈색계열`: `service_notice.color_tag`(공고 `colorCd` 를 정제 단계 `cleaning/color.py` 가 파싱한 계열 배열)와 하나라도 겹치면 남긴다. 값은 `흰색계열·검정계열·갈색계열·노랑계열·회색계열·기타`(DBML `color_group`), 밖이면 422. sample 모드는 같은 파서로 `colorCd` 를 읽는다.
 - **털·귀·눈매** `GET /animals?tags=`: 사진 태그(`serving/tags.py` `TAG_SETS`). 고양이 세트는 털(`cat_fur.*`)·눈매(`cat_eye.*`) 두 범주이고 둘 다 `exclusive` 다(2026-12-03 사용자 결정. 지시서는 눈매 정확도가 70% 중반이라 `exclusive` 가 아닌 쪽을 제안했으나 개와 같게 둠). 범주가 모두 `exclusive` 라 고른 범주에 다른 태그가 붙은 아이는 빼고, 그 범주 태그가 없는 아이는 남긴다. 같은 범주 안은 하나라도 맞으면 맞음. 남은 아이는 모두 맞음(`all`) → 일부 맞음(`some`) → 정보 없음(`unknown`) 순으로 앞에 둔다. 이전(11/23)에는 털만 뺐고 귀·눈매는 순서만 정했다.
 - 무늬(`color_pattern`)는 필터로 만들지 않는다(1절).
+- **검색 탭 [2026-12-03]**: `species`(검색 탭)를 주면 그 축종의 태그만 받는다. 다른 축종의 태그(고양이 탭의 `fur.fluffy`, 강아지 탭의 `cat_fur.long`)나 태그 세트가 없는 `etc` 의 태그는 422. `species` 없이(보호센터 보기) 찾으면 모든 태그를 받고 다른 축종 아이는 정보 없음(`unknown`)으로 남는다.
+- **벡터 유사도 범위 [2026-12-03]**: 글·사진·부정(`exclude`) 질의 벡터의 거리는 보호중 공고, `species` 가 있으면 그 축종 공고의 벡터와만 잰다(`db_repository.vector_join`). 기본 노출 임계치(최고 유사도 − 0.03)도 그 축종 안의 최고값 기준이다.
 
 ### 16.7 검색 API Query Rewrite [2026-12-01, 11/30 작업 지시서 작업 4]
 
-`GET /query/rewrite?text=` 가 검색창 문장을 필터 조건과 남은 문장(`restText`)으로 나눈다(`serving/query_rewrite.py`). 화면은 뽑힌 조건을 탭·조건 칩·사진 태그에 넣고(사용자가 보고 지울 수 있음) 남은 문장으로 `GET /animals?text=` 를 부른다. 남은 문장이 비면 조건만으로 찾는다.
+`GET /query/rewrite?text=&species=` 가 검색창 문장을 필터 조건과 남은 문장(`restText`)으로 나눈다(`serving/query_rewrite.py`). 화면은 뽑힌 조건을 탭·조건 칩·사진 태그에 넣고(사용자가 보고 지울 수 있음) 남은 문장으로 `GET /animals?text=` 를 부른다. 남은 문장이 비면 조건만으로 찾는다.
 
 - **뽑는 조건**: 필터 결정표 항목만(12/1 결정). `species`(dog·cat), `regions`(시·도), `sex`(M·F), `neuter`(Y·N), `size`(small·medium·large, 개만), `breeds`(강아지 62종 + 별칭 정규화, 고양이는 보호중 공고 품종 원문, `breed` = 첫 품종), `colors`(털색 계열), `tags`(사진 태그. 개는 털·귀·눈매, 고양이는 털·눈매 `cat_*` 코드. 축종이 cat 이면 고양이 코드만, 아니면 개 코드만 남김, v3), `exclude`(원하지 않는 것). 나이·성격·건강·생활환경·'귀염'은 뽑지 않고 남은 문장에 둔다. 목록 밖 값은 버린다.
+- **v5 [2026-12-03, `query-rewrite-v5`]**: 화면이 지금 검색 탭(`species=dog|cat`)을 함께 보낸다. 문장에 축종이 없으면 탭의 축종으로 사진 태그·품종·크기를 고른다(v4 는 고양이 탭의 '털 긴 아이'를 강아지 코드로 뽑아 화면이 버렸다). 모델에는 문장 앞 `[검색 탭: 고양이]` 줄로 알린다. 응답 `conditions.species` 는 문장에 적힌 축종만이고, 값이 있으면 화면이 그 탭으로 옮긴다.
 - **v4 [2026-12-03, `query-rewrite-v4`]**: 고양이 사진 태그(장모·단모·둥근 눈·아몬드형 눈)를 `tags` 로 뽑는다. 질문지 태그 설명을 강아지·고양이로 나눴고 나머지는 v3 와 같다.
 - **v3 [2026-12-03, `query-rewrite-v3`, PR #142]**: 글 카드 A4(`text_embedding@4`)와 짝. 부정문은 지우지 않고 긍정 표현으로 남은 문장에 둔다(대상 없는 건강 부정은 '건강한'만, 대상 있는 부정은 긍정 말 + `exclude`). 두루뭉술한 말은 A4 카드에 있는 말로만 넓힌다. 크기는 직접 말했을 때만 뽑는다. 바꾼 말은 `changes`(from·to·kind)로 남긴다. 자세한 규칙은 `serving/query_rewrite.py` 머리말.
 - **v2 [2026-12-01, `query-rewrite-v2`]**: 실측(`docs/search_threshold_v0.2_20261201.md`)에서 v1 의 문제를 고쳤다.
@@ -769,6 +772,6 @@ python -m rebom.serving.sync activate --version text_embedding@4 --by <이름> -
   - 부정 `exclude`: '피부병 없이' → 피부병. 남은 문장에서 빼고, 화면이 `GET /animals?exclude=` 로 보내 순위를 내린다(16.2).
   - 뽑은 조건의 말(지역의 '~에 사는' 포함)은 남은 문장에서 지운다.
 - **사진이 있을 때 [2026-12-01 결정]**: 생김새(품종·털색·털·귀·눈매)는 사진이 대신 본다. 화면은 문장에서 뽑혀도 이 조건을 넣지 않고, 조건 창·태그에서도 고를 수 없게 한다. 일반 조건(지역·성별·중성화·크기)만 쓴다.
-- **모델**: OpenRouter `anthropic/claude-haiku-5.5`, 공급자 `anthropic` 고정(`allow_fallbacks: false`, `require_parameters: true`), 응답은 JSON 스키마 강제(구조화 출력, 모든 칸 필수·`additionalProperties: false`). temperature 등 샘플링 값은 이 모델이 기본값 밖을 거절해 보내지 않고, effort 도 OpenRouter 의 Anthropic 전달 방식을 실제 호출로 확인하기 전까지 보내지 않는다(모델 기본값). 재현용 버전은 응답 `version`(질문지 `query-rewrite-v4`·모델·공급자·effort). 키는 `OPENROUTER_KEY_QUERY_REWRITE` 에 OpenRouter 키 `rebom-search-llm-prod`(검색 LLM 키, 나중의 챗봇도 같이 씀)를 넣는다. 시간 제한 8초, 재시도 없음.
+- **모델**: OpenRouter `anthropic/claude-haiku-5.5`, 공급자 `anthropic` 고정(`allow_fallbacks: false`, `require_parameters: true`), 응답은 JSON 스키마 강제(구조화 출력, 모든 칸 필수·`additionalProperties: false`). temperature 등 샘플링 값은 이 모델이 기본값 밖을 거절해 보내지 않고, effort 도 OpenRouter 의 Anthropic 전달 방식을 실제 호출로 확인하기 전까지 보내지 않는다(모델 기본값). 재현용 버전은 응답 `version`(질문지 `query-rewrite-v5`·모델·공급자·effort). 키는 `OPENROUTER_KEY_QUERY_REWRITE` 에 OpenRouter 키 `rebom-search-llm-prod`(검색 LLM 키, 나중의 챗봇도 같이 씀)를 넣는다. 시간 제한 8초, 재시도 없음.
 - **검색 API 키 나누기 [2026-12-01 결정]**: 검색 LLM(Query Rewrite·챗봇)은 `rebom-search-llm-prod`, 검색 질의 임베딩(이미지·텍스트)은 `rebom-search-embed-prod`. 변수명은 용도 이름으로 둔다(`OPENROUTER_KEY_QUERY_REWRITE`, `OPENROUTER_KEY_SEARCH_EMBED`). 검색 API 의 질의 임베딩(`serving/query_embed.py`)은 `OPENROUTER_KEY_SEARCH_EMBED` 만 쓰고 Gold 임베딩 키(`GEMINI_API_KEY`·Secrets Manager)로 넘어가지 않는다. 배포는 Secret `rebom-search`(`infra/k8s/web/README.md`).
 - **실패**: 키가 없거나 호출 실패·시간 초과·답이 깨지면 200 으로 `source: fallback`, 조건 없이 원문이 `restText` 다. 화면은 원문으로 지금처럼 문장 검색한다.

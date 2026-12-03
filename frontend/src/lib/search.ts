@@ -76,6 +76,7 @@ export function applyRewrite({ conditions: c }: QueryRewrite, current: SearchCon
   if (c.breed && !photo) { filters.breed = c.breed; filters.withSimilar = species === 'dog' && c.breedMode !== 'exact' ? 'Y' : '' }
   if (c.colors.length && !photo) filters.color = c.colors[0] === '기타' ? '기타' : c.colors[0].replace('계열', '')
   const kept = changed ? [] : current.tags
-  const tags = species === 'dog' && !photo ? [...new Set([...kept, ...c.tags])] : kept
+  // 뽑힌 태그는 API 가 이 탭(문장에 축종이 있으면 그 축종)의 태그 세트에서만 고릅니다
+  const tags = photo ? kept : [...new Set([...kept, ...c.tags])]
   return { species, filters, tags }
 }
