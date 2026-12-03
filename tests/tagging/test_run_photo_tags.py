@@ -11,13 +11,18 @@ from rebom.tagging import image_input
 from rebom.tagging import run_photo_tags as rpt
 
 FIX = Path(__file__).resolve().parents[1] / "fixtures" / "tagging"
-TRAIT, BREED = rpt.trait_tags.TASK, rpt.breed_tags.TASK
-TV, BV = rpt.VERSIONS[TRAIT], rpt.VERSIONS[BREED]
+TRAIT, BREED, CAT = rpt.trait_tags.TASK, rpt.breed_tags.TASK, rpt.cat_trait_tags.TASK
+TV, BV, CV = rpt.VERSIONS[TRAIT], rpt.VERSIONS[BREED], rpt.VERSIONS[CAT]
+DOG_MIX, DOG_PURE, KITTY = rpt.Animal("417000", True), rpt.Animal("417000", False), rpt.Animal("422400", False)
 
 
 def mix(*nos, is_mix=True):
-    """보호중 개 공고번호 → 믹스견 여부 (read_silver 가 돌려주는 모양)"""
-    return dict.fromkeys(nos, is_mix)
+    """보호중 개 공고번호 → Animal (read_silver 가 돌려주는 모양)"""
+    return dict.fromkeys(nos, DOG_MIX if is_mix else DOG_PURE)
+
+
+def cats(*nos):
+    return dict.fromkeys(nos, KITTY)
 
 
 def img_row(no, slot, sha="a" * 64, key=None):
@@ -89,18 +94,18 @@ def test_no_photo_recorded_once_per_notice():
 
 def test_breed_is_asked_only_for_mixed_dogs():
     rows = [img_row("1", 1, "a" * 64), img_row("2", 1, "b" * 64)]
-    targets, _ = rpt.select_targets({"1": True, "2": False}, rows, [])
+    targets, _ = rpt.select_targets({"1": DOG_MIX, "2": DOG_PURE}, rows, [])
     assert {t.desertion_nos: t.tasks for t in targets} == {("1",): (TRAIT, BREED), ("2",): (TRAIT,)}
 
 
 def test_shared_photo_asks_breed_if_any_notice_is_mixed():
     sha = "c" * 64
-    targets, _ = rpt.select_targets({"1": False, "2": True}, [img_row("1", 1, sha), img_row("2", 1, sha)], [])
+    targets, _ = rpt.select_targets({"1": DOG_PURE, "2": DOG_MIX}, [img_row("1", 1, sha), img_row("2", 1, sha)], [])
     assert [(t.desertion_nos, t.tasks) for t in targets] == [(("1", "2"), (TRAIT, BREED))]
 
 
 def test_pure_breed_without_photo_records_only_trait():
-    dogs = {"5": False, "6": True}
+    dogs = {"5": DOG_PURE, "6": DOG_MIX}
     _, no_photo = rpt.select_targets(dogs, [], [])
     logs = rpt.no_photo_rows(no_photo, dogs, "r", datetime.now(UTC))
     assert sorted((r["subject_key"], r["task"]) for r in logs) == [("5", TRAIT), ("6", BREED), ("6", TRAIT)]
@@ -111,6 +116,34 @@ def test_limit_keeps_sorted_order():
     rows = [img_row(n, 1, n * 64) for n in ("3", "1", "2")]
     targets, _ = rpt.select_targets(mix("3", "1", "2"), rows, [], limit=2)
     assert [t.desertion_nos for t in targets] == [("1",), ("2",)]
+
+
+def test_cats_are_asked_only_the_cat_questionnaire():
+    rows = [img_row("1", 1, "a" * 64), img_row("2", 1, "b" * 64)]
+    targets, _ = rpt.select_targets({**cats("1"), "2": DOG_MIX}, rows, [])
+    assert {t.desertion_nos: t.tasks for t in targets} == {("1",): (CAT,), ("2",): (TRAIT, BREED)}
+
+
+def test_photo_shared_by_dog_and_cat_gets_both_trait_questionnaires():
+    sha = "c" * 64
+    targets, _ = rpt.select_targets({"1": DOG_PURE, **cats("2")}, [img_row("1", 1, sha), img_row("2", 1, sha)], [])
+    assert [(t.desertion_nos, t.tasks) for t in targets] == [(("1", "2"), (TRAIT, CAT))]
+
+
+def test_cat_without_photo_records_only_cat_task():
+    animals = {**cats("7"), "8": DOG_PURE}
+    _, no_photo = rpt.select_targets(animals, [], [])
+    logs = rpt.no_photo_rows(no_photo, animals, "r", datetime.now(UTC))
+    assert sorted((r["subject_key"], r["task"], r["version"]) for r in logs) == [("7", CAT, CV), ("8", TRAIT, TV)]
+    assert rpt.select_targets(animals, [], logs)[1] == []
+
+
+def test_cats_are_skipped_when_cat_version_is_not_registered():
+    registered = {TRAIT: "photo_trait@1", BREED: "photo_breed@1"}
+    animals = {**cats("1", "2"), "3": DOG_PURE}
+    targets, no_photo = rpt.select_targets(animals, [img_row("1", 1, "a" * 64)], [], versions=registered)
+    assert targets == [] and no_photo == ["3"]
+    assert rpt.no_photo_rows(["1", "2"], animals, "r", datetime.now(UTC), registered) == []
 
 
 def test_pending_targets_drops_tasks_done_since_select():
@@ -145,14 +178,17 @@ def result_from(name, **over):
 
 
 class FakeClient:
-    def __init__(self, trait=None, breed=None):
-        self.trait = trait or (lambda: result_from("openrouter_trait_response.json"))
-        self.breed = breed or (lambda: result_from("openrouter_breed_response.json"))
+    def __init__(self, trait=None, breed=None, cat=None):
+        self.answers = {
+            "trait": trait or (lambda: result_from("openrouter_trait_response.json")),
+            "breed": breed or (lambda: result_from("openrouter_breed_response.json")),
+            "cat_trait": cat or (lambda: result_from("openrouter_cat_trait_response.json")),
+        }
         self.requests = []
 
     def chat(self, req):
         self.requests.append(req)
-        out = self.trait() if req.schema_name == "trait" else self.breed()
+        out = self.answers[req.schema_name]()
         if isinstance(out, Exception):
             raise out
         return out
@@ -301,3 +337,41 @@ def test_local_sink_round_trip(tmp_path):
     sink.write([], [], rpt.no_photo_rows(["9"], mix("9"), "r", ts), [])
     logs = sink.read_inference_log()
     assert {(r["subject_type"], r["subject_key"], r["status"]) for r in logs} == {("animal", "9", "NO_PHOTO")}
+
+
+def cat_result(fur="장모", eyes="아몬드형", kitten="아니오", **over):
+    content = json.dumps({"fur": {"evidence": "e", "value": fur}, "eyes": {"evidence": "e", "value": eyes},
+                          "kitten": kitten}, ensure_ascii=False)
+    return result_from("openrouter_cat_trait_response.json", content=content, **over)
+
+
+def test_cat_photo_makes_two_cat_requests_and_writes_cat_tags_with_kitten_detail():
+    client = FakeClient()
+    outcomes, stop = rpt.tag_photos([(target("5", (CAT,)), jpeg())], client, cfg())
+    assert stop is None and [r.schema_name for r in client.requests] == ["cat_trait", "cat_trait"]
+    assert all(r.media_resolution == "MEDIA_RESOLUTION_MEDIUM" and r.temperature == 1.0 for r in client.requests)
+    t = outcomes[0].tasks[CAT]
+    assert t.status == "OK"
+    assert [(r["tag_code"], r["searchable"], r["displayable"], r["prompt_version"]) for r in t.tag_rows] == [
+        ("cat_fur.long", True, True, CV), ("cat_eye.almond", True, True, CV)]
+    runs = [{"fur": "장모", "eyes": "아몬드형", "kitten": "아니오"}] * 2
+    assert all(json.loads(r["detail"]) == runs for r in t.tag_rows)
+    [log] = rpt.inference_rows(outcomes, {}, "run-1", datetime.now(UTC))
+    assert (log["task"], log["status"], log["tag_count"]) == (CAT, "OK", 2) and json.loads(log["detail"]) == runs
+
+
+def test_cat_without_tags_is_no_result_and_keeps_kitten_answers():
+    client = FakeClient(cat=lambda: cat_result("판단 어려움", "안 보임", "예"))
+    outcomes, _ = rpt.tag_photos([(target("5", (CAT,)), jpeg())], client, cfg())
+    [log] = rpt.inference_rows(outcomes, {}, "run-1", datetime.now(UTC))
+    assert (log["status"], log["tag_count"]) == ("NO_RESULT", 0)
+    assert [r["kitten"] for r in json.loads(log["detail"])] == ["예", "예"]
+    assert rpt.replaced_tag_rows(outcomes) == ([("5" * 64, CAT, CV)], [])
+
+
+def test_resolution_guard_also_watches_cat_questionnaire():
+    client = FakeClient(cat=lambda: cat_result(prompt_tokens=1950))
+    outcomes, stop = rpt.tag_photos([(target("5", (CAT,)), jpeg())], client, cfg())
+    assert isinstance(stop, rpt.ResolutionGuardError) and all(not o.tasks for o in outcomes)
+    ok, stop = rpt.tag_photos([(target("5", (CAT,)), jpeg())], FakeClient(cat=lambda: cat_result(prompt_tokens=1434)), cfg())
+    assert stop is None and ok[0].tasks[CAT].status == "OK"

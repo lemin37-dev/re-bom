@@ -1,13 +1,17 @@
-"""보호중인 개의 대표 사진에 특징(털·귀·눈매)·품종 태그를 붙여 S3 Gold 에 저장한다 (DAG photo_tags 의 실제 처리).
+"""보호중인 개·고양이의 대표 사진에 특징·품종 태그를 붙여 S3 Gold 에 저장한다 (DAG photo_tags 의 실제 처리).
 
 두 단계로 나눠 실행한다:
-  select : Silver 공고·이미지 테이블에서 대상(보호중 개의 대표 사진)을 고르고, 이미 끝난 것을 빼서 목록을 쓴다.
-  run    : 목록을 읽어 사진마다 질문지 2개를 2회씩 묻고(사진당 4번), 태그·처리 기록·요청 기록을 Gold 에 쓴다.
+  select : Silver 공고·이미지 테이블에서 대상(보호중 개·고양이의 대표 사진)을 고르고, 이미 끝난 것을 빼서 목록을 쓴다.
+  run    : 목록을 읽어 사진마다 그 사진에 물을 질문지를 2회씩 묻고, 태그·처리 기록·요청 기록을 Gold 에 쓴다.
+
+질문지(PHOTO_TASKS 표):
+- photo_trait (개, 털·귀·눈매), photo_breed (개 중 믹스견, 닮은 품종), photo_cat_trait (고양이, 털·눈매, 2026-12-03).
+- 품종 질문지는 믹스견(Silver is_mix)만 묻는다(2026-11-30 결정). 순종은 공고 품종이 이미 있다.
+  같은 사진을 믹스견·순종 공고가 함께 쓰면 그 사진은 품종도 묻는다. 고양이에는 고양이 질문지만 묻는다.
+- 등록된 버전(--version)에 없는 작업은 묻지 않는다. 고양이 버전이 없으면 고양이는 대상에서 빠진다.
 
 대상과 대표 사진 (2026-11-19 결정, docs/data_contract.md 13절):
-- 개(species_code 417000)이고 status_group 이 PROTECTING 인 공고.
-- 품종 질문지(photo_breed)는 그중 믹스견(Silver is_mix)만 묻는다(2026-11-30 결정). 순종은 공고 품종이 이미 있다.
-  같은 사진을 믹스견·순종 공고가 함께 쓰면 그 사진은 품종도 묻는다.
+- 개(species_code 417000)·고양이(422400)이고 status_group 이 PROTECTING 인 공고.
 - 대표 사진 = Silver 이미지 테이블(칸마다 최신 정상 버전만 둠)에서 original_s3_key·sha256 이 있는 가장 작은 칸.
   화면 썸네일(검색 API photos[0])과 같은 기준이다. S3 키는 만들지 않고 테이블에 적힌 키를 그대로 읽는다.
 - 사진이 한 장도 없으면 호출하지 않고 처리 기록에 NO_PHOTO 로 남긴다.
@@ -20,8 +24,9 @@ OpenRouter 앱 이름은 rebom-tag-photo.
 - temperature: 평가는 값을 보내지 않아 Google 기본값(Gemini 3 는 1.0)으로 돌았다. 기본값이 바뀌어도 평가와 같게
   1.0 을 명시한다. seed 는 보내지 않는다. 2회 답이 같을 때만 태그를 붙이므로 두 회차는 서로 독립된 표본이어야 한다.
 - 키·계정 오류(AccountError: 키 무효·크레딧 부족·키 한도)면 그 배치까지 저장하고 실패로 끝낸다.
-- 특징 질문의 prompt_tokens 가 --max-trait-prompt-tokens(기본 1,500)를 넘으면 medium 해상도가 빠진 것으로 보고
-  멈춘다(medium 이면 약 1,294, 기본 high 면 약 1,818). media_resolution 은 OpenRouter 문서에 없는 통과 파라미터라서다.
+- 특징 질문(개·고양이)의 prompt_tokens 가 --max-trait-prompt-tokens(기본 1,500)를 넘으면 medium 해상도가 빠진 것으로 보고
+  멈춘다(개: medium 약 1,294 · high 약 1,818, 고양이: medium 1,402~1,434(200회 실측) · high 약 1,950).
+  media_resolution 은 OpenRouter 문서에 없는 통과 파라미터라서다. 품종 질문은 이름표가 길어 보지 않는다.
 
 실행 예 (PC, 레포 루트):
   python -m rebom.tagging.run_photo_tags select --profile rebom --limit 200 --targets data/tag_img/targets.json
@@ -48,7 +53,7 @@ from rebom.common.openrouter import (
     OpenRouterClient,
     OpenRouterError,
 )
-from rebom.tagging import breed_tags, tag_codes, trait_tags
+from rebom.tagging import breed_tags, cat_trait_tags, tag_codes, trait_tags
 from rebom.tagging import version_config
 from rebom.tagging.image_input import prepare_image
 
@@ -66,13 +71,12 @@ MAX_TRAIT_PROMPT_TOKENS = 1500
 REPEATS = version_config.REPEATS
 MAX_ATTEMPTS = 3
 DOG_SPECIES_CODE = "417000"
+CAT_SPECIES_CODE = "422400"
 PROTECTING = "PROTECTING"
 NO_PHOTO_HASH = "no-photo"
 SOURCE = "photo"
 # 처리 대상의 종류(Gold 공용 키, 2026-11-20 결정). 사진 태그는 사진 sha256 단위, 사진 없음 기록은 공고 단위.
 SUBJECT_PHOTO, SUBJECT_ANIMAL = "photo", "animal"
-TASKS = (trait_tags.TASK, breed_tags.TASK)
-VERSIONS = {trait_tags.TASK: trait_tags.PROMPT_VERSION, breed_tags.TASK: breed_tags.PROMPT_VERSION}
 
 # 처리 기록 status. 사진 입력 문제(READ_ERROR·SHA_MISMATCH·BAD_IMAGE)는 사진 임베딩과 같은 값·같은 last_error·detail 을
 # 쓴다(공용 처리 로그, 노션 'Gold 임베딩 정리' 4.2·4.3절). FAILED 는 모델 호출·답 형식 실패만 뜻한다.
@@ -108,6 +112,122 @@ def _failure_reason(err: BaseException) -> str:
 
 class ResolutionGuardError(RuntimeError):
     """특징 질문 입력 토큰이 상한을 넘음(medium 해상도가 적용되지 않은 것으로 봄)."""
+
+
+# ---------------------------------------------------------------- 질문지 표와 태그 행
+
+
+@dataclass(frozen=True)
+class Animal:
+    """보호중 공고 하나의 질문지 고르기에 쓰는 값 (Silver 공고)."""
+
+    species_code: str
+    is_mix: bool = False
+
+
+def _trait_runs(answers: Sequence[trait_tags.TraitAnswer]) -> list[dict]:
+    return [{"fur": a.fur, "ears": a.features.get("ears"), "eyes": a.features.get("eyes")} for a in answers]
+
+
+def _cat_runs(answers: Sequence[cat_trait_tags.CatTraitAnswer]) -> list[dict]:
+    return [{"fur": a.fur, "eyes": a.eyes, "kitten": a.kitten} for a in answers]
+
+
+def _agree_tag_rows(task: str, codes: Sequence[str], runs: list[dict], target: Target, run_id: str,
+                    now: datetime) -> list[dict]:
+    """2회 일치 태그마다 한 행. detail 에 회차별 답."""
+    detail = json.dumps(runs, ensure_ascii=False)
+    return [_tag_row(target, task, code, tag_codes.get(code), None, None, detail, run_id, now) for code in codes]
+
+
+def trait_tag_rows(target: Target, answers: Sequence[trait_tags.TraitAnswer], run_id: str, now: datetime) -> list[dict]:
+    return _agree_tag_rows(trait_tags.TASK, trait_tags.decide_tags(answers), _trait_runs(answers), target, run_id, now)
+
+
+def cat_trait_tag_rows(target: Target, answers: Sequence[cat_trait_tags.CatTraitAnswer], run_id: str,
+                       now: datetime) -> list[dict]:
+    return _agree_tag_rows(cat_trait_tags.TASK, cat_trait_tags.decide_tags(answers), _cat_runs(answers), target,
+                           run_id, now)
+
+
+def breed_tag_rows(target: Target, answers: Sequence[breed_tags.BreedAnswer], run_id: str, now: datetime) -> list[dict]:
+    """두 회차 모두 Top3 에 든 품종마다 한 행. 강 신호만 searchable. detail 에 두 회차 Top3 원값 전체."""
+    result = breed_tags.decide(answers)
+    detail = json.dumps([a.to_dict() for a in answers], ensure_ascii=False)
+    strong = set(result.strong)
+    rows = []
+    for name, rank, avg in result.ranked:
+        t = tag_codes.breed_tag(name)
+        row = _tag_row(target, breed_tags.TASK, t.code, t, rank, round(avg), detail, run_id, now)
+        row["searchable"] = name in strong
+        rows.append(row)
+    return rows
+
+
+def _tag_row(target, task, code, tdef, rank, similarity, detail, run_id, now) -> dict:
+    return {
+        "subject_type": SUBJECT_PHOTO,
+        "subject_key": target.sha256,
+        "tag_code": code,
+        "source": SOURCE,
+        "tagger_version": f"{MODEL}@{VERSIONS[task]}",
+        "task": task,
+        "model": MODEL,
+        "prompt_version": VERSIONS[task],
+        "source_hash": target.sha256,
+        "searchable": tdef.searchable,
+        "displayable": tdef.displayable,
+        "rank": rank,
+        "similarity": similarity,
+        "detail": detail,
+        "gold_run_id": run_id,
+        "gold_updated_at": now,
+    }
+
+
+@dataclass(frozen=True)
+class PhotoTask:
+    """사진 질문지 하나: 누구에게 묻고, 무엇을 보내고, 답을 어떻게 태그로 바꾸는지."""
+
+    name: str
+    prompt_version: str
+    species_code: str
+    mix_only: bool
+    schema_name: str
+    prompt: Callable[[], tuple[str, str, dict]]  # (system, user, schema). import 때 품종 이름표 파일을 읽지 않게 부를 때 만든다
+    parse: Callable[[str | dict], object]
+    tag_rows: Callable[[Target, Sequence, str, datetime], list[dict]]
+    ok_needs_searchable: bool = False  # True 면 searchable 행이 있어야 OK(품종: 약한 신호만 있으면 NO_RESULT)
+    token_guard: bool = False  # 해상도 감시(--max-trait-prompt-tokens) 대상
+    log_detail: Callable[[Sequence], list] | None = None  # OK·NO_RESULT 처리 기록 detail
+
+    def applies_to(self, animal: Animal) -> bool:
+        return animal.species_code == self.species_code and (animal.is_mix or not self.mix_only)
+
+
+PHOTO_TASKS: dict[str, PhotoTask] = {
+    t.name: t
+    for t in (
+        PhotoTask(
+            trait_tags.TASK, trait_tags.PROMPT_VERSION, DOG_SPECIES_CODE, False, "trait",
+            lambda: (trait_tags.SYSTEM_PROMPT, trait_tags.USER_PROMPT, trait_tags.response_schema()),
+            trait_tags.parse_answer, trait_tag_rows, token_guard=True,
+        ),
+        PhotoTask(
+            breed_tags.TASK, breed_tags.PROMPT_VERSION, DOG_SPECIES_CODE, True, "breed",
+            lambda: (breed_tags.SYSTEM_PROMPT, breed_tags.build_prompt(), breed_tags.response_schema()),
+            breed_tags.parse_answer, breed_tag_rows, ok_needs_searchable=True,
+        ),
+        # kitten 답은 태그가 아니라서 태그가 없어도 남도록 처리 기록에 둔다
+        PhotoTask(
+            cat_trait_tags.TASK, cat_trait_tags.PROMPT_VERSION, CAT_SPECIES_CODE, False, "cat_trait",
+            lambda: (cat_trait_tags.SYSTEM_PROMPT, cat_trait_tags.USER_PROMPT, cat_trait_tags.response_schema()),
+            cat_trait_tags.parse_answer, cat_trait_tag_rows, token_guard=True, log_detail=_cat_runs,
+        ),
+    )
+}
+TASKS = tuple(PHOTO_TASKS)
+VERSIONS = {t.name: t.prompt_version for t in PHOTO_TASKS.values()}
 
 
 # ---------------------------------------------------------------- 대상 고르기 (순수 함수)
@@ -159,13 +279,13 @@ def _photo_key(sha: str, task: str, version: str) -> tuple:
     return log_key(SUBJECT_PHOTO, sha, task, version, sha)
 
 
-def tasks_for(is_mix: bool, versions: dict[str, str] = VERSIONS) -> dict[str, str]:
-    """공고에 물을 질문지와 버전. 품종은 믹스견만."""
-    return {t: v for t, v in versions.items() if is_mix or t != breed_tags.TASK}
+def tasks_for(animal: Animal, versions: dict[str, str] = VERSIONS) -> dict[str, str]:
+    """공고에 물을 질문지와 버전: 그 종의 질문지 중 versions 에 있는 것(품종은 믹스견만)."""
+    return {t: v for t, v in versions.items() if PHOTO_TASKS[t].applies_to(animal)}
 
 
 def select_targets(
-    dogs: Mapping[str, bool],
+    animals: Mapping[str, Animal],
     image_rows: Iterable[dict],
     log_rows: Iterable[dict],
     *,
@@ -174,16 +294,19 @@ def select_targets(
 ) -> tuple[list[Target], list[str]]:
     """(부를 사진, 새로 NO_PHOTO 로 적을 공고).
 
-    dogs: 보호중 개 공고번호 → 믹스견 여부(Silver is_mix).
-    보호중 개마다 대표 사진을 고른 뒤 sha256 으로 묶는다. 사진마다 그 사진을 쓰는 공고의 질문지를 합친다(품종은 믹스견만). 같은 사진은 한 번만 부르고, 그 사진·질문지 버전으로 이미 끝났으면
-    부르지 않는다. 사진 순서는 그 사진을 쓰는 가장 작은 공고번호 순이라 재실행해도 같다.
+    animals: 보호중 개·고양이 공고번호 → Animal(축종, 믹스 여부).
+    공고마다 대표 사진을 고른 뒤 sha256 으로 묶는다. 사진마다 그 사진을 쓰는 공고의 질문지를 합친다(tasks_for).
+    같은 사진은 한 번만 부르고, 그 사진·질문지 버전으로 이미 끝났으면 부르지 않는다. 물을 질문지가 없는 공고는 건너뛴다.
+    사진 순서는 그 사진을 쓰는 가장 작은 공고번호 순이라 재실행해도 같다.
     """
     reps = representative_photos(image_rows)
     done = log_index(log_rows)
     photos: dict[str, dict] = {}  # sha256 -> {"s3_key", "nos", "tasks"}
     no_photo: list[str] = []
-    for no, is_mix in sorted((str(n), bool(m)) for n, m in dogs.items()):
-        wanted = tasks_for(is_mix, versions)
+    for no, animal in sorted((str(n), a) for n, a in animals.items()):
+        wanted = tasks_for(animal, versions)
+        if not wanted:
+            continue
         rep = reps.get(no)
         if rep is None:
             if not all(is_done(done.get(log_key(SUBJECT_ANIMAL, no, t, v, NO_PHOTO_HASH))) for t, v in wanted.items()):
@@ -223,7 +346,7 @@ class TaskOutcome:
     status: str
     tag_rows: list[dict] = field(default_factory=list)
     error: str | None = None  # 처리 기록 last_error
-    detail: dict | None = None  # 처리 기록 detail (실패 근거)
+    detail: dict | list | None = None  # 처리 기록 detail (실패 근거, 고양이는 회차별 답)
 
 
 @dataclass
@@ -238,12 +361,10 @@ def _now() -> datetime:
 
 
 def _request_for(task: str, image: bytes, mime: str) -> ChatRequest:
-    if task == trait_tags.TASK:
-        system, prompt, schema, name = trait_tags.SYSTEM_PROMPT, trait_tags.USER_PROMPT, trait_tags.response_schema(), "trait"
-    else:
-        system, prompt, schema, name = breed_tags.SYSTEM_PROMPT, breed_tags.build_prompt(), breed_tags.response_schema(), "breed"
+    spec = PHOTO_TASKS[task]
+    system, prompt, schema = spec.prompt()
     return ChatRequest(
-        model=MODEL, provider=PROVIDER, system=system, prompt=prompt, schema=schema, schema_name=name,
+        model=MODEL, provider=PROVIDER, system=system, prompt=prompt, schema=schema, schema_name=spec.schema_name,
         image=image, image_mime=mime, reasoning_effort=REASONING, media_resolution=MEDIA_RESOLUTION,
         temperature=TEMPERATURE,
     )
@@ -279,53 +400,6 @@ def _request_row(target: Target, task: str, run_no: int, result: ChatResult | No
         "requested_at": requested_at,
         "gold_run_id": run_id,
         "dt": requested_at.astimezone(UTC).strftime("%Y-%m-%d"),
-    }
-
-
-def trait_tag_rows(target: Target, answers: Sequence[trait_tags.TraitAnswer], run_id: str, now: datetime) -> list[dict]:
-    detail = json.dumps(
-        [{"fur": a.fur, "ears": a.features.get("ears"), "eyes": a.features.get("eyes")} for a in answers],
-        ensure_ascii=False,
-    )
-    rows = []
-    for code in trait_tags.decide_tags(answers):
-        t = tag_codes.get(code)
-        rows.append(_tag_row(target, trait_tags.TASK, code, t, None, None, detail, run_id, now))
-    return rows
-
-
-def breed_tag_rows(target: Target, answers: Sequence[breed_tags.BreedAnswer], run_id: str, now: datetime) -> list[dict]:
-    """두 회차 모두 Top3 에 든 품종마다 한 행. 강 신호만 searchable. detail 에 두 회차 Top3 원값 전체."""
-    result = breed_tags.decide(answers)
-    detail = json.dumps([a.to_dict() for a in answers], ensure_ascii=False)
-    strong = set(result.strong)
-    rows = []
-    for name, rank, avg in result.ranked:
-        t = tag_codes.breed_tag(name)
-        row = _tag_row(target, breed_tags.TASK, t.code, t, rank, round(avg), detail, run_id, now)
-        row["searchable"] = name in strong
-        rows.append(row)
-    return rows
-
-
-def _tag_row(target, task, code, tdef, rank, similarity, detail, run_id, now) -> dict:
-    return {
-        "subject_type": SUBJECT_PHOTO,
-        "subject_key": target.sha256,
-        "tag_code": code,
-        "source": SOURCE,
-        "tagger_version": f"{MODEL}@{VERSIONS[task]}",
-        "task": task,
-        "model": MODEL,
-        "prompt_version": VERSIONS[task],
-        "source_hash": target.sha256,
-        "searchable": tdef.searchable,
-        "displayable": tdef.displayable,
-        "rank": rank,
-        "similarity": similarity,
-        "detail": detail,
-        "gold_run_id": run_id,
-        "gold_updated_at": now,
     }
 
 
@@ -379,7 +453,7 @@ def tag_photos(
             return call, None, exc, at, True
         except OpenRouterError as exc:
             return call, None, exc, at, False
-        if task == trait_tags.TASK and res.prompt_tokens > cfg.max_trait_prompt_tokens:
+        if PHOTO_TASKS[task].token_guard and res.prompt_tokens > cfg.max_trait_prompt_tokens:
             stop.append(ResolutionGuardError(
                 f"특징 질문 입력 {res.prompt_tokens}토큰 > {cfg.max_trait_prompt_tokens}: medium 해상도가 빠진 것으로 보임"
             ))
@@ -420,7 +494,7 @@ def _photo_outcome(target: Target, got: list, cfg: TaggerConfig, ts: datetime) -
         status = "OK"
         if err is None and res is not None:
             try:
-                parsed = (trait_tags.parse_answer if task == trait_tags.TASK else breed_tags.parse_answer)(res.json())
+                parsed = PHOTO_TASKS[task].parse(res.json())
             except (ValueError, KeyError, TypeError) as exc:
                 err, status = exc, "BAD_ANSWER"
         if err is not None and status == "OK":
@@ -440,10 +514,12 @@ def _photo_outcome(target: Target, got: list, cfg: TaggerConfig, ts: datetime) -
                 tasks[task] = TaskOutcome(task, FAILED, error=_failure_reason(first),
                                           detail={"error": str(first)[:300]})
             continue
+        spec = PHOTO_TASKS[task]
         answers = [p for _, p, _ in runs]
-        rows = (trait_tag_rows if task == trait_tags.TASK else breed_tag_rows)(target, answers, cfg.run_id, ts)
-        found = any(r["searchable"] for r in rows) if task == breed_tags.TASK else bool(rows)
-        tasks[task] = TaskOutcome(task, OK if found else NO_RESULT, tag_rows=rows)
+        rows = spec.tag_rows(target, answers, cfg.run_id, ts)
+        found = any(r["searchable"] for r in rows) if spec.ok_needs_searchable else bool(rows)
+        detail = spec.log_detail(answers) if spec.log_detail else None
+        tasks[task] = TaskOutcome(task, OK if found else NO_RESULT, tag_rows=rows, detail=detail)
     return PhotoOutcome(target, tasks, requests_rows)
 
 
@@ -471,9 +547,9 @@ def inference_rows(outcomes: Sequence[PhotoOutcome], previous: dict[tuple, dict]
     return rows
 
 
-def no_photo_rows(nos: Iterable[str], dogs: Mapping[str, bool], run_id: str, ts: datetime,
+def no_photo_rows(nos: Iterable[str], animals: Mapping[str, Animal], run_id: str, ts: datetime,
                   versions: dict[str, str] = VERSIONS) -> list[dict]:
-    """사진 없는 공고마다 그 공고에 물을 질문지(품종은 믹스견만)의 NO_PHOTO 기록."""
+    """사진 없는 공고마다 그 공고에 물을 질문지(tasks_for)의 NO_PHOTO 기록."""
     return [
         {
             "subject_type": SUBJECT_ANIMAL, "subject_key": no, "task": task, "version": version,
@@ -481,7 +557,7 @@ def no_photo_rows(nos: Iterable[str], dogs: Mapping[str, bool], run_id: str, ts:
             "gold_updated_at": ts,
         }
         for no in nos
-        for task, version in tasks_for(dogs[no], versions).items()
+        for task, version in tasks_for(animals[no], versions).items()
     ]
 
 
@@ -648,27 +724,27 @@ def _snapshot_id(table, name: str, cutoff: tuple[datetime, bool] | None, used: d
 
 
 def read_silver(catalog, silver_env, cutoff: tuple[datetime, bool] | None = None,
-                used: dict | None = None) -> tuple[dict[str, bool], list[dict]]:
-    """(보호중 개 공고번호 → 믹스견 여부, 이미지 현재 행). cutoff 를 주면 두 표 모두 그 시각의 스냅샷을 읽는다.
+                used: dict | None = None) -> tuple[dict[str, Animal], list[dict]]:
+    """(보호중 개·고양이 공고번호 → Animal, 이미지 현재 행). cutoff 를 주면 두 표 모두 그 시각의 스냅샷을 읽는다.
 
     used 를 주면 읽은 표별 snapshot_id·커밋 시각을 채운다(대상 목록에 남겨 어느 Silver 로 골랐는지 확인용).
     """
-    from pyiceberg.expressions import And, EqualTo
+    from pyiceberg.expressions import And, EqualTo, In
 
     notice_table = catalog.load_table(silver_env.notice_table)
     notices = notice_table.scan(
-        row_filter=And(EqualTo("species_code", DOG_SPECIES_CODE), EqualTo("status_group", PROTECTING)),
-        selected_fields=("desertion_no", "is_mix"),
+        row_filter=And(In("species_code", (DOG_SPECIES_CODE, CAT_SPECIES_CODE)), EqualTo("status_group", PROTECTING)),
+        selected_fields=("desertion_no", "species_code", "is_mix"),
         snapshot_id=_snapshot_id(notice_table, silver_env.notice_table, cutoff, used),
     ).to_arrow().to_pylist()
-    dogs = {r["desertion_no"]: bool(r["is_mix"]) for r in notices}
+    animals = {r["desertion_no"]: Animal(str(r["species_code"]), bool(r["is_mix"])) for r in notices}
     image_table = catalog.load_table(silver_env.image_table)
     images = image_table.scan(
         selected_fields=("desertion_no", "image_slot", "original_s3_key", "sha256"),
         snapshot_id=_snapshot_id(image_table, silver_env.image_table, cutoff, used),
     ).to_arrow().to_pylist()
-    wanted = set(dogs)
-    return dogs, [r for r in images if r["desertion_no"] in wanted]
+    wanted = set(animals)
+    return animals, [r for r in images if r["desertion_no"] in wanted]
 
 
 def fetch_image(s3, bucket: str, target: Target) -> bytes | InputProblem:
@@ -756,13 +832,18 @@ def cmd_select(args) -> int:
     sink = _sink(args, catalog, registered)
     cutoff = silver_cutoff(getattr(args, "silver_as_of", None))
     snapshots: dict = {}
-    dogs, images = read_silver(catalog, get_silver_environment(args.silver_env), cutoff, snapshots)
-    targets, no_photo = select_targets(dogs, images, sink.read_inference_log(), versions=versions, limit=args.limit or None)
+    animals, images = read_silver(catalog, get_silver_environment(args.silver_env), cutoff, snapshots)
+    targets, no_photo = select_targets(animals, images, sink.read_inference_log(), versions=versions, limit=args.limit or None)
     calls = sum(len(t.tasks) for t in targets) * REPEATS
+    target_nos = [no for t in targets for no in t.desertion_nos]
+    dogs = [a for a in animals.values() if a.species_code == DOG_SPECIES_CODE]
     summary = {
         "run_id": args.run_id, "selected_at": _now().isoformat(), "silver_env": args.silver_env,
         "silver_as_of": cutoff[0].isoformat() if cutoff else None, "silver_snapshots": snapshots,
-        "protecting_dogs": len(dogs), "mix_dogs": sum(dogs.values()), "targets": len(targets), "target_dogs": sum(len(t.desertion_nos) for t in targets),
+        "protecting_dogs": len(dogs), "mix_dogs": sum(a.is_mix for a in dogs),
+        "protecting_cats": len(animals) - len(dogs), "targets": len(targets),
+        "target_dogs": sum(animals[no].species_code == DOG_SPECIES_CODE for no in target_nos),
+        "target_cats": sum(animals[no].species_code == CAT_SPECIES_CODE for no in target_nos),
         "no_photo_new": len(no_photo), "calls": calls,
         "prompt_versions": VERSIONS, "items": [asdict(t) for t in targets],
     }
@@ -770,14 +851,15 @@ def cmd_select(args) -> int:
         summary["versions"] = registered
     for name, snap in snapshots.items():
         print(f"Silver {name}: snapshot {snap['snapshot_id']} ({snap['committed_at']})")
-    print(f"보호중 개 {summary['protecting_dogs']}마리(믹스견 {summary['mix_dogs']}), 대상 사진 {len(targets)}장({summary['target_dogs']}마리, 호출 {calls}번), "
+    print(f"보호중 개 {summary['protecting_dogs']}마리(믹스견 {summary['mix_dogs']}), 고양이 {summary['protecting_cats']}마리, "
+          f"대상 사진 {len(targets)}장(개 {summary['target_dogs']}마리, 고양이 {summary['target_cats']}마리, 호출 {calls}번), "
           f"새 NO_PHOTO {len(no_photo)}마리")
     if args.dry_run:
         print("dry-run: 목록·처리 기록을 쓰지 않습니다")
         return 0
     _write_json(_default_targets(args), summary, s3)
     if no_photo:
-        sink.write([], [], no_photo_rows(no_photo, dogs, args.run_id or "manual", _now(), versions), [])
+        sink.write([], [], no_photo_rows(no_photo, animals, args.run_id or "manual", _now(), versions), [])
     return 0
 
 
@@ -877,7 +959,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     ap.add_argument("--max-photos", type=int, default=0, help="run: 이번 실행 상한. 일일 증분은 1000, 백필은 0(상한 없음)")
     ap.add_argument("--batch-size", type=int, default=200, help="이 장수마다 Gold 에 쓴다")
     ap.add_argument("--concurrency", type=int, default=4, help="동시 요청 수")
-    ap.add_argument("--max-trait-prompt-tokens", type=int, default=MAX_TRAIT_PROMPT_TOKENS)
+    ap.add_argument("--max-trait-prompt-tokens", type=int, default=MAX_TRAIT_PROMPT_TOKENS,
+                    help="특징 질문(개·고양이) 한 번의 입력 토큰 상한. 넘으면 medium 해상도가 빠진 것으로 보고 멈춘다")
     ap.add_argument("--dry-run", action="store_true", help="대상만 세고 쓰거나 부르지 않는다")
     ap.add_argument("--apply", action="store_true", help="drop-non-mix-breed: 실제로 지운다 (없으면 세기만)")
     args = ap.parse_args(argv)

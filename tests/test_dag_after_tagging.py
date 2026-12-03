@@ -91,7 +91,7 @@ def test_text_embedding_reads_latest_ready_publication():
     assert args[args.index("--publish-id") + 1] == "latest"
     assert args[args.index("--publish-bucket") + 1] == rescue["DATA_BUCKET"]
     assert args[args.index("--publish-prefix") + 1] == rescue["SILVER_PUBLISH_PREFIX"] == "silver/rescue/publish"
-    assert args[args.index("--version") + 1] == "text_embedding@3"
+    assert args[args.index("--version") + 1] == "text_embedding@4"
     assert int(args[args.index("--limit") + 1]) >= 1000
     for option in ("--gold-env", "--silver-env"):
         assert args[args.index(option) + 1] == "prod"
@@ -116,7 +116,7 @@ def test_sync_routes_use_latest_publish_and_order():
         assert tasks[t][2] == tasks[t][4] == "prod"
     src = DAG_FILE.read_text(encoding="utf-8")
     assert 'cmds=["python", "-m", "rebom.serving.sync"]' in src
-    assert "rds_sync_enabled >> sync_tag" in src
+    assert "[rds_sync_enabled, embed_text] >> sync_tag" in src  # 태깅 → 글 임베딩 → RDS (12/3)
     assert "[rds_sync_enabled, embed_text] >> sync_text_vector" in src
     assert "rds_sync_enabled >> embed_text" not in src  # RDS 스위치가 꺼져도 Gold 글 임베딩은 돈다
 
@@ -155,3 +155,9 @@ def test_dag_imports_with_airflow():
     bag = DagBag(dag_folder=str(DAG_FILE), include_examples=False)
     assert not bag.import_errors, bag.import_errors
     assert bag.get_dag("after_tagging") is not None
+
+
+def test_no_immediate_failure_callback():
+    """작업 실패는 출근 요약(daily_alert)이 Airflow API 로 모아 알린다 (12/3)."""
+    src = DAG_FILE.read_text(encoding="utf-8")
+    assert "on_failure_callback" not in src and "SlackWebhookNotifier" not in src

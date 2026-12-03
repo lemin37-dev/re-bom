@@ -79,8 +79,9 @@ Enum color_pattern {
 
 // 태그·임베딩 작업 이름 (version 앞부분)
 Enum tag_task {
-  "photo_trait" [note: '사진 외형(털·귀·눈매)']
-  "photo_breed" [note: '사진 닮은 품종']
+  "photo_trait" [note: '개 사진 외형(털·귀·눈매)']
+  "photo_breed" [note: '개 사진 닮은 품종 (믹스견만)']
+  "photo_cat_trait" [note: '고양이 사진 외형(털·눈매), 12/3 추가']
   "text_personality" [note: '공고 글 성격 (Jev)']
   "text_health" [note: '공고 글 건강정보 (Jev)']
   "image_embedding" [note: '사진 벡터']
@@ -109,6 +110,10 @@ Enum tag_code {
   "ear.prick" [note: '선 귀 · photo_trait']
   "eye.round" [note: '둥근 눈매 · photo_trait']
   "eye.sharp" [note: '날카로운 눈매 · photo_trait']
+  "cat_fur.long" [note: '장모(중장모 포함) · photo_cat_trait · 검색O 화면O']
+  "cat_fur.short" [note: '단모 · photo_cat_trait · 검색O 화면O']
+  "cat_eye.round" [note: '둥근 눈 · photo_cat_trait · 검색O 화면O']
+  "cat_eye.almond" [note: '아몬드형 눈 · photo_cat_trait · 검색O 화면O']
   "personality.gentle" [note: '순함 · text_personality (확률 0.75 이상)']
   "personality.friendly" [note: '친화적 · text_personality']
   "personality.timid" [note: '겁많음 · text_personality']

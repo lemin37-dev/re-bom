@@ -326,22 +326,21 @@ def _sync_tasks() -> dict[str, list[ast.expr]]:
 
 
 def test_rds_sync_tasks_routes_and_order():
-    """RDS 동기화: 경로 3개, 공고는 사진을 기다리지 않고, 사진·벡터는 발행·임베딩 뒤, 태그는 사진 뒤. 글 벡터는 after_tagging (12/2)."""
+    """RDS 동기화: 경로 2개, 공고는 사진을 기다리지 않고, 사진·벡터는 발행·임베딩 뒤. 태그·글 벡터는 after_tagging (12/3)."""
     tasks = _sync_tasks()
     assert {t: ast.literal_eval(a[2]) for t, a in tasks.items()} == {
-        "sync_notice_status": "notice_status", "sync_photo_vector": "photo_vector",
-        "sync_tag": "tag"}
+        "sync_notice_status": "notice_status", "sync_photo_vector": "photo_vector"}
     consts = _constants()
     refs = {t: [consts[e.id] if isinstance(e, ast.Name) else ast.literal_eval(e) for e in a[3].elts]
             for t, a in tasks.items()}
     assert refs["sync_notice_status"] == ["--run-id", consts["BRONZE_RUN_ID"]]
-    for t in ("sync_photo_vector", "sync_tag"):
-        assert refs[t] == ["--publish-id", consts["PUBLISH_ID"]], t
+    assert refs["sync_photo_vector"] == ["--publish-id", consts["PUBLISH_ID"]]
     assert consts["PUBLISH_ID"] == "silver_" + consts["BRONZE_RUN_ID"]
     assert consts["GOLD_ENV"] == "prod"
     src = DAG_FILE.read_text(encoding="utf-8")
     assert "[rds_sync_enabled, silver_notice_apply] >> sync_notice_status" in src
-    assert "[silver_gold_publish, embed_photos, sync_notice_status] >> sync_photo_vector >> sync_tag" in src
+    assert "[silver_gold_publish, embed_photos, sync_notice_status] >> sync_photo_vector" in src
+    assert "sync_tag" not in src.split("with DAG(")[1]  # 태그는 태깅 뒤 after_tagging 에서만
     assert "silver_photo_apply >> sync_notice_status" not in src
 
 
@@ -376,61 +375,11 @@ def _edges() -> set[tuple[str, str]]:
     return edges
 
 
-def _notifier() -> dict[str, ast.expr]:
-    for node in ast.walk(_tree()):
-        if isinstance(node, ast.Call) and getattr(node.func, "id", None) == "SlackWebhookNotifier":
-            return {k.arg: k.value for k in node.keywords}
-    raise AssertionError("SlackWebhookNotifier(...) 가 없습니다")
-
-
-@pytest.mark.parametrize("broken", [None, "import", "create"])
-def test_dag_loads_even_if_alert_is_broken(monkeypatch, broken):
-    """알림을 불러오거나 만들지 못해도 DAG 는 읽히고 실패 알림만 꺼진다. 가짜 airflow 로 파일을 실제로 실행한다."""
-    import sys
-    import types
-    from unittest.mock import MagicMock
-
-    for name in [n for n in sys.modules if n.split(".")[0] in ("airflow", "kubernetes", "pendulum")]:
-        monkeypatch.delitem(sys.modules, name)
-    for node in ast.walk(_tree()):
-        for mod in ([node.module] if isinstance(node, ast.ImportFrom) else
-                    [a.name for a in node.names] if isinstance(node, ast.Import) else []):
-            parts = mod.split(".")
-            if parts[0] in ("airflow", "kubernetes", "pendulum"):
-                for i in range(1, len(parts) + 1):
-                    monkeypatch.setitem(sys.modules, ".".join(parts[:i]), MagicMock())
-    slack = "airflow.providers.slack.notifications.slack_webhook"
-    if broken == "import":
-        monkeypatch.setitem(sys.modules, slack, None)
-    if broken == "create":
-        sys.modules[slack].SlackWebhookNotifier.side_effect = TypeError("받는 값이 바뀜")
-    dag = sys.modules["airflow.sdk"].DAG
-    module = types.ModuleType("rescue_ingest_under_test")
-    exec(compile(DAG_FILE.read_text(encoding="utf-8"), str(DAG_FILE), "exec"), module.__dict__)
-    callbacks = dag.call_args.kwargs["default_args"]["on_failure_callback"]
-    assert len(callbacks) == (0 if broken else 1)
-
-
-def test_failure_callback_covers_every_task():
-    """default_args 에 있어 모든 작업에 걸린다. 작업이 따로 덮어쓰면 그 작업만 알림이 빠진다."""
-    d = _dag_kwargs()["default_args"]
-    default_args = {ast.literal_eval(k): v for k, v in zip(d.keys, d.values)}
-    assert default_args["on_failure_callback"].id == "FAILURE_CALLBACKS"
-    overrides = [n.arg for n in ast.walk(_tree())
-                 if isinstance(n, ast.keyword) and n.arg in ("on_failure_callback", "default_args")]
-    assert overrides == ["default_args"]
-    assert "on_retry_callback" not in default_args  # 재시도 중에는 알리지 않는다
-
-
-def test_failure_message_names_task_and_run():
-    kw = _notifier()
-    assert ast.literal_eval(kw["slack_webhook_conn_id"]) == "slack_rebom_alerts"
-    text = ast.literal_eval(kw["text"])
-    assert "{{ ti.task_id }}" in text and "{{ run_id }}" in text
-    assert ast.literal_eval(kw["timeout"]) <= 30
-    # 받는 값은 scheduler 파드에서 확인한 것만 쓴다 (2026-12-01)
-    assert set(kw) <= {"slack_webhook_conn_id", "text", "blocks", "unfurl_links", "unfurl_media", "proxy", "timeout",
-                       "attachments", "retry_handlers"}
+def test_no_immediate_failure_callback():
+    """작업 실패는 출근 요약(daily_alert)이 Airflow API 로 모아 알린다 (12/3). 즉시 알림이 다시 생기면 두 번 온다."""
+    tree = _tree()
+    assert not [n for n in ast.walk(tree) if isinstance(n, ast.keyword) and n.arg == "on_failure_callback"]
+    assert "SlackWebhookNotifier" not in DAG_FILE.read_text(encoding="utf-8")
 
 
 def test_check_is_not_behind_short_circuit():

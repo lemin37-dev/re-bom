@@ -46,7 +46,7 @@ Ref: silver_animal_notice.care_reg_no > silver_shelter.care_reg_no [color: #8A5A
 // ───────── Silver → Gold ─────────
 // publish_id · Gold 실행이 읽은 발행본 (고정 스냅샷)
 Ref: gold_run_input.publish_id > silver_publish.publish_id [color: #0F8B8D]
-// sha256 · 사진 태그 (photo_trait·photo_breed)
+// sha256 · 사진 태그 (photo_trait·photo_breed·photo_cat_trait)
 Ref: gold_animal_tag.subject_key > silver_animal_image.sha256 [color: #D9730D]
 // desertion_no · 글 태그 (text_personality·text_health, subject_type = animal)
 Ref: gold_animal_tag.subject_key > silver_animal_notice.desertion_no [color: #2459D6]

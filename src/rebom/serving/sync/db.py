@@ -88,6 +88,36 @@ def active_versions(conn) -> dict[str, dict[str, Any]]:
     return {t: {"version": v, "config_hash": h} for t, v, h in rows}
 
 
+def active_rows(conn) -> list[dict[str, Any]]:
+    """active_version 전체 (versions 명령 출력용)."""
+    cols = ("task", "version", "config_hash", "query_config", "previous_version", "activated_at", "activated_by")
+    return [dict(zip(cols, r)) for r in conn.execute(f"SELECT {', '.join(cols)} FROM active_version ORDER BY task")]
+
+
+def activate(conn, task: str, version: str, config_hash: str, by: str) -> dict[str, Any] | None:
+    """task 의 활성 버전을 version·config_hash 로 바꾸고 바꾸기 전 행을 돌려준다(없으면 None).
+
+    다른 버전으로 바뀌면 직전 버전을 previous_version 에 남기고 query_config 를 비운다(같은 트랜잭션의 동기화가
+    레지스트리 값으로 채운다). 같은 버전·같은 해시면 previous_version·query_config 를 그대로 둔다."""
+    row = conn.execute("SELECT version, config_hash, previous_version FROM active_version WHERE task = %s FOR UPDATE",
+                       (task,)).fetchone()
+    before = None if row is None else {"version": row[0], "config_hash": row[1], "previous_version": row[2]}
+    if before is None:
+        conn.execute("INSERT INTO active_version (task, version, config_hash, activated_by) VALUES (%s, %s, %s, %s)",
+                     (task, version, config_hash, by))
+    elif (before["version"], before["config_hash"]) != (version, config_hash):
+        previous = before["previous_version"] if before["version"] == version else before["version"]
+        conn.execute(
+            "UPDATE active_version SET version = %s, config_hash = %s, query_config = NULL, previous_version = %s, "
+            "activated_by = %s, activated_at = now() WHERE task = %s", (version, config_hash, previous, by, task))
+    return before
+
+
+def query_config_of(conn, task: str) -> dict[str, Any] | None:
+    row = conn.execute("SELECT query_config FROM active_version WHERE task = %s", (task,)).fetchone()
+    return None if row is None else row[0]
+
+
 def set_query_config(conn, task: str, version: str, config_hash: str, qc: Mapping[str, Any]) -> bool:
     """활성 행이 이 버전·설정 해시일 때만 query_config 를 바꾼다. 바뀌었으면 True (같은 값이면 False)."""
     import json

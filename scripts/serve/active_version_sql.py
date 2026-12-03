@@ -4,6 +4,10 @@
     python scripts/serve/active_version_sql.py image_embedding@1 photo_trait@1 --by lemin   # INSERT 문
 
 출력한 SQL 은 사람이 RDS 에 직접 실행한다. 이미 활성인 작업이면 직전 버전을 previous_version 에 남기고 바꾼다.
+
+⚠ 2026-12-03 부터 전환은 `python -m rebom.serving.sync activate` 로 한다(전환·동기화를 한 트랜잭션으로, docs/data_contract.md 16.2).
+  이 스크립트는 SQL 확인용으로만 남긴다. 목록은 `python -m rebom.serving.sync versions --gold-env prod` 가 RDS 활성값과 함께 보여 준다.
+  Gold 는 12/1 부터 prod 다. 이 스크립트를 쓰면 --env prod 를 준다(기본 test).
 """
 from __future__ import annotations
 

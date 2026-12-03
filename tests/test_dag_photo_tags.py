@@ -89,7 +89,7 @@ def test_select_passes_registered_version_for_every_task():
 
     select = _tasks()["select_targets"]
     versions = [select[i + 1] for i, a in enumerate(select) if a == "--version"]
-    assert versions == ["photo_trait@1", "photo_breed@1"]
+    assert versions == ["photo_trait@1", "photo_breed@1", "photo_cat_trait@1"]
     assert {v.split("@")[0] for v in versions} == set(run_photo_tags.VERSIONS)  # 작업마다 하나씩
     assert "--version" not in _tasks()["tag_photos"]  # run 은 대상 목록의 버전을 쓴다
     assert select[select.index("--silver-as-of") + 1] == "{{ params.silver_as_of }}"

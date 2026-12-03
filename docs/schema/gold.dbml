@@ -27,7 +27,7 @@ Table gold_run_input [note: '''Gold 실행 1번이 어느 Silver 발행본과 �
 예: photo-20261127T040211''']
   publish_id string [not null, note: '''읽은 Silver 발행본
 예: silver_20261127T030011-9c41a2''']
-  task string [not null, note: '''작업: photo_trait · photo_breed · image_embedding · text_personality · text_health · text_embedding
+  task string [not null, note: '''작업: photo_trait · photo_breed · photo_cat_trait · image_embedding · text_personality · text_health · text_embedding
 예: photo_trait''']
   version string [not null, note: '''실행 설정 버전 task@N
 예: photo_trait@1''']
