@@ -41,9 +41,37 @@ def test_normal_day_has_both_sections_and_flow_checks():
     assert "📋 *매일 보는 것*" in text and "🔎 *오늘 확인할 것" in text
 
 
-def test_last_run_only_for_repeated_stage():
-    """같은 날 글 임베딩이 여러 번이면 마지막 실행만 (12/2 결정)."""
-    assert "오늘 바뀐 카드 338" in ds.build(facts(), now=NOW)
+def test_embedding_counts_sum_all_runs():
+    """같은 수집 실행에서 임베딩이 여러 번 돌면 합계 (12/3: 다시 돈 실행이 0 이라 사진 벡터가 0 으로 보임)."""
+    f = facts()
+    f["ops"]["stages"].append({"stage": "gold_image_embedding", "started_at": "b", "input_count": 0, "output_count": 0})
+    text = ds.build(f, now=NOW)
+    assert "오늘 바뀐 카드 2,230 (2번 실행 합계)" in text
+    assert "✅ *사진 벡터*  68 → 68 (2번 실행 합계)" in text
+
+
+def test_old_tag_file_is_not_shown_as_today():
+    """targets.json 이 오늘 것이 아니면 어제 숫자 대신 '오늘 실행 없음' (12/3)."""
+    text = ds.build(facts(photo_tags={"targets": 1341, "_written_kst": "20261202"},
+                          text_tags={"targets": 5, "unique_texts": 5, "_written_kst": "20261203"}), now=NOW)
+    assert "⚠️ *사진 태깅*  오늘 실행 없음 (마지막 12/02)" in text
+    assert "• 사진 태깅: 오늘 실행 없음 (마지막 12/02) → Airflow photo_tags" in text
+    assert "1,341" not in text and "✅ *글 태깅*  대상 5공고" in text
+
+
+def test_old_canary_goes_to_check():
+    text = ds.build(facts(canary={"ok": True, "min_cosine": 1.0, "_written_kst": "20261201"}), now=NOW)
+    assert "오늘 기준 사진 점검 기록 없음 (마지막 12/01)" in text
+
+
+def test_missing_stage_is_flagged_not_dropped():
+    """단계가 아예 안 돌면 줄이 사라지지 않고 ⚠️ (12/3)."""
+    f = facts()
+    f["ops"]["stages"] = [s for s in f["ops"]["stages"] if s["stage"] not in ("gold_image_embedding", "gold_text_embedding")]
+    text = ds.build(f, now=NOW)
+    assert "⚠️ *사진 벡터*  실행 기록 없음" in text
+    assert "⚠️ *글 카드·벡터*  보호중 18,618 · 벡터 없음 0 · 임베딩 실행 기록 없음" in text
+    assert "• 글 카드·벡터: 이번 수집 실행 기록 없음 → Airflow after_tagging › embed_text" in text
 
 
 def test_photo_tag_cap_is_estimated_remaining():

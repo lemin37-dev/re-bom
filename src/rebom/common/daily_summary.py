@@ -61,8 +61,11 @@ def _latest_json(s3, bucket: str, prefix: str, name: str) -> dict[str, Any] | No
         keys += [o for o in page.get("Contents", []) if o["Key"].endswith(name)]
     if not keys:
         return None
-    key = max(keys, key=lambda o: o["LastModified"])["Key"]
-    return json.loads(s3.get_object(Bucket=bucket, Key=key)["Body"].read())
+    last = max(keys, key=lambda o: o["LastModified"])
+    data = json.loads(s3.get_object(Bucket=bucket, Key=last["Key"])["Body"].read())
+    if isinstance(data, dict):
+        data["_written_kst"] = last["LastModified"].astimezone(KST).strftime("%Y%m%d")  # 오늘 파일인지 보려고
+    return data
 
 
 def latest_publish_run(s3, bucket: str, prefix: str = PUBLISH_PREFIX) -> str:
@@ -130,6 +133,20 @@ def _stage(facts: Mapping[str, Any], name: str) -> Mapping[str, Any] | None:
     """같은 단계가 여러 번이면(손 실행) 가장 늦게 시작한 것 (12/2 결정: 마지막 실행만)."""
     rows = [s for s in (facts.get("ops") or {}).get("stages", []) if s.get("stage") == name]
     return max(rows, key=lambda s: str(s.get("started_at") or "")) if rows else None
+
+
+def _total(facts: Mapping[str, Any], name: str) -> dict[str, int] | None:
+    """임베딩은 같은 수집 실행의 모든 실행을 더한다 (12/3: 다시 돈 실행이 0 이면 마지막만 보면 0 으로 보임)."""
+    rows = [s for s in (facts.get("ops") or {}).get("stages", []) if s.get("stage") == name]
+    if not rows:
+        return None
+    return {k: sum(int(s.get(k) or 0) for s in rows) for k in ("input_count", "output_count")} | {"runs": len(rows)}
+
+
+def _stale(data: Mapping[str, Any], now: datetime) -> str | None:
+    """파일이 오늘(KST) 쓴 것이 아니면 'MM/DD'. 날짜를 모르면 None."""
+    day = str(data.get("_written_kst") or "")
+    return f"{day[4:6]}/{day[6:]}" if day.isdigit() and day != f"{now:%Y%m%d}" else None
 
 
 def _cost(facts: Mapping[str, Any], *names: str) -> float:
@@ -202,6 +219,13 @@ def build(facts: Mapping[str, Any], *, now: datetime | None = None, manual: bool
             check.append(f"• 사진: 받지 못한 칸 {n(c.get('failed'))} (이전 사진 유지) → Airflow rescue_ingest › rescue_photos")
 
     # 태깅 (대상 수와 상한으로 판단, 로그를 읽지 않음)
+    # targets.json 은 가장 최근 파일이라 오늘 것이 아니면 숫자 대신 '오늘 실행 없음' (12/3)
+    for key, label, where in (("text_tags", "글 태깅", "text_tags"), ("photo_tags", "사진 태깅", "photo_tags")):
+        old = _stale(facts.get(key) or {}, now)
+        if old:
+            daily.append((False, label, f"오늘 실행 없음 (마지막 {old})"))
+            check.append(f"• {label}: 오늘 실행 없음 (마지막 {old}) → Airflow {where}")
+            facts = {**facts, key: {}}
     tt = facts.get("text_tags") or {}
     if tt:
         req = tt.get("unique_texts")
@@ -220,7 +244,7 @@ def build(facts: Mapping[str, Any], *, now: datetime | None = None, manual: bool
             check.append(f"• 사진 태깅: 상한 {n(PHOTO_TAG_LIMIT)}장 도달, 약 {n(tg - PHOTO_TAG_LIMIT)}장 남음(추정) → Airflow photo_tags › tag_photos")
 
     # 임베딩·벡터
-    te, ie = _stage(facts, "gold_text_embedding"), _stage(facts, "gold_image_embedding")
+    te, ie = _total(facts, "gold_text_embedding"), _total(facts, "gold_image_embedding")
     if te or cov:
         line = ""
         if cov.get("protecting") is not None:
@@ -229,12 +253,28 @@ def build(facts: Mapping[str, Any], *, now: datetime | None = None, manual: bool
             if miss:
                 check.append(f"• 글 벡터: 보호중인데 벡터 없는 공고 {n(miss)} → Airflow after_tagging › embed_text")
         if te:
-            line += f" · 오늘 바뀐 카드 {n(te.get('output_count'))}"
-        daily.append((not cov.get("missing_vector"), "글 카드·벡터", line.lstrip(" ·")))
+            line += f" · 오늘 바뀐 카드 {n(te['output_count'])}" + (f" ({te['runs']}번 실행 합계)" if te["runs"] > 1 else "")
+        else:
+            line += " · 임베딩 실행 기록 없음"
+        daily.append((not cov.get("missing_vector") and te is not None, "글 카드·벡터", line.lstrip(" ·")))
     if ie:
-        daily.append((ie.get("input_count") == ie.get("output_count"), "사진 벡터", f"{n(ie.get('input_count'))} → {n(ie.get('output_count'))}"))
+        daily.append((ie["input_count"] == ie["output_count"], "사진 벡터", f"{n(ie['input_count'])} → {n(ie['output_count'])}"
+                      + (f" ({ie['runs']}번 실행 합계)" if ie["runs"] > 1 else "")))
+
+    # 기록이 아예 없는 단계 (안 돈 단계는 줄이 사라지므로 따로 적는다). Gold 를 읽은 경우만 본다.
+    if bronze and "ops" in facts and "coverage" in facts:
+        for name, label, where in (("silver_notice", "Silver 공고", "rescue_ingest › silver_notice"),
+                                   ("gold_image_embedding", "사진 벡터", "rescue_ingest › embed_photos"),
+                                   ("gold_text_embedding", "글 카드·벡터", "after_tagging › embed_text")):
+            if not _stage(facts, name):
+                if name != "gold_text_embedding":  # 글은 위 '글 카드·벡터' 줄에 ⚠️ 로 표시
+                    daily.append((False, label, "실행 기록 없음"))
+                check.append(f"• {label}: 이번 수집 실행 기록 없음 → Airflow {where}")
     can = facts.get("canary") or {}
-    if can and (not can.get("ok", True) or (can.get("min_cosine") or 1) < CANARY_MIN):
+    old = _stale(can, now)
+    if old:
+        check.append(f"• 임베딩: 오늘 기준 사진 점검 기록 없음 (마지막 {old}) → Airflow rescue_ingest › check_embedding_drift")
+    elif can and (not can.get("ok", True) or (can.get("min_cosine") or 1) < CANARY_MIN):
         check.append(f"• 임베딩: 기준 사진 코사인 {can.get('min_cosine')} (기준 {CANARY_MIN}) → Airflow rescue_ingest › check_embedding_drift")
 
     # 비용 (로그에 남는 임베딩만. 태깅·OpenRouter 키별 비용은 관리 키를 받은 뒤)
