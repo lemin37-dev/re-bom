@@ -20,7 +20,7 @@ def _dag_kwargs() -> dict:
 def test_runs_daily_at_nine_kst():
     kw = _dag_kwargs()
     assert ast.literal_eval(kw["dag_id"]) == "daily_alert"
-    assert ast.literal_eval(kw["schedule"]) == "0 9 * * *"
+    assert ast.literal_eval(kw["schedule"]) == "20 9 * * 1-5"  # 서버가 평일 09:00 에 켜짐 (12/3)
     assert 'tz="Asia/Seoul"' in SRC
     assert ast.literal_eval(kw["catchup"]) is False
 

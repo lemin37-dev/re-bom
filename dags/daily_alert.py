@@ -1,8 +1,10 @@
-"""매일 09:00 KST 알림 한 장 (12/2 결정). 일하는 DAG 의 즉시 실패 알림 대신 이 DAG 하나가 Slack 으로 보낸다.
+"""평일 09:20 KST 알림 한 장 (12/2 결정, 12/3 평일 09:20). 일하는 DAG 의 즉시 실패 알림 대신 이 DAG 하나가 Slack 으로 보낸다.
 
   daily_summary → python -m rebom.common.daily_summary   하루 파이프라인(수집 → Silver → 태깅 → 벡터)을 읽기만 하고 Slack 한 번
 
-- 9시에 도는 이유: 밤 3시 실패도 출근해서 보므로, 실패·하루 숫자·비용을 한 장으로 본다. 9시까지 안 끝난 단계는 그 상태대로 보인다.
+- 출근 시간에 보는 이유: 밤 3시 실패도 출근해서 보므로, 실패·하루 숫자·비용을 한 장으로 본다.
+- 평일 09:20 인 이유: dev 서버는 평일 09:00 에 켜진다(infra/terraform/scheduler, RDS 08:45). 주말 낮에는 꺼져 있어 못 돈다.
+  수집은 주말에도 새벽 구간에 돈다. 그래서 월요일 요약은 토·일 실행의 '확인할 것'을 날짜를 붙여 같이 보인다.
 - 읽는 곳: S3 수집·발행 기록과 Gold 표(ops_summary 숫자 함수, targets.json, 벡터 비교). 읽기만 한다.
   task 실패·안 돎은 Airflow API(Viewer 계정, Secrets Manager rebom/alert/prod/airflow_api)로 읽을 예정이다(계정 준비 뒤 추가).
 - 파드는 rebom-ingest(임베딩 이미지). 키·웹훅은 노드 역할로 Secrets Manager 에서 읽는다(전용 네임스페이스 없음, 12/2).
@@ -31,7 +33,7 @@ try:
 
     FAILURE_CALLBACKS = [SlackWebhookNotifier(
         slack_webhook_conn_id="slack_rebom_alerts",
-        text=(":rotating_light: *[9시 알림 DAG] 작업 실패* · {{ ti.task_id }}\n"
+        text=(":rotating_light: *[출근 알림 DAG] 작업 실패* · {{ ti.task_id }}\n"
               "오늘 하루 요약이 오지 않습니다 → Airflow daily_alert › 실행 {{ run_id }} 로그 확인 후 손으로 재실행"),
         timeout=10,
     )]
@@ -41,8 +43,8 @@ except Exception:  # noqa: BLE001 - 알림을 못 만들어도 DAG 는 읽혀야
 
 with DAG(
     dag_id="daily_alert",
-    description="매일 09:00 KST 하루 요약 Slack 한 장 (실패·숫자·비용)",
-    schedule="0 9 * * *",
+    description="평일 09:20 KST 하루 요약 Slack 한 장 (월요일은 주말 포함)",
+    schedule="20 9 * * 1-5",
     start_date=pendulum.datetime(2026, 12, 3, tz="Asia/Seoul"),
     catchup=False,
     max_active_runs=1,

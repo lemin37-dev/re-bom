@@ -1,4 +1,5 @@
-"""하루 요약 (Slack). DAG daily_alert 가 매일 09:00 KST 에 한 번 보낸다 (12/2 결정: 즉시 알림 대신 9시 한 장).
+"""하루 요약 (Slack). DAG daily_alert 가 평일 09:20 KST 에 한 번 보낸다 (12/2 결정: 즉시 알림 대신 출근 시간 한 장).
+월요일에는 토·일 실행의 '확인할 것'·'확인 필요'를 날짜([토]·[일])를 붙여 같이 보인다 (12/3: 서버가 주말 낮에 꺼짐).
 
     python -m rebom.common.daily_summary --env prod --gold-env prod --profile <프로필> --dry-run   # 보내지 않고 출력
 
@@ -115,7 +116,21 @@ def pending_cards(s3, catalog, bucket: str, gold_env: str) -> dict[str, Any]:
     return {"planned": r["planned"], "cards": r["cards"]}
 
 
-def collect(s3, catalog, bucket: str, silver_env: str, gold_env: str, run_id: str | None = None) -> dict[str, Any]:
+def ready_runs(s3, bucket: str, prefix: str = PUBLISH_PREFIX) -> list[str]:
+    """READY 발행의 수집 실행 id 전부 (오래된 순). 월요일에 토·일 실행을 찾으려고 (12/3)."""
+    runs: list[tuple[int, str]] = []
+    for page in s3.get_paginator("list_objects_v2").paginate(Bucket=bucket, Prefix=f"{prefix}/silver_"):
+        for o in page.get("Contents", []):
+            rec = json.loads(s3.get_object(Bucket=bucket, Key=o["Key"])["Body"].read())
+            if rec.get("status", "READY") == "READY" and rec.get("bronze_run_id"):
+                runs.append((int(rec.get("publish_seq") or 0), str(rec["bronze_run_id"])))
+    return [r for _, r in sorted(runs)]
+
+
+def collect(s3, catalog, bucket: str, silver_env: str, gold_env: str, run_id: str | None = None,
+            *, light: bool = False) -> dict[str, Any]:
+    """light=True 는 지난 날(월요일의 토·일) 용: 그 실행의 수집·Silver·임베딩 기록만 읽는다.
+    태깅 대상·기준 사진·벡터 비교·반영 대기는 '지금' 상태라 지난 날에는 읽지 않는다."""
     from rebom.common import ops_summary
 
     facts: dict[str, Any] = {}
@@ -134,6 +149,8 @@ def collect(s3, catalog, bucket: str, silver_env: str, gold_env: str, run_id: st
         _guard(facts, "ops", ops)
         _guard(facts, "events", lambda: json.loads(s3.get_object(
             Bucket=bucket, Key=f"silver/rescue/events/dt={ops_summary.run_dt(run_id)}/run_id={run_id}/manifest.json")["Body"].read()))
+    if light:
+        return facts
     for kind, prefix in TAG_WORK.items():
         _guard(facts, f"{kind}_tags", lambda p=prefix: _latest_json(s3, bucket, p, "targets.json"))
     _guard(facts, "canary", lambda: _latest_json(s3, bucket, CANARY_PREFIX, ".json"))
@@ -182,8 +199,8 @@ def _gaps(facts: Mapping[str, Any]) -> list[tuple[str, int, int]]:
     return sorted(out)
 
 
-def build(facts: Mapping[str, Any], *, now: datetime | None = None, manual: bool = False) -> str:
-    now = now or datetime.now(KST)
+def _parts(facts: Mapping[str, Any], now: datetime) -> tuple[list[tuple[bool | None, str, str]], list[str], list[str]]:
+    """(매일 보는 것, 오늘 확인할 것, 확인 필요) 세 칸을 만든다. 월요일의 토·일 실행에도 같은 규칙을 쓴다."""
     daily: list[tuple[bool | None, str, str]] = []  # (정상?, 단계, 내용). None 은 판정 없는 줄
     check: list[str] = []
     top: list[str] = []
@@ -309,7 +326,34 @@ def build(facts: Mapping[str, Any], *, now: datetime | None = None, manual: bool
     for e in facts.get("read_errors", []):
         check.append(f"• 요약: {e} 읽기 실패 → Airflow daily_alert › daily_summary")
 
-    items = top + check
+    return daily, check, top
+
+
+WEEKDAY = "월화수목금토일"
+
+
+def weekend_parts(days: list[tuple[datetime, Mapping[str, Any] | None]]) -> tuple[list[str], list[str]]:
+    """월요일 요약에 붙일 토·일 '확인할 것'·'확인 필요' (12/3: 서버가 주말 낮에 꺼져 요약이 평일만 돈다).
+    days = [(그날 09:00 KST, 그날 마지막 수집 실행의 facts 또는 None)]. 실행이 없던 날은 확인 필요."""
+    top: list[str] = []
+    check: list[str] = []
+    for day, facts in days:
+        tag = f"[{WEEKDAY[day.weekday()]}]"
+        if facts is None:
+            top.append(f"• {tag} 수집 실행 없음 → Airflow rescue_ingest")
+            continue
+        _, c, t = _parts(facts, day)
+        top += [f"• {tag} {x[2:]}" for x in t]
+        check += [f"• {tag} {x[2:]}" for x in c]
+    return top, check
+
+
+def build(facts: Mapping[str, Any], *, now: datetime | None = None, manual: bool = False,
+          weekend: tuple[list[str], list[str]] | None = None) -> str:
+    now = now or datetime.now(KST)
+    daily, check, top = _parts(facts, now)
+    if weekend is not None:  # 월요일: 주말 항목을 앞에 붙인다
+        top, check = weekend[0] + top, weekend[1] + check
     run = facts.get("run_id") or "?"
     head = f"{'⚠️' if top else '✅'} *하루 요약* {now:%m/%d %H:%M} KST · 수집 {run}{' (손 실행)' if manual else ''}"
     out = [head]
@@ -323,6 +367,8 @@ def build(facts: Mapping[str, Any], *, now: datetime | None = None, manual: bool
     out.append("")
     out.append(f"🔎 *오늘 확인할 것 {len(check)}*" if check else "🔎 *오늘 확인할 것* 없음")
     out += check
+    if weekend is not None and not weekend[0] and not weekend[1]:
+        out.append("• 주말(토·일) 확인할 것 없음")
     return "\n".join(out)
 
 
@@ -352,7 +398,18 @@ def main(argv: list[str] | None = None) -> int:
         facts = collect(s3, catalog, args.bucket, args.env, args.gold_env, args.run_id)
         if catalog is None:
             facts.setdefault("read_errors", []).append("Iceberg 표: 카탈로그 열기 실패")
-        text = build(facts, manual=args.airflow_run_id.startswith("manual__"))
+        now = datetime.now(KST)
+        weekend = None
+        if now.weekday() == 0 and args.run_id is None:  # 월요일: 토·일 실행도 본다
+            runs = ready_runs(s3, args.bucket)
+            days = []
+            for back in (2, 1):
+                day = (now - timedelta(days=back)).replace(hour=9, minute=0, second=0, microsecond=0)
+                same = [r for r in runs if r[:8] == f"{day:%Y%m%d}"]
+                days.append((day, collect(s3, catalog, args.bucket, args.env, args.gold_env, same[-1], light=True)
+                             if same else None))
+            weekend = weekend_parts(days)
+        text = build(facts, now=now, manual=args.airflow_run_id.startswith("manual__"), weekend=weekend)
     except Exception as exc:  # noqa: BLE001 - 요약을 못 만들어도 파이프라인은 멈추지 않는다
         text = f"⚠️ *하루 요약* 만들기 실패 ({type(exc).__name__}) → Airflow daily_alert › daily_summary"
     if args.dry_run:
