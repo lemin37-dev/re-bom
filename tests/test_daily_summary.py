@@ -219,3 +219,52 @@ def test_photo_failures_show_reasons():
     fails.append({"stage": "photo", "bronze_run_id": "old", "reason_code": "not_found"})
     assert _photo_reasons({"ops": {"failures": fails}}, "r") == " (404 3 · 포기 1)"
     assert _photo_reasons({"ops": {"failures": []}}, "r") == ""
+
+
+def test_blocks_table_and_color_bars():
+    """Block Kit: 확인 필요 = 빨강, 매일 보는 것 = 표, 확인할 것 = 노랑 (12/3 시험 전송으로 웹훅 동작 확인)."""
+    t = {"dag": "photo_tags", "task": "tag_photos", "run": "r1", "start": "2026-12-02T18:24:59Z", "state": "failed", "try": 1}
+    b = ds.blocks(facts(airflow={"total": 40, "failed": [t], "retried": []}), now=NOW)
+    assert b["blocks"][0]["text"]["text"].startswith("⚠️ 하루 요약 12/03 04:00 KST")
+    red, daily, check = b["attachments"]
+    assert red["color"] == ds.RED and "photo_tags › tag_photos" in red["blocks"][0]["text"]["text"]
+    rows = daily["blocks"][1]["rows"]
+    assert daily["blocks"][1]["type"] == "table" and [c["text"] for c in rows[0]][1:] == ["단계", "결과"]
+    assert any(r[1]["text"] == "Airflow 실행" and r[0]["text"] == "⚠️" for r in rows)
+    assert daily["color"] == ds.YELLOW  # ⚠️ 줄이 있음
+    assert check["color"] == ds.YELLOW and check["blocks"][0]["text"]["text"].startswith("*🔎 오늘 확인할 것")
+
+
+def test_blocks_quiet_day_has_no_red_bar():
+    f = facts(photo_tags={"targets": 10}, events={}, coverage={"protecting": 18617, "missing_vector": 0})
+    f["ops"]["failures"] = []
+    f["ops"]["stages"][1]["stats"]["counts"].update(failed=0, stored=89)
+    b = ds.blocks(f, now=NOW)
+    assert [a["color"] for a in b["attachments"]] == [ds.GREEN, ds.GREEN]
+
+
+def test_deliver_falls_back_to_text_when_blocks_rejected():
+    calls = []
+
+    def send(url, text, extra=None):
+        calls.append(bool(extra))
+        return not extra  # Block Kit 거절
+    assert ds.deliver("u", "첫 줄\n나머지", {"blocks": []}, send) is True
+    assert calls == [True, False]
+    calls.clear()
+    assert ds.deliver("u", "글", None, send) is True and calls == [False]
+
+
+def test_check_items_split_title_and_hint_and_group_gaps():
+    """확인할 것은 굵은 제목 + 회색 안내 줄, 수집 1건 차이는 날짜를 묶어 한 항목 (12/3 안 1)."""
+    items = ds._check_items([
+        "• 수집 2023-02-11: 2건 중 1건 받음 (1건 차이, null 레코드 추정) → Airflow rescue_ingest › rescue_incremental",
+        "• 수집 2025-08-07: 12건 중 11건 받음 (1건 차이, null 레코드 추정) → Airflow rescue_ingest › rescue_incremental",
+        "• Silver: 보류 공고 1건 → Airflow rescue_ingest › generate_ingest_events",
+        "• 재시도 후 성공 1: a › b (12/03 03:24) → 결과는 정상. 여러 개가 같은 시각이면 스케줄러 재시작 의심",
+    ])
+    assert items[0] == ("*수집* 1건 차이 2일 (null 레코드 추정)", "2023-02-11 · 2025-08-07 → rescue_ingest › rescue_incremental")
+    assert ("*Silver* 보류 공고 1건", "→ rescue_ingest › generate_ingest_events") in items
+    assert ("*재시도 후 성공 1* a › b (12/03 03:24)", "결과는 정상. 여러 개가 같은 시각이면 스케줄러 재시작 의심") in items
+    blocks = ds._check_blocks(items)
+    assert [b["type"] for b in blocks] == ["section", "context"] * 3

@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import sys
 from datetime import datetime, timedelta, timezone
 from typing import Any, Callable, Mapping
@@ -392,28 +393,108 @@ def weekend_parts(days: list[tuple[datetime, Mapping[str, Any] | None]]) -> tupl
     return top, check
 
 
-def build(facts: Mapping[str, Any], *, now: datetime | None = None, manual: bool = False,
-          weekend: tuple[list[str], list[str]] | None = None) -> str:
-    now = now or datetime.now(KST)
+RED, GREEN, YELLOW = "#E01E5A", "#2EB67D", "#ECB22E"  # Slack 색 막대 (attachment color)
+SECTION_MAX = 2900  # Slack section 글자 한도 3000 아래로
+
+
+def _sections(facts: Mapping[str, Any], now: datetime, manual: bool,
+              weekend: tuple[list[str], list[str]] | None) -> dict[str, Any]:
+    """글(text)과 Block Kit 이 같은 내용을 쓰도록 칸을 한 번만 만든다."""
     daily, check, top = _parts(facts, now)
     if weekend is not None:  # 월요일: 주말 항목을 앞에 붙인다
         top, check = weekend[0] + top, weekend[1] + check
     run = facts.get("run_id") or "?"
-    head = f"{'⚠️' if top else '✅'} *하루 요약* {now:%m/%d %H:%M} KST · 수집 {run}{' (손 실행)' if manual else ''}"
-    out = [head]
+    title = f"하루 요약 {now:%m/%d %H:%M} KST · 수집 {run}{' (손 실행)' if manual else ''}"
+    note = ["• 주말(토·일) 확인할 것 없음"] if weekend is not None and not weekend[0] and not weekend[1] else []
+    return {"title": title, "top": top, "daily": daily, "check": check, "note": note}
+
+
+def build(facts: Mapping[str, Any], *, now: datetime | None = None, manual: bool = False,
+          weekend: tuple[list[str], list[str]] | None = None) -> str:
+    """글 한 덩어리. --dry-run 출력과, Block Kit 전송이 실패했을 때 대신 보낼 글."""
+    sec = _sections(facts, now or datetime.now(KST), manual, weekend)
+    top, check = sec["top"], sec["check"]
+    out = [f"{'⚠️' if top else '✅'} *{sec['title'].replace('하루 요약', '하루 요약*', 1)}"]
     if top:
-        out.append("")
-        out.append("🚨 *확인 필요*")
-        out += top
-    out.append("")
-    out.append("📋 *매일 보는 것*")
-    out += [f"{MARK[ok]} *{label}*  {body}" for ok, label, body in daily]
+        out += ["", "🚨 *확인 필요*", *top]
+    out += ["", "📋 *매일 보는 것*"]
+    out += [f"{MARK[ok]} *{label}*  {body}" for ok, label, body in sec["daily"]]
     out.append("")
     out.append(f"🔎 *오늘 확인할 것 {len(check)}*" if check else "🔎 *오늘 확인할 것* 없음")
-    out += check
-    if weekend is not None and not weekend[0] and not weekend[1]:
-        out.append("• 주말(토·일) 확인할 것 없음")
+    out += check + sec["note"]
     return "\n".join(out)
+
+
+def _section(text: str) -> dict[str, Any]:
+    if len(text) > SECTION_MAX:
+        text = text[:SECTION_MAX].rsplit("\n", 1)[0] + "\n… (나머지는 Airflow daily_alert 로그)"
+    return {"type": "section", "text": {"type": "mrkdwn", "text": text}}
+
+
+GAP_LINE = re.compile(r"^• (\[.\] )?수집 (\d{4}-\d\d-\d\d): .*\(1건 차이, null 레코드 추정\) → (.+)$")
+CHECK_BLOCK_MAX = 20  # 한 칸에 블록이 너무 많으면 Slack 이 거절한다 (항목당 2개)
+
+
+def _check_items(check: list[str]) -> list[tuple[str, str]]:
+    """확인할 것 한 줄을 (제목, 회색 안내) 로 나눈다 (12/3 안 1: 한 줄이 길어 읽기 어려움).
+    같은 날짜 묶음(수집 1건 차이)은 한 항목으로 합친다. 글 요약(build)은 그대로 한 줄."""
+    out: list[tuple[str, str]] = []
+    gaps: dict[tuple[str, str], list[str]] = {}
+    for line in check:
+        m = GAP_LINE.match(line)
+        if m:
+            gaps.setdefault((m.group(1) or "", m.group(3)), []).append(m.group(2))
+            continue
+        body, _, where = line[2:].rpartition(" → ") if " → " in line else ("", "", line[2:])
+        head, sep, rest = body.partition(": ")
+        title = f"*{head}* {rest}" if sep else body
+        out.append((title, "→ " + where[len("Airflow "):] if where.startswith("Airflow ") else where))
+    for (tag, where), days in gaps.items():
+        hint = " · ".join(days) + (" → " + where[len("Airflow "):] if where.startswith("Airflow ") else "")
+        out.insert(0, (f"*{tag}수집* 1건 차이 {len(days)}일 (null 레코드 추정)", hint))
+    return out
+
+
+def _check_blocks(items: list[tuple[str, str]]) -> list[dict[str, Any]]:
+    out: list[dict[str, Any]] = []
+    shown = items[:CHECK_BLOCK_MAX]
+    for title, hint in shown:
+        out.append(_section("• " + title))
+        if hint:
+            out.append({"type": "context", "elements": [{"type": "mrkdwn", "text": hint}]})
+    if len(items) > len(shown):
+        out.append(_section(f"• 외 {len(items) - len(shown)}개 → Airflow daily_alert 로그"))
+    return out
+
+
+def blocks(facts: Mapping[str, Any], *, now: datetime | None = None, manual: bool = False,
+           weekend: tuple[list[str], list[str]] | None = None) -> dict[str, Any]:
+    """Block Kit (12/3 시험 전송으로 웹훅에서 table 블록·색 막대 동작 확인).
+    🚨 확인 필요 = 빨간 막대, 📋 매일 보는 것 = 표 + 초록 막대(⚠️ 줄이 있으면 노랑), 🔎 확인할 것 = 노랑(없으면 초록)."""
+    sec = _sections(facts, now or datetime.now(KST), manual, weekend)
+    top, check, daily = sec["top"], sec["check"], sec["daily"]
+    cell = lambda t: {"type": "raw_text", "text": t or " "}  # noqa: E731
+    rows = [[cell(" "), cell("단계"), cell("결과")]]
+    rows += [[cell(MARK[ok]), cell(label), cell(body)] for ok, label, body in daily]
+    att = []
+    if top:
+        att.append({"color": RED, "blocks": [_section("*🚨 확인 필요*\n" + "\n".join(top))]})
+    att.append({"color": YELLOW if any(ok is False for ok, _, _ in daily) else GREEN,
+                "blocks": [_section("*📋 매일 보는 것*"), {"type": "table", "rows": rows}]})
+    items = _check_items(check)
+    head = f"*🔎 오늘 확인할 것 {len(items)}*" if items else "*🔎 오늘 확인할 것* 없음"
+    att.append({"color": YELLOW if check else GREEN,
+                "blocks": [_section(head), *_check_blocks(items + [(x[2:], "") for x in sec["note"]])]})
+    mark = "⚠️" if top else "✅"
+    return {"blocks": [{"type": "header", "text": {"type": "plain_text", "text": f"{mark} {sec['title']}"[:150]}}],
+            "attachments": att}
+
+
+def deliver(url: str, text: str, rich: Mapping[str, Any] | None, send: Any) -> bool:
+    """표·색 막대(Block Kit)로 보내고, 거절되면(형식 오류 등) 같은 내용을 글로 다시 보낸다. 알림 미리보기는 첫 줄."""
+    if rich and send(url, text.split("\n", 1)[0], extra=dict(rich)):
+        return True
+    return send(url, text)
 
 
 # ---- 실행 --------------------------------------------------------------------------------------------
@@ -456,15 +537,18 @@ def main(argv: list[str] | None = None) -> int:
                 days.append((day, collect(s3, catalog, args.bucket, args.env, args.gold_env, same[-1], light=True)
                              if same else None))
             weekend = weekend_parts(days)
-        text = build(facts, now=now, manual=args.airflow_run_id.startswith("manual__"), weekend=weekend)
+        manual = args.airflow_run_id.startswith("manual__")
+        text = build(facts, now=now, manual=manual, weekend=weekend)
+        rich = blocks(facts, now=now, manual=manual, weekend=weekend)
     except Exception as exc:  # noqa: BLE001 - 요약을 못 만들어도 파이프라인은 멈추지 않는다
         text = f"⚠️ *하루 요약* 만들기 실패 ({type(exc).__name__}) → Airflow daily_alert › daily_summary"
+        rich = None
     if args.dry_run:
         print(text)
         return 0
     try:
         url = slack_alert.load_webhook(slack_alert._client("secretsmanager", args.profile))
-        sent = slack_alert.send(url, text)
+        sent = deliver(url, text, rich, slack_alert.send)
     except Exception as exc:  # noqa: BLE001
         print(f"웹훅 읽기 실패: {type(exc).__name__}", file=sys.stderr)
         sent = False
