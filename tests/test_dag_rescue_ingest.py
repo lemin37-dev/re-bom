@@ -326,22 +326,21 @@ def _sync_tasks() -> dict[str, list[ast.expr]]:
 
 
 def test_rds_sync_tasks_routes_and_order():
-    """RDS 동기화: 경로 3개, 공고는 사진을 기다리지 않고, 사진·벡터는 발행·임베딩 뒤, 태그는 사진 뒤. 글 벡터는 after_tagging (12/2)."""
+    """RDS 동기화: 경로 2개, 공고는 사진을 기다리지 않고, 사진·벡터는 발행·임베딩 뒤. 태그·글 벡터는 after_tagging (12/3)."""
     tasks = _sync_tasks()
     assert {t: ast.literal_eval(a[2]) for t, a in tasks.items()} == {
-        "sync_notice_status": "notice_status", "sync_photo_vector": "photo_vector",
-        "sync_tag": "tag"}
+        "sync_notice_status": "notice_status", "sync_photo_vector": "photo_vector"}
     consts = _constants()
     refs = {t: [consts[e.id] if isinstance(e, ast.Name) else ast.literal_eval(e) for e in a[3].elts]
             for t, a in tasks.items()}
     assert refs["sync_notice_status"] == ["--run-id", consts["BRONZE_RUN_ID"]]
-    for t in ("sync_photo_vector", "sync_tag"):
-        assert refs[t] == ["--publish-id", consts["PUBLISH_ID"]], t
+    assert refs["sync_photo_vector"] == ["--publish-id", consts["PUBLISH_ID"]]
     assert consts["PUBLISH_ID"] == "silver_" + consts["BRONZE_RUN_ID"]
     assert consts["GOLD_ENV"] == "prod"
     src = DAG_FILE.read_text(encoding="utf-8")
     assert "[rds_sync_enabled, silver_notice_apply] >> sync_notice_status" in src
-    assert "[silver_gold_publish, embed_photos, sync_notice_status] >> sync_photo_vector >> sync_tag" in src
+    assert "[silver_gold_publish, embed_photos, sync_notice_status] >> sync_photo_vector" in src
+    assert "sync_tag" not in src.split("with DAG(")[1]  # 태그는 태깅 뒤 after_tagging 에서만
     assert "silver_photo_apply >> sync_notice_status" not in src
 
 
