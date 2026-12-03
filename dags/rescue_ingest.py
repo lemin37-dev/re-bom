@@ -64,9 +64,8 @@
 - 운영 기록(write_ops_summary, docs/data_contract.md 16.3): 맨 마지막(all_done)에 이 실행의 단계별 건수·실패 원인을 RDS ops_* 에 쓴다.
   RDS 동기화 task 는 끝날 때 자기 단계(rds_<경로>)를 직접 쓴다. 마이그레이션 008 적용 전에는 쓰기만 건너뛰고 성공으로 끝난다.
 - 운영 알림 (Slack, 정상인 날은 조용하다)
-  - 작업 실패: default_args 의 on_failure_callback(Airflow Slack 알림 기능)이 이 DAG 의 모든 작업을 본다. 재시도까지 실패한 작업마다
-    한 번 부르고, 앞 작업 때문에 못 돈 작업(upstream_failed)·건너뛴 작업에는 부르지 않는다. 웹훅은 Airflow 연결 slack_rebom_alerts 에서
-    읽는다(값은 레포에 없음. Airflow DB 를 새로 만들면 화면에서 다시 등록해야 한다).
+  - 작업 실패: 즉시 알리지 않는다. 출근 요약(daily_alert, 평일 09:20)이 Airflow API 로 밤사이 실패·재시도한 task 를 모아
+    보낸다(12/3, #141). 그 요약이 실패하면 daily_alert 자체의 콜백이 알린다.
   - 이상 점검: check_run(rebom.ingestion.slack_alert)이 성공한 실행에서도 보류 공고·사진 상한·manifest 상태를 본다. 웹훅은 노드 역할로
     Secrets Manager 에서 읽는다. ShortCircuitOperator 는 조건이 거짓이면 뒤의 모든 작업을 trigger_rule 과 상관없이 건너뛰므로(기본값)
     스위치 뒤에 연결하지 않는다. 실패해도 종료 코드 0 이고, 다른 작업은 기다리지 않는다.
@@ -145,18 +144,7 @@ def pod_task(task_id: str, name: str, cmds: list[str] | None = None, arguments: 
     )
 
 
-# 작업이 (재시도까지) 실패하면 부른다. 웹훅 주소는 Airflow 연결에만 있다.
-try:
-    from airflow.providers.slack.notifications.slack_webhook import SlackWebhookNotifier
-
-    FAILURE_CALLBACKS = [SlackWebhookNotifier(
-        slack_webhook_conn_id="slack_rebom_alerts",
-        text=(":rotating_light: *[수집 DAG] 작업 실패* · {{ ti.task_id }}\n"
-              "실행 {{ run_id }} · 시도 {{ ti.try_number }}번\nAirflow 에서 이 작업의 로그를 확인해 주세요"),
-        timeout=10,
-    )]
-except Exception:  # noqa: BLE001 - 알림을 못 만들어도 수집 DAG 는 읽혀야 한다 (이때 작업 실패 알림만 꺼진다)
-    FAILURE_CALLBACKS = []
+# 작업 실패 알림은 출근 요약(daily_alert, 평일 09:20)이 Airflow API 로 모아 보낸다 (12/3, 즉시 실패 콜백 끔).
 
 
 def is_rds_sync_enabled():
@@ -183,7 +171,6 @@ with DAG(
         "retries": 1,
         "retry_delay": timedelta(minutes=10),
         "execution_timeout": timedelta(hours=1),
-        "on_failure_callback": FAILURE_CALLBACKS,
     },
     tags=["ingest", "rescue"],
 ) as dag:
