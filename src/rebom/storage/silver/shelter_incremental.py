@@ -1,5 +1,7 @@
 """??? ?? ?? ??? ??."""
 
+from rebom.storage.cleaning.region import normalize_sido
+
 from rebom.storage.silver.transform_shelter import (
     SHELTER_FIELDS,
     transform_shelters,
@@ -40,6 +42,7 @@ def prepare_shelter_delta(raw_rows, previous_rows):
                 if (key, field) in blocked:
                     candidate[field] = None
 
+            candidate["sido"] = normalize_sido(candidate.get("care_address"))
             inserts.append(candidate)
             continue
 
@@ -60,6 +63,16 @@ def prepare_shelter_delta(raw_rows, previous_rows):
                     "previous_value": old.get(field),
                     "new_value": value,
                 })
+
+        candidate["sido"] = normalize_sido(candidate.get("care_address"))
+
+        if candidate["sido"] != old.get("sido"):
+            changes.append({
+                "care_reg_no": key,
+                "field": "sido",
+                "previous_value": old.get("sido"),
+                "new_value": candidate["sido"],
+            })
 
         if candidate != old:
             updates.append(candidate)

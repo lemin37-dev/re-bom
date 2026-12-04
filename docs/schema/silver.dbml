@@ -170,6 +170,8 @@ Table silver_shelter [note: '''보호소 1곳 = 1행. 공고의 care* 칸을 모
 예: 000-0000-0000''']
   org_name string [note: '''관할 기관
 예: 충청남도 당진시''']
+  sido string [note: '''보호소 주소 기준 표준 시·도 명칭. 기존 주소는 보존하며 미분류 지역은 null
+예: 전북특별자치도''']
 }
 
 Table silver_publish [note: '''Silver 완료본 READY 기록 (S3 <발행 prefix>/<publish_id>.json, 한 번 쓰면 바꾸지 않음). 공고·사진 Iceberg 스냅샷을 고정해 Gold 와 RDS 가 같은 입력을 읽게 한다. publish_seq 가 RDS 반영 순서(sync_state 와 비교)'''] {
