@@ -25,7 +25,7 @@ from rebom.serving.chat.evidence import (
 )
 from rebom.serving.chat.router import ChatRouter, Intent, conditions_from
 from rebom.serving.chat.store import ChatNotReady, ChatStore, SessionNotFound, TurnRecord
-from rebom.serving.query_rewrite import Conditions, Rewrite
+from rebom.serving.query_rewrite import Conditions, Rewrite, normalize
 from rebom.serving.repository import AnimalQuery, AnimalRepository
 from rebom.serving.schemas import AnimalSummary, RewriteConditions, Shelter, _Model, to_detail, to_summary
 from rebom.serving.tags import TAG_SETS, parse_tags
@@ -55,6 +55,9 @@ class ChatIn(_Model):
     tab: Literal["dog", "cat"] | None = None
     focus_desertion_no: str | None = Field(None, max_length=20)
     suggestion_id: str | None = Field(None, max_length=40)
+    # 지금 왼쪽 목록에 적용된 조건·남은 문장. 주면 저장된 직전 턴 대신 이것을 직전 조건으로 쓴다(사람이 고친 필터를 살림)
+    conditions: RewriteConditions | None = None
+    rest_text: str | None = Field(None, max_length=300)
 
 
 class SentenceOut(_Model):
@@ -199,6 +202,19 @@ def fixed_sentences(reason: Fallback, gathered: Gathered) -> tuple[Sentence, ...
     return (Sentence(f"공고에 그 내용이 없어요. {where}에 확인해 보세요.", ids, "공고"),)
 
 
+def previous_of(body: ChatIn, recent: list[TurnRecord], cat_breeds) -> Rewrite:
+    """직전 조건: 화면이 보낸 왼쪽 목록 조건 > 저장된 직전 턴 > 빈 조건. 화면 값은 모델 답과 같은 검사(normalize)를 거친다."""
+    if body.conditions is not None:
+        c = body.conditions
+        answer = {"species": c.species, "regions": c.regions, "sex": c.sex, "neuter": c.neuter, "size": c.size,
+                  "breeds": c.breeds or ([c.breed] if c.breed else []), "breed_mode": c.breed_mode,
+                  "colors": c.colors, "tags": c.tags, "exclude": c.exclude, "rest_text": body.rest_text or ""}
+        return replace(normalize(answer, cat_breeds, body.tab), source="previous")
+    if recent:
+        return Rewrite(conditions_from(recent[-1].conditions), recent[-1].rest_text, "previous")
+    return Rewrite(Conditions(), "", "previous")
+
+
 def run_turn(body: ChatIn, *, repo: AnimalRepository, store: ChatStore, router: ChatRouter, answerer: Answerer,
              embed_text: Callable | None) -> ChatOut:
     t0 = time.perf_counter()
@@ -206,8 +222,8 @@ def run_turn(body: ChatIn, *, repo: AnimalRepository, store: ChatStore, router: 
     focus = body.focus_desertion_no
     turn = store.open_session(body.session_id, body.entry, focus if body.entry == "detail" else None, body.tab) + 1
     recent = store.recent_turns(body.session_id, RECENT)
-    previous = (Rewrite(conditions_from(recent[-1].conditions), recent[-1].rest_text, "previous") if recent
-                else Rewrite(Conditions(), "", "previous"))
+    cat_breeds = repo.breed_counts("cat")[0].keys()
+    previous = previous_of(body, recent, cat_breeds)
     prev_shown = next((t.shown_desertion_nos for t in reversed(recent) if t.shown_desertion_nos), ())
 
     intent: Intent = "out_of_scope"
@@ -216,7 +232,7 @@ def run_turn(body: ChatIn, *, repo: AnimalRepository, store: ChatStore, router: 
         ans = failed("turn_limit")
     else:
         route = router.route(message, tab=body.tab, previous=previous, shown=len(prev_shown), focus=focus,
-                             recent=[t.user_text for t in recent], cat_breeds=repo.breed_counts("cat")[0].keys())
+                             recent=[t.user_text for t in recent], cat_breeds=cat_breeds)
         intent, rewrite, route_failed = route.intent, route.rewrite, route.source == "fallback"
         calls += [route.llm] if route.llm else []
         if intent == "out_of_scope":
@@ -231,7 +247,8 @@ def run_turn(body: ChatIn, *, repo: AnimalRepository, store: ChatStore, router: 
     fallback: Fallback | None = ans.fallback or ("route_error" if route_failed else None)
     shown = tuple(a.desertion_no for a in gathered.animals)
     picks = () if ans.fallback == "turn_limit" else suggest.pick(
-        None if ans.fallback else ans.suggestion_ids, focus=bool(focus), shown=bool(shown or prev_shown))
+        None if ans.fallback else ans.suggestion_ids, focus=bool(focus), shown=bool(shown or prev_shown),
+        empty=intent == "search" and not gathered.fallback and not shown)
     answer = [{"text": s.text, "evidence": list(s.evidence), "label": s.label} for s in sentences]
     store.save_turn(TurnRecord(
         session_id=body.session_id, turn_no=turn, user_text=message, suggestion_id=body.suggestion_id,

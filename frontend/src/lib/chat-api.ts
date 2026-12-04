@@ -30,7 +30,7 @@ export function postChatEvent(sessionId: string, turn: number, event: ChatEventN
 }
 
 const SESSION_KEY = 'rebom.chat.session'
-export type ChatSession = { id: string; entry: ChatEntry }
+export type ChatSession = { id: string; entry: ChatEntry; turn?: number }
 
 /** 탭을 닫으면 새 세션(sessionStorage, 11절 Q6). 처음 연 곳(entry)도 함께 둔다 */
 export function chatSession(entry: ChatEntry): ChatSession {
@@ -41,4 +41,20 @@ export function chatSession(entry: ChatEntry): ChatSession {
   const session: ChatSession = { id: crypto.randomUUID(), entry }
   try { sessionStorage.setItem(SESSION_KEY, JSON.stringify(session)) } catch { /* 저장소를 못 쓰면 이 화면 동안만 쓴다 */ }
   return session
+}
+
+/** 마지막 턴 번호. 패널 밖(상세 화면 전화 링크)에서 보내는 이벤트도 그 턴에 붙인다 */
+export function rememberChatTurn(turn: number) {
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(SESSION_KEY) ?? 'null') as ChatSession | null
+    if (saved?.id) sessionStorage.setItem(SESSION_KEY, JSON.stringify({ ...saved, turn }))
+  } catch { /* 저장소를 못 쓰면 기록만 빠진다 */ }
+}
+
+/** 상세 화면 전화 링크(tel_click). 챗봇과 대화한 세션에서만 보낸다(서버는 모르는 세션이면 404) */
+export function reportTelClick(desertionNo: string) {
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(SESSION_KEY) ?? 'null') as ChatSession | null
+    if (saved?.id && saved.turn) postChatEvent(saved.id, saved.turn, 'tel_click', desertionNo)
+  } catch { /* 깨진 값이면 보내지 않는다 */ }
 }

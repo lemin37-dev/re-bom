@@ -96,3 +96,8 @@ def test_suggestions_need_screen_state():
     assert set(suggest.REGISTRY) == {"notice.health", "notice.personality", "notice.shelter", "search.similar",
                                      "search.relax", "explain.why"}
     assert an.SCHEMA["properties"]["suggestion_ids"]["items"]["enum"] == list(suggest.REGISTRY)
+
+
+def test_zero_results_always_offer_relax_first():
+    picks = suggest.pick(["explain.why", "notice.health", "search.relax"], focus=True, shown=False, empty=True)
+    assert [p.id for p in picks] == ["search.relax", "notice.health"]

@@ -34,8 +34,12 @@ REGISTRY: dict[str, Suggestion] = {
 }
 
 
-def pick(ids: Iterable[str] | None, *, focus: bool, shown: bool) -> tuple[Suggestion, ...]:
-    """ids 가 None 이면(고정 문구 답) 지금 쓸 수 있는 카드를 표 순서대로 채운다."""
+def pick(ids: Iterable[str] | None, *, focus: bool, shown: bool, empty: bool = False) -> tuple[Suggestion, ...]:
+    """ids 가 None 이면(고정 문구 답) 지금 쓸 수 있는 카드를 표 순서대로 채운다.
+    empty: 검색 결과가 0마리. 모델이 고르지 않아도 '조건 넓히기'를 맨 앞에 둔다."""
     ok = {"focus": focus, "shown": shown, None: True}
     pool = REGISTRY if ids is None else dict.fromkeys(i for i in ids if isinstance(i, str))
-    return tuple(REGISTRY[i] for i in pool if i in REGISTRY and ok[REGISTRY[i].needs])[:MAX]
+    picks = tuple(REGISTRY[i] for i in pool if i in REGISTRY and ok[REGISTRY[i].needs])
+    if empty:
+        picks = (REGISTRY["search.relax"], *(p for p in picks if p.id != "search.relax"))
+    return picks[:MAX]

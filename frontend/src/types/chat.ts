@@ -22,6 +22,9 @@ export type ChatRequest = {
   tab: SearchSpecies | null
   focusDesertionNo: string | null
   suggestionId: string | null
+  /** 지금 왼쪽 목록에 적용된 조건·문장. 서버는 이것을 직전 조건으로 쓴다 */
+  conditions: RewriteConditions
+  restText: string
 }
 
 export type ChatReply = {

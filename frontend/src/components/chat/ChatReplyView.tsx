@@ -17,7 +17,7 @@ export function ChatReplyView({ reply, latest, disabled, onOpen, onSuggest }: {
 }) {
   return <div className="chat-bot">
     {reply.sentences.map((s, i) => <p className="chat-sentence" key={i}>
-      <span className={`chat-label ${LABEL_CLASS[s.label]}`}>{s.label}</span>{s.text}
+      {s.evidence.length > 0 && <span className={`chat-label ${LABEL_CLASS[s.label]}`}>{s.label}</span>}{s.text}
     </p>)}
     {reply.animals.length > 0 && <ol className="chat-animals" aria-label="추천한 아이들">
       {reply.animals.map((a, i) => <li key={a.id}><ChatAnimalCard animal={a} no={i + 1} onOpen={onOpen} /></li>)}

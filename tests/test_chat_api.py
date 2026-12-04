@@ -210,3 +210,22 @@ def test_animal_query_maps_conditions_like_the_list_screen():
                                     breeds=("푸들",), breed_mode="similar"), "dog")
     assert (q.species, q.state, q.size, q.weight_min, q.weight_lt) == ("dog", "protect", 5, 10, 25)
     assert q.tags == (frozenset({"ear.drop"}),) and q.similar == ("푸들",) and q.regions == ("서울",)
+
+
+def test_zero_results_offer_relax(app):
+    client = wire(app, RouteFake(route_answer(species="dog", regions=["서울"], sex="M")), AnswerFake())
+    out = client.post("/chat", json=body(uuid.uuid4(), "서울 수컷 강아지")).json()
+    assert out["animals"] == [] and out["suggestions"][0]["id"] == "search.relax"
+
+
+def test_left_list_conditions_override_stored_previous(app):
+    route = RouteFake(route_answer(species="dog", regions=["인천"]), route_answer(species="dog", regions=["인천"]))
+    client = wire(app, route, AnswerFake())
+    sid = uuid.uuid4()
+    client.post("/chat", json=body(sid, "인천 강아지"))
+    left = {"species": None, "regions": ["인천"], "sex": "F", "neuter": None, "size": None, "breed": None,
+            "breeds": [], "breedMode": None, "exclude": [], "colors": ["없는계열"], "tags": ["ear.drop"]}
+    client.post("/chat", json=body(sid, "더 보여줘", conditions=left, restText="순한"))
+    prompt = route.requests[1].prompt
+    assert '"sex": "F"' in prompt and "ear.drop" in prompt and "순한" in prompt
+    assert "없는계열" not in prompt  # 화면 값도 목록 밖은 버린다

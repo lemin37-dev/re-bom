@@ -5,7 +5,7 @@ import { usePathname } from 'next/navigation'
 import { Icon } from '@/components/icons/Icon'
 import { isAnimalDetail } from '@/constants/routes'
 import { ApiError } from '@/lib/api'
-import { chatSession, postChat, postChatEvent, type ChatSession } from '@/lib/chat-api'
+import { chatSession, postChat, postChatEvent, rememberChatTurn, type ChatSession } from '@/lib/chat-api'
 import { useExperience } from '@/providers/ExperienceProvider'
 import { useSearch } from '@/providers/SearchProvider'
 import type { Animal } from '@/types/animal'
@@ -29,13 +29,15 @@ export function ChatDock({ sheet }: { sheet: boolean }) {
   const openedFocus = useRef<string | null>(null)
   useEffect(() => { openedFocus.current = null }, [pathname])
   const focus = focusOf(pathname)
-  const { species, applyChat } = useSearch()
+  const { species, applyChat, chatContext } = useSearch()
   const { openAnimal } = useExperience()
   const [open, setOpen] = useState(false)
   const [session, setSession] = useState<ChatSession | null>(null)
   const [messages, setMessages] = useState<ChatMessage[]>([])
   const [draft, setDraft] = useState('')
   const [waiting, setWaiting] = useState(false)
+  // state 는 다시 그린 뒤에야 바뀌어 같은 틱의 두 번째 입력(Enter 연타)을 못 막는다. 응답이 올 때까지 ref 로 막는다
+  const sending = useRef(false)
   const logRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
   const buttonRef = useRef<HTMLButtonElement>(null)
@@ -70,19 +72,21 @@ export function ChatDock({ sheet }: { sheet: boolean }) {
 
   function send(text: string, suggestionId: string | null = null) {
     const message = text.trim().slice(0, MAX_MESSAGE)
-    if (!session || !message || waiting || ended) return
+    if (!session || !message || sending.current || ended) return
+    sending.current = true
     push({ kind: 'user', text: message })
     setDraft('')
     setWaiting(true)
-    postChat({ sessionId: session.id, message, entry: session.entry, tab: species, focusDesertionNo: openedFocus.current ?? focus, suggestionId })
+    postChat({ sessionId: session.id, message, entry: session.entry, tab: species, focusDesertionNo: openedFocus.current ?? focus, suggestionId, ...chatContext() })
       .then((reply: ChatReply) => {
         push({ kind: 'bot', reply })
+        rememberChatTurn(reply.turn)
         if (reply.intent === 'search' && reply.fallback !== 'turn_limit') applyChat(reply.conditions, reply.restText)
       })
       .catch(e => push({ kind: 'error', text: e instanceof ApiError && e.status === 0
         ? '챗봇 서버에 연결하지 못했어요. 잠시 뒤에 다시 물어봐 주세요.'
         : '답을 만들지 못했어요. 다시 한 번 물어봐 주세요.' }))
-      .finally(() => setWaiting(false))
+      .finally(() => { sending.current = false; setWaiting(false) })
   }
 
   function onSubmit(e: FormEvent) {

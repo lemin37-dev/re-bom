@@ -4,7 +4,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { allFilters, filtersFor, FIRST_PAGE_SIZE, initialFilters, initialSpecies, PAGE_SIZE } from '@/data/filters'
 import { isAvailable } from '@/lib/animal'
 import { ApiError, fetchAnimals, fetchQueryRewrite, type AnimalSearchParams } from '@/lib/api'
-import { applyRewrite, availableFirstOrder, filtersToParams, sortToParam, type SearchConditions } from '@/lib/search'
+import { applyRewrite, availableFirstOrder, filtersToParams, sortToParam, toRewriteConditions, type SearchConditions } from '@/lib/search'
 import type { Animal } from '@/types/animal'
 import type { PageDebug } from '@/types/rank'
 import type { Filters, SearchSpecies, SortOption } from '@/types/filters'
@@ -78,6 +78,8 @@ type SearchState = {
   setCenterFilter: (center: CenterFilter | null) => void
   /** 챗봇이 돌려준 조건(누적 전체)과 남은 문장으로 목록을 다시 찾음 */
   applyChat: (conditions: RewriteConditions, restText: string) => void
+  /** 지금 왼쪽 목록에 적용된 조건·문장. 챗봇이 매 요청에 보내 직전 조건으로 쓴다(사람이 고른 필터를 이어받음) */
+  chatContext: () => { conditions: RewriteConditions; restText: string }
   /** 조건 선택 창 */
   filterOpen: boolean
   openFilters: () => void
@@ -202,6 +204,12 @@ export function SearchProvider({ children }: { children: ReactNode }) {
     submit(applyRewrite({ conditions }, base, !!photoFile), restText, conditions.exclude ?? [], photoFile)
   }
 
+  function chatContext() {
+    const applied = searched && !centerFilter
+    const current: SearchConditions = applied ? { species, filters: submitted.filters, tags: submitted.tags } : { species, filters: filtersFor(species, allFilters), tags: [] }
+    return { conditions: toRewriteConditions(current, applied ? submitted.exclude : [], applied && !!submitted.photo), restText: applied ? submitted.query : '' }
+  }
+
   // 태그·조건은 고르는 즉시 검색합니다(검색 전이어도). 아직 제출하지 않은 입력 문장이 섞이지 않게 마지막 제출 문장·사진을 그대로 씁니다.
   function cancelRewrite() { rewriteSeq.current++; setRewriting(false) }
 
@@ -235,6 +243,7 @@ export function SearchProvider({ children }: { children: ReactNode }) {
     centerFilter, listParams: params, listPhoto: searchPhoto, visible, total, matched: searching ? null : result.matched, main: searching ? null : result.main, rankDebug: searching ? null : result.debug, hasMore: items.length < total, loadMore,
     search,
     applyChat,
+    chatContext,
     resetAndSearch: () => search('', allFilters, []),
     filtersChanged: JSON.stringify(filters) !== JSON.stringify(allFilters),
     resetFilters: () => refine(tags, allFilters),

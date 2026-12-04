@@ -2,7 +2,7 @@ import type { AnimalSearchParams } from '@/lib/api'
 import type { Animal } from '@/types/animal'
 import { filterKeys, filtersFor } from '@/data/filters'
 import type { Filters, SearchSpecies, SortOption } from '@/types/filters'
-import type { QueryRewrite } from '@/types/rewrite'
+import type { QueryRewrite, RewriteConditions } from '@/types/rewrite'
 import { TAG_MATCH_ORDER } from '@/types/tags'
 
 /** 화면의 지역 묶음 → 시·도 이름에 들어가는 단어 */
@@ -79,4 +79,23 @@ export function applyRewrite({ conditions: c }: Pick<QueryRewrite, 'conditions'>
   // 뽑힌 태그는 API 가 이 탭(문장에 축종이 있으면 그 축종)의 태그 세트에서만 고릅니다
   const tags = photo ? kept : [...new Set([...kept, ...c.tags])]
   return { species, filters, tags }
+}
+
+/** applyRewrite 의 반대: 지금 왼쪽 목록에 적용된 조건 → 챗봇이 이어받을 조건. 챗봇은 이 값 위에 이번 말을 합친다 */
+export function toRewriteConditions({ species, filters: f, tags }: SearchConditions, exclude: string[], photo = false): RewriteConditions {
+  const sizeOf = (Object.entries(SIZE_OPTION) as [RewriteConditions['size'] & string, string][]).find(([, v]) => v === f.size)?.[0] ?? null
+  const breed = f.breed !== '무관' && !photo ? f.breed : null
+  return {
+    species: null,
+    regions: f.region !== '전국' ? REGION_WORDS[f.region] ?? [] : [],
+    sex: f.gender === '수컷' ? 'M' : f.gender === '암컷' ? 'F' : null,
+    neuter: f.neuter === '중성화 함' ? 'Y' : f.neuter === '중성화 안 함' ? 'N' : null,
+    size: filterKeys[species].includes('size') ? sizeOf : null,
+    breed,
+    breeds: breed ? [breed] : [],
+    breedMode: breed ? (f.withSimilar === 'Y' ? 'similar' : 'exact') : null,
+    exclude,
+    colors: f.color !== '무관' && !photo ? [f.color === '기타' ? '기타' : `${f.color}계열`] : [],
+    tags: photo ? [] : tags,
+  }
 }
