@@ -145,7 +145,7 @@ def test_catalog_is_up_to_date_with_dbml_and_migrations():
     assert mod.main(["--check"]) == 0, "python scripts/schema/build_schema_catalog.py 로 다시 만드세요"
     catalog = ops_api.load_catalog()
     assert {"silver_animal_notice", "gold_run_input", "ops_failure", "service_notice"} <= set(catalog["tables"])
-    assert catalog["migrations"][-1]["filename"].startswith("010_")
+    assert catalog["migrations"][-1]["filename"].startswith("011_")
 
 
 def test_erd_view_has_notes_examples_values_and_links():
@@ -295,7 +295,7 @@ def test_endpoints_pass_filters_and_validate_input():
     erd = client.get("/ops/erd").json()
     assert erd["tables"] and erd["refs"]
     schema = client.get("/ops/schema").json()
-    assert schema["rdsVersion"] == "v0.4" and schema["pendingMigrations"]  # 적용 기록이 없으면 모두 남은 것
+    assert schema["rdsVersion"] == "v0.5" and schema["pendingMigrations"]  # 적용 기록이 없으면 모두 남은 것
 
 
 def test_missing_ops_tables_is_503_with_next_step():

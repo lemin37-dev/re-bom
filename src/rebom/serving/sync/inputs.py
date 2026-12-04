@@ -210,9 +210,11 @@ def text_vectors(catalog, env, version: str, config: dict[str, Any], *, legacy: 
 
     table = catalog.load_table(env.table(gc.TEXT_EMBEDDING_TABLE))
     arrow = table.scan(row_filter=version_filter("text_embedding", version, config, legacy=legacy),
-                       selected_fields=("subject_key", "source_hash", "gold_run_id", "gold_updated_at",
+                       selected_fields=("subject_key", "source_hash", "gold_run_id", "gold_updated_at", "input_text",
                                         "embedding")).to_arrow()
-    cols = {c: arrow.column(c).to_pylist() for c in ("subject_key", "source_hash", "gold_run_id", "gold_updated_at")}
+    # input_text = 임베딩한 카드 본문(가린 글). RDS card_text 로 가서 공고의 한 줄 소개가 된다(011)
+    cols = {c: arrow.column(c).to_pylist()
+            for c in ("subject_key", "source_hash", "gold_run_id", "gold_updated_at", "input_text")}
     # 벡터는 float32 array 그대로 둔다 (image_vectors 와 같은 이유)
     return [{**{c: cols[c][i] for c in cols}, "embedding": v} for i, v in enumerate(vectors_of(arrow))]
 

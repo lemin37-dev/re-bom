@@ -3,7 +3,8 @@
 표는 S3 → RDS 동기화(rebom.serving.sync)가 채운다. API 는 읽기만 한다.
 - 보이는 공고: 보호중, 그리고 종료 뒤 visible_until 이 안 지난 공고(상세 링크 유지용, 30일)
 - 태그: 동기화가 활성 버전 태그만 넣으므로 버전을 다시 고르지 않는다. 검색·칩에는 searchable 태그만 쓴다
-- 글·사진 질의 벡터: 활성 버전(active_version) 행과 코사인 거리(<=>)로 전체 비교한다(v0.1 인덱스 없음).
+- 글·사진 질의 벡터: 활성 버전(active_version) 행과 코사인 거리(<=>)로 비교한다(v0.1 인덱스 없음). 비교 대상은
+  보호중 공고, 검색 탭(species)이 있으면 그 축종 공고의 벡터뿐이다.
   사진은 service_notice_photo 와 sha256 이 같은 칸만 보고, 공고마다 가장 가까운 칸의 거리를 쓴다.
   글 벡터가 있으면(글만, 글+사진) serving/ranking.py 의 임계치로 기본 노출·더보기만 남긴다. 벡터가 없는 공고와
   종료 공고는 이때 나오지 않는다. 사진만이면 거르지 않고 가까운 순으로 앞에 두며, 벡터가 없는 공고는 뒤에 둔다.
@@ -30,7 +31,7 @@ VISIBLE = "(n.status_group = 'PROTECTING' OR (n.visible_until IS NOT NULL AND n.
 NOTICE_FIELDS = (
     "desertion_no", "notice_no", "status_group", "process_state_raw", "closure_reason_code", "species_code",
     "species_name", "breed_name_raw", "breed_full_name_raw", "sex_code", "neuter_code", "birth_year", "weight_raw",
-    "weight_kg", "color_raw", "special_mark", "sfe_soci", "sfe_health", "health_chk", "vaccination_chk", "happen_date",
+    "weight_kg", "color_raw", "color_tag", "special_mark", "sfe_soci", "sfe_health", "health_chk", "vaccination_chk", "happen_date",
     "happen_place", "org_name", "notice_start_date", "notice_end_date", "care_reg_no", "care_name", "care_tel",
     "care_address", "synced_at",
 )
@@ -40,12 +41,14 @@ _TEXT = "concat_ws(' ', n.special_mark, n.breed_full_name_raw, n.color_raw, n.ha
 
 
 VECTOR_TASKS: dict[VectorKind, str] = {"text": "text_embedding", "image": "image_embedding"}
+# 거리는 보호중 공고(검색 탭이 있으면 그 축종만)의 벡터와만 잰다. {scope} 자리에 축종 조건이 들어간다(vector_join)
+_SCOPE = "JOIN service_notice s ON s.desertion_no = {alias}.desertion_no AND s.status_group = 'PROTECTING'"
 _DISTANCE: dict[VectorKind, str] = {
     "text": "SELECT t.desertion_no, t.embedding <=> %s::vector AS dist FROM text_embedding t "
-            "WHERE t.version = %s",
+            f"{_SCOPE.format(alias='t')} WHERE t.version = %s{{scope}}",
     "image": "SELECT e.desertion_no, min(e.embedding <=> %s::vector) AS dist FROM image_embedding e "
              "JOIN service_notice_photo p ON p.desertion_no = e.desertion_no AND p.image_slot = e.image_slot "
-             "AND p.sha256 = e.sha256 WHERE e.version = %s GROUP BY e.desertion_no",
+             f"AND p.sha256 = e.sha256 {_SCOPE.format(alias='e')} WHERE e.version = %s{{scope}} GROUP BY e.desertion_no",
 }
 
 
@@ -53,13 +56,15 @@ def vector_literal(values: Sequence[float]) -> str:
     return "[" + ",".join(repr(float(x)) for x in values) + "]"
 
 
-def vector_join(vector: QueryVector | None, alias: str = "v") -> tuple[str, list[Any]]:
-    """질의 벡터 → 거리 {alias}.dist 를 붙이는 LEFT JOIN 과 값. 벡터가 없으면 빈 문자열."""
+def vector_join(vector: QueryVector | None, alias: str = "v", species: str | None = None) -> tuple[str, list[Any]]:
+    """질의 벡터 → 거리 {alias}.dist 를 붙이는 LEFT JOIN 과 값. 벡터가 없으면 빈 문자열.
+    species(검색 탭)를 주면 그 축종 공고의 벡터와만 거리를 잰다. 다른 축종은 거리 계산에도 들어가지 않는다."""
     if vector is None:
         return "", []
-    sql = (f"LEFT JOIN ({_DISTANCE[vector.spec.kind]}) {alias} "
+    scope, scope_args = (" AND s.species_code = %s", [SPECIES_CODES[species]]) if species else ("", [])
+    sql = (f"LEFT JOIN ({_DISTANCE[vector.spec.kind].format(scope=scope)}) {alias} "
            f"ON {alias}.desertion_no = n.desertion_no AND n.status_group = 'PROTECTING'")
-    return sql, [vector_literal(vector.values), vector.spec.version]
+    return sql, [vector_literal(vector.values), vector.spec.version, *scope_args]
 
 
 def _ymd(d: date | None) -> str | None:
@@ -93,6 +98,7 @@ def to_raw(row: dict[str, Any], photos: Sequence[dict[str, Any]], image_base: st
         "_birthYear": int(row["birth_year"]) if row.get("birth_year") is not None else None,
         "_ageYears": years,
         "_ageLabel": None if years is None else ("1살 미만" if years == 0 else f"{years}살"),
+        "_colorGroups": list(row.get("color_tag") or []),
         "_weightKg": float(row["weight_kg"]) if row.get("weight_kg") is not None else None,
         "_isProtected": row.get("status_group") == "PROTECTING",
         "_photos": [url(p["serving_s3_key"]) for p in photos],
@@ -172,6 +178,7 @@ class DbRepository:
         self._lock = threading.Lock()
         self._image_base = image_base_url
         self._today = today
+        self._card_text: bool | None = None  # text_embedding.card_text(011) 가 있는지. 처음 한 번 본다
 
     def _rows(self, sql: str, args: Sequence[Any] = ()) -> list[dict[str, Any]]:
         import psycopg
@@ -211,6 +218,21 @@ class DbRepository:
                 found[r["desertion_no"]].add(r["tag_code"])
         return {no: frozenset(v) for no, v in found.items()}
 
+    def _intros(self, nos: Sequence[str]) -> dict[str, str]:
+        """공고 → 한 줄 소개 = 활성 글 임베딩 버전의 카드 본문(text_embedding.card_text, 011). 칸이 없거나 비면 빠진다."""
+        if not nos:
+            return {}
+        if self._card_text is None:
+            self._card_text = bool(self._rows(
+                "SELECT 1 FROM information_schema.columns WHERE table_schema = current_schema() "
+                "AND table_name = 'text_embedding' AND column_name = 'card_text'"))
+        if not self._card_text:
+            return {}
+        rows = self._rows("SELECT t.desertion_no, t.card_text FROM text_embedding t "
+                          "JOIN active_version a ON a.task = 'text_embedding' AND t.version = a.version "
+                          "WHERE t.desertion_no = ANY(%s) AND t.card_text IS NOT NULL", [list(nos)])
+        return {r["desertion_no"]: r["card_text"] for r in rows}
+
     def _notices(self, nos: Sequence[str]) -> list[dict[str, Any]]:
         """nos 순서대로 raw dict (보이는 공고만)."""
         if not nos:
@@ -219,7 +241,11 @@ class DbRepository:
         rows = {r["desertion_no"]: r for r in self._rows(
             f"SELECT {_SELECT} FROM service_notice n WHERE n.desertion_no = ANY(%s) AND {VISIBLE}", [list(nos)])}
         photos = self._photos(list(rows))
-        return [to_raw(rows[no], photos.get(no, []), self._image_base, today) for no in nos if no in rows]
+        intros = self._intros(list(rows))
+        out = [to_raw(rows[no], photos.get(no, []), self._image_base, today) for no in nos if no in rows]
+        for r in out:
+            r["_intro"] = intros.get(r["desertionNo"])
+        return out
 
     # ---- AnimalRepository ----
 
@@ -229,7 +255,7 @@ class DbRepository:
         today = self._today()
         cond, args = where(query, today)
         order, order_args = order_by(query, today)
-        join, join_args = vector_join(query.vector)
+        join, join_args = vector_join(query.vector, species=query.species)
         if query.vector:
             order = f"v.dist ASC NULLS LAST, {order}"
         select = f"SELECT n.desertion_no, {'v.dist' if query.vector else 'NULL::float8'} AS dist "                  f"FROM service_notice n {join} WHERE {cond} ORDER BY {order}"
@@ -255,10 +281,10 @@ class DbRepository:
         today = self._today()
         cond, args = where(query, today)
         order, order_args = order_by(query, today)
-        tjoin, targs = vector_join(query.vector, "vt")
-        ijoin, iargs = vector_join(query.image_vector, "vi")
+        tjoin, targs = vector_join(query.vector, "vt", query.species)
+        ijoin, iargs = vector_join(query.image_vector, "vi", query.species)
         idist = "vi.dist" if query.image_vector else "NULL::float8"
-        njoin, nargs = vector_join(query.neg_vector, "vn")  # 부정(exclude) 글 벡터와의 거리
+        njoin, nargs = vector_join(query.neg_vector, "vn", query.species)  # 부정(exclude) 글 벡터와의 거리
         ndist = "vn.dist" if query.neg_vector else "NULL::float8"
         rows = self._rows(f"SELECT n.desertion_no, vt.dist AS tdist, {idist} AS idist, {ndist} AS ndist FROM service_notice n "
                           f"{tjoin} {ijoin} {njoin} WHERE {cond} ORDER BY {order}",
@@ -336,7 +362,7 @@ class DbRepository:
         if query.vector is None:
             return None
         cond, args = where(query, self._today())
-        join, join_args = vector_join(query.vector)
+        join, join_args = vector_join(query.vector, species=query.species)
         row = self._rows(
             f"WITH d AS (SELECT v.dist FROM service_notice n {join} WHERE {cond}) "
             "SELECT count(dist) AS scored, count(*) - count(dist) AS missing, 1 - min(dist) AS top, "

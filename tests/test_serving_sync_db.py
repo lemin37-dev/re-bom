@@ -328,3 +328,22 @@ def test_versions_lists_registry_and_active(conn, monkeypatch, capsys):
     assert [(v["version"], v["active"], v.get("hash_matches")) for v in te["registry"]] == [
         ("text_embedding@3", True, True), ("text_embedding@4", False, None)]
     assert r["tasks"]["photo_trait"]["active"] is None
+
+
+def test_text_vector_fills_card_text_after_011(conn, monkeypatch, capsys):
+    """011 전에는 해시·벡터만 쓰고, 011 을 적용한 뒤 첫 실행이 같은 해시의 행에도 카드 본문(card_text)을 채운다."""
+    fake = Fake()
+    fake.text[0]["input_text"] = "털색 흰색. 성격: 순함. 크기: 소형견."
+    fake.install(monkeypatch)
+    activate(conn, "text_embedding", "text_embedding@4")
+    run(capsys, "notice_status")
+    assert run(capsys, "text_vector")["text_vector"]["upserts"] == 1  # 011 전: card_text 칸 없이도 돈다
+
+    conn.execute((MIGRATIONS / "011_text_embedding_card_text.sql").read_text(encoding="utf-8"))
+    fake.publication.update(publish_seq=2)
+    r = run(capsys, "text_vector")
+    assert r["text_vector"]["upserts"] == 1 and r["text_vector"]["unchanged"] == 0  # 같은 해시지만 본문이 비어 다시 씀
+    assert conn.execute("SELECT card_text FROM text_embedding WHERE desertion_no = '1001'").fetchone() == (
+        "털색 흰색. 성격: 순함. 크기: 소형견.",)
+    fake.publication.update(publish_seq=3)
+    assert run(capsys, "text_vector")["text_vector"]["unchanged"] == 1  # 채운 뒤에는 그대로
