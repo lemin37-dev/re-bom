@@ -5,7 +5,7 @@
 - 태그: 동기화가 활성 버전 태그만 넣으므로 버전을 다시 고르지 않는다. 검색·칩에는 searchable 태그만 쓴다
 - 글·사진 질의 벡터: 활성 버전(active_version) 행과 코사인 거리(<=>)로 비교한다(v0.1 인덱스 없음). 비교 대상은
   보호중 공고, 검색 탭(species)이 있으면 그 축종 공고의 벡터뿐이다.
-  사진은 service_notice_photo 와 sha256 이 같은 칸만 보고, 공고마다 가장 가까운 칸의 거리를 쓴다.
+  사진은 공고마다 가장 가까운 칸의 거리를 쓴다. 활성 버전 사진 벡터는 동기화가 현재 사진 칸과 맞춰 두므로 다시 조인하지 않는다.
   글 벡터가 있으면(글만, 글+사진) serving/ranking.py 의 임계치로 기본 노출·더보기만 남긴다. 벡터가 없는 공고와
   종료 공고는 이때 나오지 않는다. 사진만이면 거르지 않고 가까운 순으로 앞에 두며, 벡터가 없는 공고는 뒤에 둔다.
   거리는 보호중 공고에만 붙인다. 종료 공고(상세 노출 30일)는 벡터 순위에 섞이지 않는다.
@@ -46,9 +46,11 @@ _SCOPE = "JOIN service_notice s ON s.desertion_no = {alias}.desertion_no AND s.s
 _DISTANCE: dict[VectorKind, str] = {
     "text": "SELECT t.desertion_no, t.embedding <=> %s::vector AS dist FROM text_embedding t "
             f"{_SCOPE.format(alias='t')} WHERE t.version = %s{{scope}}",
+    # 사진 칸(service_notice_photo)과 다시 맞추지 않는다. 동기화가 같은 트랜잭션에서 사진이 바뀌거나 빠진 칸의 벡터를
+    # 지우므로(sync/plan.py plan_image_vectors) 활성 버전 행은 늘 현재 사진이다. 세 칸 조인을 두면 플래너가 1행으로 추정해
+    # nested loop 를 골랐다(12-04 고양이 탭 1.37초 → 조인 없이 0.06초, 상위 20건 같음)
     "image": "SELECT e.desertion_no, min(e.embedding <=> %s::vector) AS dist FROM image_embedding e "
-             "JOIN service_notice_photo p ON p.desertion_no = e.desertion_no AND p.image_slot = e.image_slot "
-             f"AND p.sha256 = e.sha256 {_SCOPE.format(alias='e')} WHERE e.version = %s{{scope}} GROUP BY e.desertion_no",
+             f"{_SCOPE.format(alias='e')} WHERE e.version = %s{{scope}} GROUP BY e.desertion_no",
 }
 
 
