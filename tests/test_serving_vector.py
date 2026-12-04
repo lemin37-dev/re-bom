@@ -140,6 +140,27 @@ def test_photo_search_uses_current_photo_slots(app, db):
     assert "service_notice_photo" not in sql and "min(e.embedding <=>" in sql
 
 
+def test_photo_search_runs_off_the_event_loop(app, db):
+    """사진 검색(Gemini 호출·DB 질의)은 스레드에서 돈다. 이벤트 루프에서 돌면 그동안 다른 요청이 모두 멈춘다."""
+    import asyncio
+
+    on_loop = []
+    rows = db.rows
+
+    def rows_checking_loop(sql, args=()):
+        try:
+            asyncio.get_running_loop()
+            on_loop.append(sql)
+        except RuntimeError:  # 실행 중인 이벤트 루프가 없는 스레드
+            pass
+        return rows(sql, args)
+
+    app.state.repo._rows = rows_checking_loop
+    r = TestClient(app).post("/animals/photo-search", content=_jpeg(), headers={"Content-Type": "image/png"})
+    assert r.status_code == 200, r.text
+    assert db.calls and not on_loop
+
+
 @pytest.mark.parametrize("data,msg", [(b"not an image", "사진만"), (_jpeg((255, 255, 255), noise=False), "빈 사진")])
 def test_photo_search_rejects_bad_images(app, data, msg):
     r = TestClient(app).post("/animals/photo-search", content=data, headers={"Content-Type": "image/png"})
