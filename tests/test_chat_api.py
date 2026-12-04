@@ -229,3 +229,22 @@ def test_left_list_conditions_override_stored_previous(app):
     prompt = route.requests[1].prompt
     assert '"sex": "F"' in prompt and "ear.drop" in prompt and "순한" in prompt
     assert "없는계열" not in prompt  # 화면 값도 목록 밖은 버린다
+
+
+def test_ungrounded_search_keeps_previous_list(app):
+    left = {"species": None, "regions": ["인천"], "sex": None, "neuter": None, "size": None, "breed": None,
+            "breeds": [], "breedMode": None, "exclude": [], "colors": [], "tags": []}
+    route = RouteFake(route_answer(regions=["인천"], rest_text="털이 안 날리는"))
+    client = wire(app, route, AnswerFake(cite="notice.made_up"))
+    out = client.post("/chat", json=body(uuid.uuid4(), "털이 안날리는 아이였으면 해", conditions=left,
+                                         restText="순한")).json()
+    assert out["fallback"] == "no_evidence" and out["restText"] == "순한" and out["conditions"]["regions"] == ["인천"]
+    assert out["animals"] == [] and out["sentences"][0]["text"].startswith("공고에서 그 내용을 찾지 못해")
+    assert "search.relax" not in [s["id"] for s in out["suggestions"]]
+
+
+def test_ungrounded_answer_still_applies_changed_filters(app):
+    route = RouteFake(route_answer(regions=["인천"], rest_text=""))
+    client = wire(app, route, AnswerFake(cite="notice.made_up"))
+    out = client.post("/chat", json=body(uuid.uuid4(), "인천으로")).json()
+    assert out["fallback"] == "no_evidence" and out["conditions"]["regions"] == ["인천"] and out["animals"]

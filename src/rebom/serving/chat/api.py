@@ -43,6 +43,7 @@ FIXED: dict[str, str] = {
                     "입양 절차나 그 밖의 질문은 보호소에 문의해 주세요.",
     "no_focus": "어느 아이인지 골라 주세요. 왼쪽에서 공고를 열거나 패널의 카드를 누르면 그 아이 공고로 답해 드려요.",
     "answer_error": "지금은 답을 만들지 못했어요. 잠시 뒤 다시 물어봐 주세요.",
+    "search_kept": "공고에서 그 내용을 찾지 못해 검색 조건은 그대로 두었어요. 보호소에 확인해 보세요.",
 }
 
 
@@ -243,12 +244,18 @@ def run_turn(body: ChatIn, *, repo: AnimalRepository, store: ChatStore, router: 
             ans = failed(gathered.fallback) if gathered.fallback else answerer.answer(intent, message, gathered.evidence)
             calls += [ans.llm] if ans.llm else []
 
-    sentences = ans.sentences or fixed_sentences(ans.fallback or "no_evidence", gathered)
+    # 근거로 답하지 못한 말은 검색에도 넣지 않는다('털 안 날리는'). 답은 근거 없음인데 목록만 바뀌면 둘이 어긋난다.
+    # 필터 조건이 바뀐 턴('서울로')은 답이 실패해도 반영한다
+    kept = intent == "search" and ans.fallback == "no_evidence" and rewrite.conditions == previous.conditions
+    if kept:
+        rewrite, gathered = previous, Gathered()
+    sentences = ans.sentences or ((Sentence(FIXED["search_kept"], (), "공고"),) if kept
+                                  else fixed_sentences(ans.fallback or "no_evidence", gathered))
     fallback: Fallback | None = ans.fallback or ("route_error" if route_failed else None)
     shown = tuple(a.desertion_no for a in gathered.animals)
     picks = () if ans.fallback == "turn_limit" else suggest.pick(
         None if ans.fallback else ans.suggestion_ids, focus=bool(focus), shown=bool(shown or prev_shown),
-        empty=intent == "search" and not gathered.fallback and not shown)
+        empty=intent == "search" and not gathered.fallback and not shown and not kept)
     answer = [{"text": s.text, "evidence": list(s.evidence), "label": s.label} for s in sentences]
     store.save_turn(TurnRecord(
         session_id=body.session_id, turn_no=turn, user_text=message, suggestion_id=body.suggestion_id,

@@ -26,7 +26,7 @@ def test_sample_notice_ids_labels_and_masked_phone():
     assert out["notice.shelter_name"].value == "경동동물병원" and out["notice.shelter_tel"].value == "032-765-9988"
     assert out["notice.special_mark"].value == "오른쪽 눈 백내장증상, 인천반려동물복지센터([번호]) 이관 및 문의"
     assert "032-458-7086" not in " ".join(e.value for e in out.values())
-    assert out["tag.ear.drop"] == ev.Evidence("tag.ear.drop", "늘어진 귀", "AI 판단")
+    assert out["tag.ear.drop"] == ev.Evidence("tag.ear.drop", "늘어진 귀 (사진을 보고 AI 가 판단)", "AI 판단")
     assert out["tag.fur.fluffy"].label == "AI 판단"
 
 
@@ -64,7 +64,11 @@ def test_prefix_and_tag_sources_and_breed_like():
     out = ev.animal_evidence(detail(PHONE_NO), rows, ev.card_prefix(2))
     assert out["a2.tag.ear.prick"].label == "AI 판단" and out["a2.tag.personality.gentle"].label == "AI 판단"
     assert out["a2.tag.health.vaccinated"].label == "공고"
-    assert out["a2.breed_like.1"] == ev.Evidence("a2.breed_like.1", "1위 진도견 (닮은 정도 72/100)", "AI 판단")
+    # 성격은 공고 글에서 뽑은 태그다. 모델이 '사진을 보고'라고 말하지 않도록 근거 값에 출처를 붙인다
+    assert out["a2.tag.personality.gentle"].value == "순함 (공고 글을 보고 AI 가 판단)"
+    assert out["a2.tag.ear.prick"].value == "선 귀 (사진을 보고 AI 가 판단)"
+    assert out["a2.tag.health.vaccinated"].value == "접종함"
+    assert out["a2.breed_like.1"] == ev.Evidence("a2.breed_like.1", "1위 진도견 (닮은 정도 72/100) (사진을 보고 AI 가 판단)", "AI 판단")
     assert out["a2.breed_like.2"].value.startswith("2위 시바")
     assert "a2.tag.breed.진도견" not in out and all(k.startswith("a2.") for k in out)
 
