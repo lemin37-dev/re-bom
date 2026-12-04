@@ -329,3 +329,72 @@ def test_offset_starts_page_at_that_position(app, db, no_fill):
     db.dist = {"1001": 0.10, "1002": 0.11, "1003": 0.12}
     body = TestClient(app).get("/animals", params={"text": "겁 많은 아이", "offset": 1, "size": 1}).json()
     assert [i["desertionNo"] for i in body["items"]] == ["1002"]
+
+
+# ---- 질의 벡터 캐시 (query_embed.QueryCache) ---------------------------------------------------------------------
+
+def test_load_more_and_sort_reuse_text_vector(app, db):
+    """'더 만나기'(offset)·정렬 변경은 같은 문장을 다시 보낸다. 문장·제외어 임베딩은 처음 한 번만 부른다."""
+    c = TestClient(app)
+    params = {"text": "겁 많은 아이", "exclude": "피부병"}
+    c.get("/animals", params=params)
+    c.get("/animals", params={**params, "offset": 1, "size": 1})
+    c.get("/animals", params={**params, "sort": "notice_end"})
+    assert app.state.embedder._by_dim[DIM].texts == ["task: search result | query: 겁 많은 아이",
+                                                      "task: search result | query: 피부병"]
+    assert app.state.embedder.cache.hits == 4
+
+
+def test_load_more_reuses_photo_vector(app, db):
+    c, photo = TestClient(app), _jpeg()
+    for params in ({"size": 2}, {"offset": 2, "size": 1}):
+        r = c.post("/animals/photo-search", params=params, content=photo, headers={"Content-Type": "image/png"})
+        assert r.status_code == 200, r.text
+    assert len(app.state.embedder._by_dim[DIM].images) == 1
+    other = c.post("/animals/photo-search", content=_jpeg((10, 200, 10)), headers={"Content-Type": "image/png"})
+    assert other.status_code == 200 and len(app.state.embedder._by_dim[DIM].images) == 2  # 다른 사진은 새로
+
+
+def test_new_active_version_does_not_reuse_old_vector(app, db):
+    """활성 버전을 바꾸면 키가 달라져 다시 임베딩한다(옛 버전 공간의 벡터로 새 버전과 비교하지 않는다)."""
+    c = TestClient(app)
+    c.get("/animals", params={"text": "겁 많은 아이"})
+    db.active["text_embedding"] = ("text_embedding@4", db.active["text_embedding"][1])
+    c.get("/animals", params={"text": "겁 많은 아이"})
+    assert len(app.state.embedder._by_dim[DIM].texts) == 2
+
+
+def test_failed_embedding_is_not_cached():
+    from rebom.serving.query_embed import QueryEmbedder
+
+    class Flaky(FakeEmbedder):
+        fail = True
+
+        def embed_texts(self, texts):
+            if Flaky.fail:
+                raise RuntimeError("timeout")
+            return super().embed_texts(texts)
+
+    q = QueryEmbedder(Flaky)
+    spec = VectorSpec("text", "text_embedding@3", "gemini-embedding-2", DIM)
+    with pytest.raises(RuntimeError):
+        q.text(spec, "겁 많은 아이")
+    Flaky.fail = False
+    assert q.text(spec, "겁 많은 아이").values == (0.1,) * DIM
+    assert len(q.cache) == 1
+
+
+def test_cache_keeps_most_recent():
+    from rebom.serving.query_embed import QueryCache
+
+    cache, made = QueryCache(size=2), []
+
+    def make(name):
+        def f():
+            made.append(name)
+            return name
+        return f
+
+    for key in ("a", "b", "a", "c", "b"):  # c 가 들어올 때 가장 오래 안 쓴 b 가 빠진다
+        cache.get_or_make(key, make(key))
+    assert made == ["a", "b", "c", "b"] and len(cache) == 2
