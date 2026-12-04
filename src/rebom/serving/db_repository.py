@@ -95,6 +95,15 @@ def to_raw(row: dict[str, Any], photos: Sequence[dict[str, Any]], image_base: st
         "noticeSdt": _ymd(row.get("notice_start_date")), "noticeEdt": _ymd(row.get("notice_end_date")),
         "orgNm": row.get("org_name"), "careRegNo": row.get("care_reg_no"), "careNm": row.get("care_name"),
         "careTel": row.get("care_tel"), "careAddr": row.get("care_address"),
+        "latitude": row.get("latitude"),
+        "longitude": row.get("longitude"),
+        "coordinate_status": row.get("coordinate_status"),
+        "facility_type": row.get("facility_type"),
+        "weekday_open_time": row.get("weekday_open_time"),
+        "weekday_close_time": row.get("weekday_close_time"),
+        "weekend_open_time": row.get("weekend_open_time"),
+        "weekend_close_time": row.get("weekend_close_time"),
+        "closed_days": row.get("closed_days"),
         **({"_careSido": row.get("care_sido")} if row.get("care_sido_available") else {}),
         "updTm": row["synced_at"].isoformat() if row.get("synced_at") else None,
         "endReason": row.get("closure_reason_code"), "healthChk": row.get("health_chk"),
@@ -233,6 +242,21 @@ class DbRepository:
         today = self._today()
         rows = {r["desertion_no"]: r for r in self._rows(
             f"SELECT {_SELECT} FROM service_notice n WHERE n.desertion_no = ANY(%s) AND {VISIBLE}", [list(nos)])}
+        if rows and self._rows(
+            "SELECT to_regclass('public.service_shelter_detail') IS NOT NULL AS available"
+        )[0]["available"]:
+            details = self._rows(
+                "SELECT n.desertion_no, d.latitude, d.longitude, d.coordinate_status, "
+                "d.facility_type, d.weekday_open_time, d.weekday_close_time, "
+                "d.weekend_open_time, d.weekend_close_time, d.closed_days "
+                "FROM service_notice n JOIN service_shelter_detail d "
+                "ON n.care_reg_no = d.care_reg_no "
+                "AND n.care_address = d.care_address "
+                "WHERE n.desertion_no = ANY(%s)",
+                [list(rows)],
+            )
+            for detail in details:
+                rows[detail["desertion_no"]].update(detail)
         photos = self._photos(list(rows))
         intros = self._intros(list(rows))
         out = [to_raw(rows[no], photos.get(no, []), self._image_base, today) for no in nos if no in rows]

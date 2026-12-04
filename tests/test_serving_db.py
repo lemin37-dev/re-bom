@@ -237,3 +237,66 @@ def test_normalized_shelter_region(client):
     shelters = client.get("/shelters").json()["items"]
     shelter = next(s for s in shelters if s["regNo"] == "311")
     assert shelter["sido"] is None
+
+
+def test_animal_shelter_coordinates(client):
+    with psycopg.connect(DSN, autocommit=True) as c:
+        c.execute(
+            (MIGRATIONS / "013_service_shelter_detail.sql").read_text(
+                encoding="utf-8"
+            )
+        )
+        c.execute("""
+            INSERT INTO service_shelter_detail (
+                care_reg_no, care_address, latitude, longitude,
+                coordinate_status, content_hash, silver_snapshot_id
+            )
+            SELECT care_reg_no, care_address, 37.5, 127.1,
+                   'range_valid', repeat('a', 64), 123
+            FROM service_notice WHERE desertion_no = '1001'
+        """)
+
+    def detail():
+        response = client.get("/animals/1001")
+        assert response.status_code == 200
+        return response.json()["shelter"]
+
+    shelter = detail()
+    assert shelter["lat"] == 37.5
+    assert shelter["lng"] == 127.1
+    assert shelter["coordinateStatus"] == "range_valid"
+
+    items = client.get("/animals").json()["items"]
+    animal = next(i for i in items if i["desertionNo"] == "1001")
+    assert animal["shelter"]["lat"] == shelter["lat"]
+    assert animal["shelter"]["lng"] == shelter["lng"]
+
+    centers = client.get("/shelters").json()["items"]
+    center = next(i for i in centers if i["regNo"] == "311")
+    assert center["lat"] == shelter["lat"]
+    assert center["lng"] == shelter["lng"]
+
+    with psycopg.connect(DSN, autocommit=True) as c:
+        c.execute("""
+            UPDATE service_shelter_detail
+            SET coordinate_status = 'coordinate_conflict'
+            WHERE care_reg_no = '311'
+        """)
+
+    shelter = detail()
+    assert shelter["lat"] is None
+    assert shelter["lng"] is None
+    assert shelter["coordinateStatus"] == "coordinate_conflict"
+
+    with psycopg.connect(DSN, autocommit=True) as c:
+        c.execute("""
+            UPDATE service_shelter_detail
+            SET care_address = 'different address',
+                coordinate_status = 'range_valid'
+            WHERE care_reg_no = '311'
+        """)
+
+    shelter = detail()
+    assert shelter["lat"] is None
+    assert shelter["lng"] is None
+    assert shelter["coordinateStatus"] is None
