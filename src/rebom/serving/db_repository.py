@@ -20,8 +20,8 @@ from datetime import date
 from typing import Any, Callable, Sequence
 
 from rebom.serving.repository import (
-    MATCH_RANK, SPECIES_CODES, STATS_NTH, AnimalQuery, count_places, shelter_list, QueryVector, SearchPage, VectorKind,
-    VectorSpec, VectorStats, VectorUnavailable, _words,
+    MATCH_RANK, SPECIES_CODES, STATS_NTH, AnimalQuery, count_places, shelter_list, QueryVector, SearchPage, TagRow,
+    VectorKind, VectorSpec, VectorStats, VectorUnavailable, _words,
 )
 from rebom.serving import breeds, ranking
 from rebom.serving.db_pool import DEFAULT_SIZE, ConnectionPool
@@ -332,6 +332,17 @@ class DbRepository:
 
     def tags_of(self, desertion_no: str) -> frozenset[str]:
         return self._tags([desertion_no]).get(desertion_no, frozenset())
+
+    def tag_rows(self, nos: Sequence[str]) -> dict[str, list[TagRow]]:
+        """동기화가 활성 버전 행만 넣으므로 searchable·displayable 과 상관없이 모두 읽는다(닮은 품종은 displayable=false)."""
+        out: dict[str, list[TagRow]] = defaultdict(list)
+        if nos:
+            for r in self._rows("SELECT desertion_no, tag_code, tag_label, source, task, rank, similarity "
+                                "FROM service_notice_tag WHERE desertion_no = ANY(%s) "
+                                "ORDER BY desertion_no, task, rank NULLS LAST, tag_code", [list(nos)]):
+                out[r["desertion_no"]].append(TagRow(r["tag_code"], r["tag_label"], r["source"], r["task"],
+                                                     r["rank"], r["similarity"]))
+        return dict(out)
 
     def vector_spec(self, kind: VectorKind) -> VectorSpec:
         """활성 버전과 그 버전의 질의 모델·차원(active_version.query_config). 값을 짐작하지 않고, 없으면 사람에게 넘긴다."""

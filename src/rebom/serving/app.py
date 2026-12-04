@@ -18,6 +18,10 @@ from fastapi.middleware.cors import CORSMiddleware
 from starlette.concurrency import run_in_threadpool
 
 from rebom.common.config import DataMode, Settings, get_settings
+from rebom.serving.chat import api as chat_api
+from rebom.serving.chat.answer import Answerer
+from rebom.serving.chat.router import ChatRouter
+from rebom.serving.chat.store import MemoryChatStore
 from rebom.serving.ops_api import build_router, load_catalog
 from rebom.serving.ops_auth import LoginLimiter
 from rebom.serving.query_embed import BadQueryImage, Embedder, QueryEmbedder, default_embedder
@@ -113,14 +117,21 @@ def create_app(settings: Settings | None = None,
     app.state.rewriter = rewriter or QueryRewriter()
     # 운영 화면(/ops). db 모드에서만 RDS 에 붙는다. 비밀번호 설정이 없으면 라우터가 503 을 돌려준다
     app.state.ops_store = None
+    # 챗봇(/chat). 대화 기록은 db 모드에서 RDS chat_* 표(012), sample 모드에서는 메모리에 둔다
+    app.state.chat_store = MemoryChatStore()
     if settings.data_mode == DataMode.DB:
+        from rebom.serving.chat.store import DbChatStore
         from rebom.serving.db_repository import connect_from_settings
         from rebom.serving.ops_store import OpsStore
 
         app.state.ops_store = OpsStore(connect_from_settings(settings.db_dsn))
+        app.state.chat_store = DbChatStore(connect_from_settings(settings.db_dsn))
     app.state.ops_limiter = LoginLimiter()
     app.state.ops_catalog = load_catalog()
     app.include_router(build_router())
+    app.state.chat_router = ChatRouter()
+    app.state.chat_answerer = Answerer()
+    app.include_router(chat_api.build_router())
 
     app.add_middleware(
         CORSMiddleware,

@@ -1,0 +1,44 @@
+import { API_BASE_URL, ApiError, toAnimal, type ApiAnimal } from '@/lib/api'
+import type { ChatEntry, ChatEventName, ChatReply, ChatRequest } from '@/types/chat'
+
+type ApiChatReply = Omit<ChatReply, 'animals'> & { animals: ApiAnimal[] }
+
+async function postJson(path: string, body: unknown, signal?: AbortSignal) {
+  let res: Response
+  try {
+    res = await fetch(`${API_BASE_URL}${path}`, {
+      method: 'POST', signal, body: JSON.stringify(body),
+      headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+    })
+  } catch (e) {
+    if (e instanceof DOMException && e.name === 'AbortError') throw e
+    throw new ApiError(0, '챗봇 서버에 연결할 수 없어요.')
+  }
+  if (!res.ok) throw new ApiError(res.status, `챗봇 서버 오류 (${res.status})`)
+  return res
+}
+
+/** 한 턴 묻고 답 받기 (POST /chat). 스트리밍 없이 한 번에 온다 */
+export async function postChat(req: ChatRequest, signal?: AbortSignal): Promise<ChatReply> {
+  const reply = (await (await postJson('/chat', req, signal)).json()) as ApiChatReply
+  return { ...reply, animals: reply.animals.map(toAnimal) }
+}
+
+/** 퍼널 기록 (POST /chat/event → 204). 화면 동작을 막지 않도록 실패는 버린다 */
+export function postChatEvent(sessionId: string, turn: number, event: ChatEventName, target: string | null) {
+  postJson('/chat/event', { sessionId, turn, event, target }).catch(() => {})
+}
+
+const SESSION_KEY = 'rebom.chat.session'
+export type ChatSession = { id: string; entry: ChatEntry }
+
+/** 탭을 닫으면 새 세션(sessionStorage, 11절 Q6). 처음 연 곳(entry)도 함께 둔다 */
+export function chatSession(entry: ChatEntry): ChatSession {
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(SESSION_KEY) ?? 'null') as ChatSession | null
+    if (saved?.id && (saved.entry === 'panel' || saved.entry === 'detail')) return saved
+  } catch { /* 깨진 값이면 새로 만든다 */ }
+  const session: ChatSession = { id: crypto.randomUUID(), entry }
+  try { sessionStorage.setItem(SESSION_KEY, JSON.stringify(session)) } catch { /* 저장소를 못 쓰면 이 화면 동안만 쓴다 */ }
+  return session
+}

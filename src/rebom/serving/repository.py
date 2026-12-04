@@ -6,13 +6,14 @@ from collections import Counter, defaultdict
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
-from typing import Any, Literal, Protocol
+from typing import Any, Literal, Protocol, Sequence
 
 from rebom.common.config import DataMode, Settings
 from rebom.serving import breeds
 from rebom.storage.cleaning.color import parse_color_tags
 from rebom.serving.derive import age_years, sido, weight_kg
 from rebom.serving.tags import MATCH_RANK, TagGroups, count_tags, load_sample_tags, tag_match
+from rebom.tagging import breed_tags, tag_codes
 
 # 축종 코드 (docs/rescue_fields.md)
 SPECIES_CODES = {"dog": "417000", "cat": "422400", "etc": "429900"}
@@ -102,6 +103,18 @@ class VectorStats:
 STATS_NTH = 100
 
 
+@dataclass(frozen=True)
+class TagRow:
+    """service_notice_tag 1행에서 챗봇 근거에 쓰는 칸. 화면용 searchable·displayable 로 거르지 않은 활성 버전 행 전부."""
+
+    code: str  # 예: ear.drop, breed.진도견
+    label: str  # 예: 늘어진 귀
+    source: str  # photo / text / rule
+    task: str  # 예: photo_trait, photo_breed
+    rank: int | None = None  # 닮은 품종 순위 (photo_breed)
+    similarity: int | None = None  # 닮은 정도 0~100 (photo_breed)
+
+
 class AnimalRepository(Protocol):
     def search(self, query: AnimalQuery) -> SearchPage: ...
 
@@ -122,6 +135,10 @@ class AnimalRepository(Protocol):
         ...
 
     def tags_of(self, desertion_no: str) -> frozenset[str]: ...
+
+    def tag_rows(self, nos: Sequence[str]) -> dict[str, list[TagRow]]:
+        """공고별 태그 행 전부(닮은 품종 포함). 챗봇 근거용."""
+        ...
 
     def vector_spec(self, kind: VectorKind) -> VectorSpec:
         """활성 버전의 질의 조건. 없으면 VectorUnavailable."""
@@ -284,6 +301,17 @@ class SampleRepository:
 
     def tags_of(self, desertion_no: str) -> frozenset[str]:
         return self._tags.get(desertion_no, frozenset())
+
+    def tag_rows(self, nos: Sequence[str]) -> dict[str, list[TagRow]]:
+        """photo_tags.json 은 코드만 있어 이름은 사전(tag_codes)에서, 출처는 사진으로 채운다. 순위·유사도는 없다."""
+        out = {}
+        for no in nos:
+            codes = sorted(self.tags_of(no))
+            if codes:
+                out[no] = [TagRow(c, tag_codes.get(c).label, "photo",
+                                  breed_tags.TASK if c.startswith(tag_codes.BREED_PREFIX) else "photo_trait")
+                           for c in codes]
+        return out
 
     def breed_counts(self, species: str) -> tuple[dict[str, int], dict[str, int]]:
         rows = [r for r in self._rows if r.get("processState") == "보호중" and r.get("upKindCd") == SPECIES_CODES[species]]

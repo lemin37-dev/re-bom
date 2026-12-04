@@ -63,7 +63,7 @@ export type SearchConditions = { species: SearchSpecies; filters: Filters; tags:
  * 조건 창은 지역·털색을 하나만 고르므로 첫 번째 값만 씁니다. 품종은 '같은·닮은'이 붙었을 때만(breedMode similar) 닮은 믹스견도 함께 찾습니다.
  * photo: 사진으로 찾으면 생김새(품종·털색·털·귀·눈매)는 사진이 대신 보므로 문장에서 뽑혀도 넣지 않습니다.
  */
-export function applyRewrite({ conditions: c }: QueryRewrite, current: SearchConditions, photo = false): SearchConditions {
+export function applyRewrite({ conditions: c }: Pick<QueryRewrite, 'conditions'>, current: SearchConditions, photo = false): SearchConditions {
   const species = c.species ?? current.species
   const changed = species !== current.species
   const base = changed ? filtersFor(species, current.filters) : current.filters
