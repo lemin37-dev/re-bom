@@ -91,7 +91,7 @@ export function ShelterDirectory({ onFind, compact = false }: { onFind: (center:
   const current = filtered.find(s => s.regNo === selected)
   const currentPoint = apiShelterPoint(current)
   // 같은 건물에 시·군마다 따로 등록된 보호센터는 지도에서 점 하나로 묶음
-  const { places } = useMemo(() => groupByPlace(filtered, s => s.regNo, apiShelterPoint), [filtered])
+  const { places } = useMemo(() => groupByPlace(filtered, apiShelterPoint), [filtered])
   const markers = useMemo(() => places.map(p => {
     const n = p.items.reduce((sum, s) => sum + s.animalCount, 0)
     return placeMarker(p.id, n, `${p.items[0].name} · 보호 중 ${n}마리${p.precision === 'region' ? ' (대략 위치)' : ''}`)
