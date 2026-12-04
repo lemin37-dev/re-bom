@@ -268,3 +268,13 @@ def test_check_items_split_title_and_hint_and_group_gaps():
     assert ("*재시도 후 성공 1* a › b (12/03 03:24)", "결과는 정상. 여러 개가 같은 시각이면 스케줄러 재시작 의심") in items
     blocks = ds._check_blocks(items)
     assert [b["type"] for b in blocks] == ["section", "context"] * 3
+
+
+def test_openrouter_line_and_near_limit_check():
+    keys = [{"name": "tag-img", "usage": 46.0, "limit": 50.0}, {"name": "embed", "usage": 0.5, "limit": 20.0},
+            {"name": "search-llm", "usage": 0.004, "limit": None}]
+    text = ds.build(facts(openrouter=keys), now=NOW)
+    assert "⚠️ *OpenRouter 키*  합계 $46.50 · 최고 tag-img 92% ($46.00/$50)" in text
+    assert "• OpenRouter: tag-img 키 한도의 92% ($46.00/$50) → OpenRouter Keys 화면에서 한도 올리거나 사용 확인" in text
+    quiet = ds.build(facts(openrouter=keys[1:]), now=NOW)
+    assert "✅ *OpenRouter 키*" in quiet and "• OpenRouter:" not in quiet

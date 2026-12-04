@@ -16,6 +16,7 @@
   gold/image_embedding_canary/.../checks/           임베딩 기준 사진 코사인
   Silver 보호중 공고 · Gold 글 벡터 표              보호중인데 글 벡터가 없는 공고 수
   Airflow API (airflow_runs, Viewer 계정)          지난 요약 이후 실패한 task(확인 필요)·재시도 후 성공한 task(확인할 것)
+  OpenRouter 관리 키 (openrouter_keys)            키별 사용액/한도, 90% 이상이면 확인할 것
 
 알림은 파이프라인에 영향을 주지 않는다: 모으다 한 곳이 실패하면 그 줄에 '읽기 실패'를 적고, 전송이 실패해도 종료 코드는 0.
 웹훅은 수집 알림과 같은 Secrets Manager 값(slack_alert.SECRET_ID)을 파드 안에서 읽는다. 값은 로그에 남기지 않는다.
@@ -28,6 +29,8 @@ import re
 import sys
 from datetime import datetime, timedelta, timezone
 from typing import Any, Callable, Mapping
+
+from rebom.common import openrouter_keys
 
 DATA_BUCKET = "rebom-data-559987919299"
 KST = timezone(timedelta(hours=9))
@@ -350,10 +353,26 @@ def _parts(facts: Mapping[str, Any], now: datetime) -> tuple[list[tuple[bool | N
             more = f" 외 {len(retried) - AIRFLOW_MAX_LINES}개" if len(retried) > AIRFLOW_MAX_LINES else ""
             check.append(f"• 재시도 후 성공 {len(retried)}: {names}{more} → 결과는 정상. 여러 개가 같은 시각이면 스케줄러 재시작 의심")
 
-    # 비용 (로그에 남는 임베딩만. 태깅·OpenRouter 키별 비용은 관리 키를 받은 뒤)
+    # 비용 (로그에 남는 임베딩만)
     cost = _cost(facts, "gold_text_embedding", "gold_image_embedding")
     if cost:
         daily.append((None, "비용(임베딩)", f"${cost:.3f}"))
+
+    # OpenRouter 키별 사용액/한도 (관리 키, 12/3). 90% 이상이면 그 기능이 곧 멈추므로 확인할 것
+    keys = facts.get("openrouter")
+    if keys:
+        # 한 줄은 합계 + 한도 비율이 가장 큰 키만 (12/3 안 1: 키 5개를 다 쓰면 너무 김). 90% 이상은 아래 확인할 것에 키마다
+        near = [k for k in keys if k["limit"] and k["usage"] >= openrouter_keys.WARN_RATIO * k["limit"]]
+        total = sum(k["usage"] for k in keys)
+        line = f"합계 ${total:.2f}"
+        limited = [k for k in keys if k["limit"]]
+        if limited:
+            k = max(limited, key=lambda x: x["usage"] / x["limit"])
+            line += f" · 최고 {k['name']} {k['usage'] / k['limit']:.0%} (${k['usage']:.2f}/${k['limit']:.0f})"
+        daily.append((not near, "OpenRouter 키", line))
+        for k in near:
+            check.append(f"• OpenRouter: {k['name']} 키 한도의 {k['usage'] / k['limit']:.0%} (${k['usage']:.2f}/${k['limit']:.0f}) "
+                         "→ OpenRouter Keys 화면에서 한도 올리거나 사용 확인")
 
     for e in facts.get("read_errors", []):
         check.append(f"• 요약: {e} 기록 못 읽음 (요약 쪽 접속 문제, 작업 실패 아님) → Airflow daily_alert › daily_summary")
@@ -525,6 +544,9 @@ def main(argv: list[str] | None = None) -> int:
         from rebom.common import airflow_runs
         _guard(facts, "airflow", lambda: airflow_runs.collect(
             airflow_since(now), secretsmanager=slack_alert._client("secretsmanager", args.profile)))
+        from rebom.common import openrouter_keys
+        _guard(facts, "openrouter", lambda: openrouter_keys.collect(
+            secretsmanager=slack_alert._client("secretsmanager", args.profile)))
         if catalog is None:
             facts.setdefault("read_errors", []).append("Iceberg 표: 카탈로그 열기 실패")
         weekend = None
