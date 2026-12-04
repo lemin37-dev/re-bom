@@ -1,0 +1,48 @@
+import type { Animal } from './animal'
+import type { SearchSpecies } from './filters'
+import type { RewriteConditions } from './rewrite'
+
+/** 챗봇 API `POST /chat` (src/rebom/serving/chat/api.py) */
+export type ChatIntent = 'search' | 'explain' | 'notice' | 'out_of_scope'
+/** 문장의 근거 종류. 코드가 근거 ID 로 정한다(AI 판단 > 검색 유사도 > 공고) */
+export type ChatLabel = '공고' | 'AI 판단' | '검색 유사도'
+export type ChatFallback = 'route_error' | 'answer_error' | 'no_evidence' | 'out_of_scope' | 'no_focus' | 'turn_limit'
+/** 세션을 처음 연 곳: 검색 화면의 패널 버튼 / 상세 화면 */
+export type ChatEntry = 'panel' | 'detail'
+export type ChatEventName = 'card_open' | 'suggestion_click' | 'tel_click' | 'panel_close'
+
+export type ChatSentence = { text: string; evidence: string[]; label: ChatLabel }
+/** 선택 카드. 누르면 message 를 suggestionId 와 함께 보낸다 */
+export type ChatSuggestion = { id: string; label: string; message: string }
+
+export type ChatRequest = {
+  sessionId: string
+  message: string
+  entry: ChatEntry
+  tab: SearchSpecies | null
+  focusDesertionNo: string | null
+  suggestionId: string | null
+  /** 지금 왼쪽 목록에 적용된 조건·문장. 서버는 이것을 직전 조건으로 쓴다 */
+  conditions: RewriteConditions
+  restText: string
+}
+
+export type ChatReply = {
+  turn: number
+  intent: ChatIntent
+  sentences: ChatSentence[]
+  /** 대화로 찾기(search)일 때 최대 5마리. 근거 접두어 a1..a5 순서 */
+  animals: Animal[]
+  /** 지금 적용 중인 조건 전체(누적). 왼쪽 목록에 그대로 적용한다 */
+  conditions: RewriteConditions
+  /** 조건으로 뽑고 남은 문장. 왼쪽 목록의 글 검색에 쓴다 */
+  restText: string
+  suggestions: ChatSuggestion[]
+  fallback: ChatFallback | null
+}
+
+/** 패널에 쌓이는 말풍선. 뒤에 붙기만 하므로 순번을 key 로 쓴다 */
+export type ChatMessage =
+  | { kind: 'user'; text: string }
+  | { kind: 'bot'; reply: ChatReply }
+  | { kind: 'error'; text: string }

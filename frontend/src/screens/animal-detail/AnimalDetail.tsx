@@ -15,6 +15,7 @@ import { DetailInformation } from './DetailInformation'
 import { DetailModal, type DetailModalKind } from './DetailModal'
 import { PetGallery } from './PetGallery'
 import { ProfilePanel } from './ProfilePanel'
+import { reportTelClick } from '@/lib/chat-api'
 
 const sectionLabels = ['이 아이 이야기', '보호소', '이 지역 입양 혜택', '비슷한 아이들']
 
@@ -37,6 +38,8 @@ export function AnimalDetail({ animal: a, similar, onBack, onGuide, onOpen, comp
   const breedSize = breedSizeOf(a.kind)
   const [gallery, setGallery] = useState(0)
   const [modal, setModal] = useState<DetailModalKind | null>(null)
+  // 전화는 휴대폰(앱 화면)에서만 실제로 걸리므로 그때만 챗봇 퍼널에 남긴다
+  const onTel = () => { if (compact) reportTelClick(a.id) }
   const [checked, setChecked] = useState<string[]>([])
   const center = a.shelter
   const lines = introLines(a.intro)
@@ -73,7 +76,7 @@ export function AnimalDetail({ animal: a, similar, onBack, onGuide, onOpen, comp
 
     <DetailInformation compact={compact} id="pet-section-1" number="02" title="보호소">
       <div className="shelter-detail-layout">
-        <div className="shelter-contact"><h3>{center.name}</h3><p><Icon name="pin" size={16} />{center.addr || '주소 미기재'}</p><p>전화 <strong>{center.tel ? <a href={`tel:${center.tel}`}>{center.tel}</a> : '미기재'}</strong></p><p>운영 시간 <strong>보호소 확인 필요</strong></p><button className="outline-button" onClick={() => setModal('contact')}>문의 전 안내 확인하기<Icon name="arrow" size={15} /></button></div>
+        <div className="shelter-contact"><h3>{center.name}</h3><p><Icon name="pin" size={16} />{center.addr || '주소 미기재'}</p><p>전화 <strong>{center.tel ? <a href={`tel:${center.tel}`} onClick={onTel}>{center.tel}</a> : '미기재'}</strong></p><p>운영 시간 <strong>보호소 확인 필요</strong></p><button className="outline-button" onClick={() => setModal('contact')}>문의 전 안내 확인하기<Icon name="arrow" size={15} /></button></div>
         <ShelterMap shelter={center} />
       </div>
     </DetailInformation>
@@ -86,6 +89,6 @@ export function AnimalDetail({ animal: a, similar, onBack, onGuide, onOpen, comp
     {similar.length > 0 && <section className="similar-section" id="pet-section-3"><SectionTitle number="04" title="비슷한 아이들" sub="같은 종류의 다른 친구도 천천히 만나 보세요." /><div className="similar-grid">{similar.map(p => <PetCard key={p.id} animal={p} onOpen={onOpen} />)}</div></section>}
 
     {compact && actionTarget && createPortal(<div className="mobile-detail-actions"><button className="outline-button" onClick={() => setModal('checklist')}><Icon name="check" size={18} /><span>준비물</span></button><button className="peach-button" onClick={() => setModal('contact')}>보호소에 문의하기<Icon name="arrow" size={18} /></button></div>, actionTarget)}
-    <DetailModal kind={modal} center={center} noticeNumber={a.noticeNo} checked={checked} onChecked={setChecked} onClose={() => setModal(null)} />
+    <DetailModal kind={modal} onTel={onTel} center={center} noticeNumber={a.noticeNo} checked={checked} onChecked={setChecked} onClose={() => setModal(null)} />
   </section>
 }

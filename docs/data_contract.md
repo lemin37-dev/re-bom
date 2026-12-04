@@ -611,6 +611,7 @@ python -m rebom.tagging.run_text_tags select --profile <프로필> --run-id <id>
 - 검색 벡터: `image_embedding`, `text_embedding` — `004_vector_tables_v01.sql` 에서 지우고 v0.1 모양으로 다시 만듦(키에 `version`, 서비스 표로 외래키). `006` 에서 version 으로 정해지는 칼럼(`model`, `model_key`, `template_version`, `tag_versions`)을 뺌, `007` 에서 사진 벡터의 `photo_run_id` 도 뺌, `010`(11/30 결정)에서 검색에 안 쓰는 추적 칸(사진 `s3_key`·`photo_version`·`gold_run_id`, 글 `text_kind`·`gold_run_id`)을 뺌, `011`(12/3)에서 글 카드 본문 `card_text` 를 더함(한 줄 소개): 실행 설정은 Gold 레지스트리의 `task@N` 설정에만 두고, 행에는 키·`version`·입력 해시(사진 `sha256`, 글 `text_sha256`)·벡터만 둡니다. 모델 실행은 입력 해시·`version` 으로 Gold 결과 행을 찾아 그 `gold_run_id` 로, 원천 실행은 `service_notice_photo.silver_publish_seq` → 발행 기록으로 추적합니다. 글 벡터 키는 `(desertion_no, version)`. Gold `prompt_version`(글 임베딩에서는 카드 템플릿)은 RDS 로 옮기지 않습니다. **[결정, 11/25]** RDS 기존 데이터는 비우고 S3 동기화를 처음부터 하며, 사진 HNSW `image_embedding_hnsw_cos` 도 지움. v0.1 은 인덱스 없이 전체 비교, 실측 뒤 v0.2 에서 HNSW 도입 검토
 - 운영: `active_version`(작업별 활성 버전, 전환은 사람), `sync_state`(동기화 경로별 마지막 반영 완료본) — `003_service_tables.sql`, `schema_migrations`(마이그레이션 적용 기록) — `005_schema_migrations.sql`
 - 운영 기록: `ops_run_summary`(실행·단계별 요약), `ops_failure`(실패 대상 1건 = 1행), `ops_schema_snapshot`(Silver·Gold 표 구조 지문) — `008_ops_records.sql`, 원인 코드 추가 `009_ops_reason_codes.sql`, 16.3
+- 챗봇 대화 기록: `chat_session`·`chat_turn`·`chat_event` — `012_chat_log.sql`(스키마 v0.6 = 001~012), 17절
 
 ### 16.1 S3 → RDS 동기화 [v0.1, 2026-11-25]
 
@@ -775,3 +776,34 @@ python -m rebom.serving.sync activate --version text_embedding@4 --by <이름> -
 - **모델**: OpenRouter `anthropic/claude-haiku-5.5`, 공급자 `anthropic` 고정(`allow_fallbacks: false`, `require_parameters: true`), 응답은 JSON 스키마 강제(구조화 출력, 모든 칸 필수·`additionalProperties: false`). temperature 등 샘플링 값은 이 모델이 기본값 밖을 거절해 보내지 않고, effort 도 OpenRouter 의 Anthropic 전달 방식을 실제 호출로 확인하기 전까지 보내지 않는다(모델 기본값). 재현용 버전은 응답 `version`(질문지 `query-rewrite-v5`·모델·공급자·effort). 키는 `OPENROUTER_KEY_QUERY_REWRITE` 에 OpenRouter 키 `rebom-search-llm-prod`(검색 LLM 키, 나중의 챗봇도 같이 씀)를 넣는다. 시간 제한 8초, 재시도 없음.
 - **검색 API 키 나누기 [2026-12-01 결정]**: 검색 LLM(Query Rewrite·챗봇)은 `rebom-search-llm-prod`, 검색 질의 임베딩(이미지·텍스트)은 `rebom-search-embed-prod`. 변수명은 용도 이름으로 둔다(`OPENROUTER_KEY_QUERY_REWRITE`, `OPENROUTER_KEY_SEARCH_EMBED`). 검색 API 의 질의 임베딩(`serving/query_embed.py`)은 `OPENROUTER_KEY_SEARCH_EMBED` 만 쓰고 Gold 임베딩 키(`GEMINI_API_KEY`·Secrets Manager)로 넘어가지 않는다. 배포는 Secret `rebom-search`(`infra/k8s/web/README.md`).
 - **실패**: 키가 없거나 호출 실패·시간 초과·답이 깨지면 200 으로 `source: fallback`, 조건 없이 원문이 `restText` 다. 화면은 원문으로 지금처럼 문장 검색한다.
+
+## 17. 챗봇 대화 기록 [v0.6, 2026-12-04]
+
+검색 화면 옆 챗봇 패널(`POST /chat`, `POST /chat/event`)의 기록이다. 품질 확인(근거 검증에서 버린 문장, LLM 비용·지연)과 퍼널(카드 열기 → 전화 누름)에 쓴다. 화면은 이 표를 다시 읽지 않고, 다음 턴이 직전 턴의 `conditions` 만 읽는다. 마이그레이션 `012_chat_log.sql`, 표·칼럼 설명은 `docs/schema/rds.dbml` 의 `TableGroup chat_log`.
+
+### 17.1 표
+
+| 표 | 1행 | 키 | 지우는 법 |
+|---|---|---|---|
+| `chat_session` | 세션 1개. 화면이 패널을 처음 열 때 만든 UUID(`sessionStorage`, 탭을 닫으면 새 세션) | `session_id` | 17.2 |
+| `chat_turn` | 턴 1개. 사용자 말·의도·이 턴 뒤 조건·남은 문장·보인 카드·검증 뒤 답·버린 문장 수·모델 원래 답·선택 카드·fallback 이유·LLM 호출별 기록·전체 지연 | `(session_id, turn_no)` | 세션과 함께(ON DELETE CASCADE) |
+| `chat_event` | 화면 이벤트 1개(`card_open`·`suggestion_click`·`tel_click`·`panel_close`) | `id` | 세션과 함께(ON DELETE CASCADE) |
+
+- 이름 앞에 `chat_` 를 붙인다(운영 기록 `ops_` 와 같은 방식).
+- 값이 정해진 칸(`entry` panel·detail, `tab` dog·cat, `intent` search·explain·notice·out_of_scope, `fallback_reason` route_error·answer_error·no_evidence·out_of_scope·no_focus·turn_limit, `event`)은 text + CHECK, DBML 에서는 Enum.
+- `entry_desertion_no`·`focus_desertion_no`·`shown_desertion_nos`·`target` 에는 공고 FK 를 걸지 않는다. 공고는 `visible_until` 뒤 지워지지만 대화 기록은 90일 남긴다.
+- `chat_session.turn_count` 가 30 이면 다음 턴은 LLM 을 부르지 않고 고정 문구 + `fallback_reason = turn_limit`(세션당 30턴 상한).
+- `chat_turn.llm` 은 호출마다 `{step, prompt_version, model, provider, prompt_tokens, completion_tokens, cost_usd, latency_ms}` 의 배열(`step` route·answer, `cost_usd` 는 OpenRouter `usage.cost`).
+
+### 17.2 90일 보관
+
+- `started_at` 이 90일 지난 `chat_session` 을 지운다. 턴·이벤트는 CASCADE 로 함께 지워진다. 코드 `src/rebom/serving/chat/retention.py`.
+- Airflow DAG `chat_retention`(매일 03:30 KST, dev 서버 밤 창 02:40~04:00 안)이 검색 API 이미지로 `python -m rebom.serving.chat.retention` 을 부른다. `dags/` 에는 호출만 둔다.
+- 손으로 볼 때는 `python -m rebom.serving.chat.retention --dry-run`(지울 세션 수만 출력). AI 도구는 `--dry-run` 까지만 실행한다.
+- 접속은 검색 API 와 같다: `REBOM_DB_DSN`, 없으면 Secrets Manager `rebom/dev/rebom-db`(`REBOM_DB_HOST`·`REBOM_DB_PORT` 덮어쓰기).
+
+### 17.3 가리는 것
+
+- 사용자 말(`chat_turn.user_text`)의 전화번호는 `[번호]` 로 바꿔 저장한다. 공고 근거(`answer`·`raw_answer`)에 들어가는 특이사항·사회성·건강 원문도 같은 규칙으로 가린다.
+- 보호자 실명(`careOwnerNm`)은 근거에도 기록에도 넣지 않는다(서비스 표 `service_notice` 에 없다).
+- 세션은 화면이 만든 UUID 뿐이다. 로그인·IP·브라우저 정보는 저장하지 않는다.

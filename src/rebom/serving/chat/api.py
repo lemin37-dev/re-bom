@@ -1,0 +1,292 @@
+"""POST /chat, POST /chat/event (지시서 2·3절). app.py 는 build_router() 를 include 만 한다.
+
+한 턴: ① 세션·직전 턴 읽기 → ② LLM 1 의도 분류 + 조건 갱신 → ③ 의도별 근거 모으기(FLOWS, 코드만)
+→ ④ LLM 2 답변 → ⑤ 근거 검증 → ⑥ 선택 카드 → ⑦ chat_turn 저장.
+고정 문구로 끝나는 경우(턴 상한·범위 밖·아이 미선택·답 실패·근거 없음)는 fallback 으로 알린다.
+"""
+from __future__ import annotations
+
+import logging
+import time
+from collections.abc import Callable
+from dataclasses import asdict, dataclass, field, replace
+from typing import Any, Literal
+
+from fastapi import APIRouter, HTTPException, Request, Response
+from pydantic import UUID4, Field
+
+from rebom.common.config import DataMode
+from rebom.embedding.text_card import PHONE
+from rebom.serving import breeds
+from rebom.serving.chat import suggest
+from rebom.serving.chat.answer import Answerer, Fallback, Sentence, failed
+from rebom.serving.chat.evidence import (
+    Evidence, EvidenceSet, animal_evidence, card_prefix, match_evidence, rank_evidence,
+)
+from rebom.serving.chat.router import ChatRouter, Intent, conditions_from
+from rebom.serving.chat.store import ChatNotReady, ChatStore, SessionNotFound, TurnRecord
+from rebom.serving.query_rewrite import Conditions, Rewrite, normalize
+from rebom.serving.repository import AnimalQuery, AnimalRepository
+from rebom.serving.schemas import AnimalSummary, RewriteConditions, Shelter, _Model, to_detail, to_summary
+from rebom.serving.tags import TAG_SETS, parse_tags
+
+log = logging.getLogger(__name__)
+
+TURN_LIMIT = 30  # 세션당. 넘으면 LLM 을 부르지 않는다(11절 Q7)
+CARD_LIMIT = 5  # A 의 카드 수(11절 Q2)
+RECENT = 3  # LLM 1 에 넣는 최근 사용자 말
+SIZE_KG = {"small": (None, 10), "medium": (10, 25), "large": (25, None)}  # derive.size 와 같은 경계 (이상, 미만)
+
+FIXED: dict[str, str] = {
+    "turn_limit": "이 대화에서는 더 답하기 어려워요. 패널을 닫고 다시 열어 새 대화로 물어봐 주세요.",
+    "out_of_scope": "저는 보호 중인 아이를 찾고, 추천 이유와 공고 내용을 알려 드려요. "
+                    "입양 절차나 그 밖의 질문은 보호소에 문의해 주세요.",
+    "no_focus": "어느 아이인지 골라 주세요. 왼쪽에서 공고를 열거나 패널의 카드를 누르면 그 아이 공고로 답해 드려요.",
+    "answer_error": "지금은 답을 만들지 못했어요. 잠시 뒤 다시 물어봐 주세요.",
+}
+
+
+# ───────── 요청·응답 ─────────
+
+class ChatIn(_Model):
+    session_id: UUID4
+    message: str = Field(min_length=1, max_length=300)
+    entry: Literal["panel", "detail"]
+    tab: Literal["dog", "cat"] | None = None
+    focus_desertion_no: str | None = Field(None, max_length=20)
+    suggestion_id: str | None = Field(None, max_length=40)
+    # 지금 왼쪽 목록에 적용된 조건·남은 문장. 주면 저장된 직전 턴 대신 이것을 직전 조건으로 쓴다(사람이 고친 필터를 살림)
+    conditions: RewriteConditions | None = None
+    rest_text: str | None = Field(None, max_length=300)
+
+
+class SentenceOut(_Model):
+    text: str
+    evidence: list[str]
+    label: Literal["공고", "AI 판단", "검색 유사도"]
+
+
+class SuggestionOut(_Model):
+    id: str
+    label: str
+    message: str  # 카드를 누르면 화면이 이 문장을 message 로 보낸다
+
+
+class ChatOut(_Model):
+    turn: int
+    intent: Literal["search", "explain", "notice", "out_of_scope"]
+    sentences: list[SentenceOut]
+    animals: list[AnimalSummary]  # search 일 때만, 최대 5. 순서 = 근거 접두어 a1..a5
+    conditions: RewriteConditions
+    rest_text: str  # 조건으로 뽑고 남은 문장. 왼쪽 목록 글 검색에 쓴다
+    suggestions: list[SuggestionOut]
+    fallback: Fallback | None = None
+
+
+class EventIn(_Model):
+    session_id: UUID4
+    turn: int = Field(ge=0)
+    event: Literal["card_open", "suggestion_click", "tel_click", "panel_close"]
+    target: str | None = Field(None, max_length=100)
+
+
+# ───────── 의도별 근거 모으기 ─────────
+
+@dataclass(frozen=True)
+class Context:
+    repo: AnimalRepository
+    embed_text: Callable | None  # db 모드: (VectorSpec, 글) → QueryVector. sample 모드 None(단어 포함으로 거름)
+    conditions: Conditions
+    rest_text: str
+    tab: str | None
+    focus: str | None
+    prev_shown: tuple[str, ...]  # 앞 턴에 카드로 보여 준 공고, 카드 순서대로
+
+
+@dataclass(frozen=True)
+class Gathered:
+    evidence: EvidenceSet = field(default_factory=dict)
+    animals: tuple[AnimalSummary, ...] = ()
+    shelter: Shelter | None = None  # 근거 없음 문구에 넣을 보호소 (공고 하나를 볼 때만)
+    fallback: Fallback | None = None
+
+
+def animal_query(cond: Conditions, tab: str | None) -> AnimalQuery:
+    """챗봇 조건 → 검색 질의. 화면 왼쪽 목록이 같은 조건으로 찾도록 GET /animals 의 필터와 같은 뜻으로 옮긴다."""
+    species = cond.species or tab
+    own = {code for c in TAG_SETS.get(species, ()) for code in c.codes} if species else None
+    tags = [t for t in cond.tags if own is None or t in own]  # 앞 턴의 다른 탭 태그는 이번 축종에서 뺀다
+    low, high = SIZE_KG.get(cond.size or "", (None, None))
+    return AnimalQuery(
+        species=species, state="protect", sex=cond.sex, neuter=cond.neuter, breeds=cond.breeds,
+        similar=breeds.similar_of(cond.breeds) if cond.breed_mode == "similar" else (), colors=cond.colors,
+        regions=cond.regions, tags=parse_tags(",".join(tags)), weight_min=low, weight_lt=high, size=CARD_LIMIT,
+    )
+
+
+def _with_text(ctx: Context, query: AnimalQuery) -> AnimalQuery:
+    rest = ctx.rest_text.strip()
+    if not rest:
+        return query
+    if ctx.embed_text is None:
+        return replace(query, q=rest)
+    try:
+        spec = ctx.repo.vector_spec("text")
+        neg = ctx.embed_text(spec, " ".join(ctx.conditions.exclude)) if ctx.conditions.exclude else None
+        return replace(query, vector=ctx.embed_text(spec, rest), neg_vector=neg)
+    except Exception:  # noqa: BLE001 - 임베딩을 못 해도 대화는 조건 검색으로 이어 간다
+        log.exception("챗봇 질의 임베딩 실패. 조건만으로 찾는다")
+        return query
+
+
+def gather_search(ctx: Context) -> Gathered:
+    page = ctx.repo.search(_with_text(ctx, animal_query(ctx.conditions, ctx.tab)))
+    rows = page.rows[:CARD_LIMIT]
+    nos = [r["desertionNo"] for r in rows]
+    tag_rows = ctx.repo.tag_rows(nos)
+    ev: EvidenceSet = {"search.total": Evidence("search.total", f"조건에 맞는 보호 중인 아이 {page.total}마리", "공고")}
+    animals = []
+    for i, raw in enumerate(rows, 1):
+        tags = raw["_tags"] if "_tags" in raw else ctx.repo.tags_of(raw["desertionNo"])
+        animals.append(to_summary(raw, tags))
+        ev |= animal_evidence(to_detail(raw, tags), tag_rows.get(raw["desertionNo"], []), card_prefix(i))
+    return Gathered(ev, tuple(animals))
+
+
+def gather_explain(ctx: Context) -> Gathered:
+    """앞 턴 카드의 아이들(없으면 지금 보는 공고) + 지금 조건과의 일치 사실 + 검색 순위."""
+    if not ctx.prev_shown:
+        return gather_notice(ctx, with_match=True)
+    tag_rows = ctx.repo.tag_rows(ctx.prev_shown)
+    ev: EvidenceSet = {}
+    for i, no in enumerate(ctx.prev_shown, 1):
+        raw = ctx.repo.get(no)
+        if raw is None:  # 그사이 공고가 내려갔다
+            continue
+        p, rows = card_prefix(i), tag_rows.get(no, [])
+        d = to_detail(raw, raw["_tags"] if "_tags" in raw else ctx.repo.tags_of(no))
+        ev |= animal_evidence(d, rows, p) | match_evidence(d, rows, ctx.conditions, p) | rank_evidence(i, None, p)
+        if no == ctx.focus:
+            ev["focus"] = Evidence("focus", f"지금 왼쪽에 열린 아이는 {i}번 카드", "공고")
+    return Gathered(ev)
+
+
+def gather_notice(ctx: Context, with_match: bool = False) -> Gathered:
+    raw = ctx.repo.get(ctx.focus) if ctx.focus else None
+    if raw is None:
+        return Gathered(fallback="no_focus")
+    rows = ctx.repo.tag_rows([ctx.focus]).get(ctx.focus, [])
+    d = to_detail(raw, raw["_tags"] if "_tags" in raw else ctx.repo.tags_of(ctx.focus))
+    ev = animal_evidence(d, rows) | (match_evidence(d, rows, ctx.conditions) if with_match else {})
+    return Gathered(ev, shelter=d.shelter)
+
+
+FLOWS: dict[Intent, Callable[[Context], Gathered]] = {
+    "search": gather_search,
+    "explain": gather_explain,
+    "notice": gather_notice,
+}
+
+
+# ───────── 한 턴 ─────────
+
+def fixed_sentences(reason: Fallback, gathered: Gathered) -> tuple[Sentence, ...]:
+    """고정 문구. 근거 없음 문구의 보호소 이름·전화는 근거 목록에 있으면 그 ID 를 단다."""
+    if reason != "no_evidence":
+        return (Sentence(FIXED[reason], (), "공고"),)
+    s = gathered.shelter
+    if s is None or not s.name:
+        return (Sentence("공고에 그 내용이 없어요. 보호소에 확인해 보세요.", (), "공고"),)
+    where = f"{s.name}({s.tel})" if s.tel else s.name
+    ids = tuple(i for i in ("notice.shelter_name", "notice.shelter_tel") if i in gathered.evidence)
+    return (Sentence(f"공고에 그 내용이 없어요. {where}에 확인해 보세요.", ids, "공고"),)
+
+
+def previous_of(body: ChatIn, recent: list[TurnRecord], cat_breeds) -> Rewrite:
+    """직전 조건: 화면이 보낸 왼쪽 목록 조건 > 저장된 직전 턴 > 빈 조건. 화면 값은 모델 답과 같은 검사(normalize)를 거친다."""
+    if body.conditions is not None:
+        c = body.conditions
+        answer = {"species": c.species, "regions": c.regions, "sex": c.sex, "neuter": c.neuter, "size": c.size,
+                  "breeds": c.breeds or ([c.breed] if c.breed else []), "breed_mode": c.breed_mode,
+                  "colors": c.colors, "tags": c.tags, "exclude": c.exclude, "rest_text": body.rest_text or ""}
+        return replace(normalize(answer, cat_breeds, body.tab), source="previous")
+    if recent:
+        return Rewrite(conditions_from(recent[-1].conditions), recent[-1].rest_text, "previous")
+    return Rewrite(Conditions(), "", "previous")
+
+
+def run_turn(body: ChatIn, *, repo: AnimalRepository, store: ChatStore, router: ChatRouter, answerer: Answerer,
+             embed_text: Callable | None) -> ChatOut:
+    t0 = time.perf_counter()
+    message = PHONE.sub("[번호]", " ".join(body.message.split()))
+    focus = body.focus_desertion_no
+    turn = store.open_session(body.session_id, body.entry, focus if body.entry == "detail" else None, body.tab) + 1
+    recent = store.recent_turns(body.session_id, RECENT)
+    cat_breeds = repo.breed_counts("cat")[0].keys()
+    previous = previous_of(body, recent, cat_breeds)
+    prev_shown = next((t.shown_desertion_nos for t in reversed(recent) if t.shown_desertion_nos), ())
+
+    intent: Intent = "out_of_scope"
+    rewrite, gathered, route_failed, calls = previous, Gathered(), False, []
+    if turn > TURN_LIMIT:
+        ans = failed("turn_limit")
+    else:
+        route = router.route(message, tab=body.tab, previous=previous, shown=len(prev_shown), focus=focus,
+                             recent=[t.user_text for t in recent], cat_breeds=cat_breeds)
+        intent, rewrite, route_failed = route.intent, route.rewrite, route.source == "fallback"
+        calls += [route.llm] if route.llm else []
+        if intent == "out_of_scope":
+            ans = failed("out_of_scope")
+        else:
+            ctx = Context(repo, embed_text, rewrite.conditions, rewrite.rest_text, body.tab, focus, prev_shown)
+            gathered = FLOWS[intent](ctx)
+            ans = failed(gathered.fallback) if gathered.fallback else answerer.answer(intent, message, gathered.evidence)
+            calls += [ans.llm] if ans.llm else []
+
+    sentences = ans.sentences or fixed_sentences(ans.fallback or "no_evidence", gathered)
+    fallback: Fallback | None = ans.fallback or ("route_error" if route_failed else None)
+    shown = tuple(a.desertion_no for a in gathered.animals)
+    picks = () if ans.fallback == "turn_limit" else suggest.pick(
+        None if ans.fallback else ans.suggestion_ids, focus=bool(focus), shown=bool(shown or prev_shown),
+        empty=intent == "search" and not gathered.fallback and not shown)
+    answer = [{"text": s.text, "evidence": list(s.evidence), "label": s.label} for s in sentences]
+    store.save_turn(TurnRecord(
+        session_id=body.session_id, turn_no=turn, user_text=message, suggestion_id=body.suggestion_id,
+        focus_desertion_no=focus, tab=body.tab, intent=intent, conditions=asdict(rewrite.conditions),
+        rest_text=rewrite.rest_text, shown_desertion_nos=shown, answer=answer, dropped_sentences=ans.dropped,
+        raw_answer=ans.raw, suggestions=tuple(p.id for p in picks), fallback_reason=fallback,
+        llm=[asdict(c) for c in calls], latency_ms=int((time.perf_counter() - t0) * 1000),
+    ))
+    return ChatOut(
+        turn=turn, intent=intent, sentences=[SentenceOut(**a) for a in answer], animals=list(gathered.animals),
+        conditions=RewriteConditions(**asdict(rewrite.conditions)), rest_text=rewrite.rest_text,
+        suggestions=[SuggestionOut(id=p.id, label=p.label, message=p.message) for p in picks], fallback=fallback,
+    )
+
+
+def build_router() -> APIRouter:
+    router = APIRouter(tags=["chat"])
+    not_ready = "대화 기록 표가 없습니다. 마이그레이션 012 적용이 필요합니다"
+
+    @router.post("/chat", response_model=ChatOut, response_model_by_alias=True)
+    def chat(body: ChatIn, request: Request) -> ChatOut:
+        """답은 근거 목록(RDS 공고·태그)에서만. 문장마다 근거 ID 와 label(공고·AI 판단·검색 유사도)이 붙는다."""
+        state: Any = request.app.state
+        embed_text = state.embedder.text if state.settings.data_mode == DataMode.DB else None
+        try:
+            return run_turn(body, repo=state.repo, store=state.chat_store, router=state.chat_router,
+                            answerer=state.chat_answerer, embed_text=embed_text)
+        except ChatNotReady:
+            raise HTTPException(status_code=503, detail=not_ready) from None
+
+    @router.post("/chat/event", status_code=204)
+    def chat_event(body: EventIn, request: Request) -> Response:
+        try:
+            request.app.state.chat_store.save_event(body.session_id, body.turn, body.event, body.target)
+        except SessionNotFound:
+            raise HTTPException(status_code=404, detail="세션이 없습니다") from None
+        except ChatNotReady:
+            raise HTTPException(status_code=503, detail=not_ready) from None
+        return Response(status_code=204)
+
+    return router

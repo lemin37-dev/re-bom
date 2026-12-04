@@ -4,10 +4,11 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { allFilters, filtersFor, FIRST_PAGE_SIZE, initialFilters, initialSpecies, PAGE_SIZE } from '@/data/filters'
 import { isAvailable } from '@/lib/animal'
 import { ApiError, fetchAnimals, fetchQueryRewrite, type AnimalSearchParams } from '@/lib/api'
-import { applyRewrite, availableFirstOrder, filtersToParams, sortToParam, type SearchConditions } from '@/lib/search'
+import { applyRewrite, availableFirstOrder, filtersToParams, sortToParam, toRewriteConditions, type SearchConditions } from '@/lib/search'
 import type { Animal } from '@/types/animal'
 import type { PageDebug } from '@/types/rank'
 import type { Filters, SearchSpecies, SortOption } from '@/types/filters'
+import type { RewriteConditions } from '@/types/rewrite'
 
 /** 보호센터 조건: 등록번호로 찾고, 이름은 화면 표시용 */
 export type CenterFilter = { regNo: string; name: string }
@@ -75,6 +76,10 @@ type SearchState = {
   /** 보호센터 조건 해제 (조건·검색 상태도 처음으로) */
   clearCenter: () => void
   setCenterFilter: (center: CenterFilter | null) => void
+  /** 챗봇이 돌려준 조건(누적 전체)과 남은 문장으로 목록을 다시 찾음 */
+  applyChat: (conditions: RewriteConditions, restText: string) => void
+  /** 지금 왼쪽 목록에 적용된 조건·문장. 챗봇이 매 요청에 보내 직전 조건으로 쓴다(사람이 고른 필터를 이어받음) */
+  chatContext: () => { conditions: RewriteConditions; restText: string }
   /** 조건 선택 창 */
   filterOpen: boolean
   openFilters: () => void
@@ -154,6 +159,14 @@ export function SearchProvider({ children }: { children: ReactNode }) {
   const error = searching ? null : result.error
   const visible = useMemo(() => availableFirst ? availableFirstOrder(items, isAvailable) : items, [items, availableFirst])
 
+  function submit(next: SearchConditions, sentence: string, exclude: string[], photo: File | null) {
+    setSpecies(next.species)
+    setFilters(next.filters)
+    setTags(next.tags)
+    setSubmitted(prev => ({ query: sentence, filters: next.filters, tags: next.tags, exclude, photo, seq: prev.seq + 1 }))
+    setSearched(true)
+  }
+
   /**
    * 검색 실행. 문장이 있으면 먼저 조건과 남은 문장으로 나눠(Query Rewrite) 뽑힌 조건을 탭·조건 칩·태그에 넣고, 남은 문장으로 찾습니다.
    * 나누지 못하면(키 없음·실패) 원문 그대로 찾습니다. 입력칸의 문장은 바꾸지 않습니다.
@@ -164,15 +177,8 @@ export function SearchProvider({ children }: { children: ReactNode }) {
     if (text !== undefined) setQuery(text)
     const base: SearchConditions = { species, filters: nextFilters ?? filters, tags: nextTags ?? tags }
     const photo = photoFile
-    const submit = (next: SearchConditions, sentence: string, exclude: string[] = []) => {
-      setSpecies(next.species)
-      setFilters(next.filters)
-      setTags(next.tags)
-      setSubmitted(prev => ({ query: sentence, filters: next.filters, tags: next.tags, exclude, photo, seq: prev.seq + 1 }))
-      setSearched(true)
-    }
     const seq = ++rewriteSeq.current
-    if (!q.trim()) { setRewriting(false); submit(base, q); return }
+    if (!q.trim()) { setRewriting(false); submit(base, q, [], photo); return }
     setRewriting(true)
     fetchQueryRewrite(q, species)
       .then(rw => rw.source === 'model'
@@ -182,8 +188,26 @@ export function SearchProvider({ children }: { children: ReactNode }) {
       .then(({ next, sentence, exclude }) => {
         if (seq !== rewriteSeq.current) return // 그사이 다시 검색했으면 버림
         setRewriting(false)
-        submit(next, sentence, exclude)
+        submit(next, sentence, exclude, photo)
       })
+  }
+
+  /**
+   * 챗봇 조건을 왼쪽 목록에 적용(11절 결정 3). 챗봇 conditions 는 누적된 전체 조건이라 지금 조건 위에 덮지 않고
+   * 처음 조건에서 시작합니다. 문장 검색과 같은 applyRewrite·submit 경로를 씁니다. 입력칸의 문장은 바꾸지 않습니다.
+   */
+  function applyChat(conditions: RewriteConditions, restText: string) {
+    cancelRewrite()
+    setCenterFilter(null)
+    const start = conditions.species ?? species
+    const base: SearchConditions = { species: start, filters: filtersFor(start, allFilters), tags: [] }
+    submit(applyRewrite({ conditions }, base, !!photoFile), restText, conditions.exclude ?? [], photoFile)
+  }
+
+  function chatContext() {
+    const applied = searched && !centerFilter
+    const current: SearchConditions = applied ? { species, filters: submitted.filters, tags: submitted.tags } : { species, filters: filtersFor(species, allFilters), tags: [] }
+    return { conditions: toRewriteConditions(current, applied ? submitted.exclude : [], applied && !!submitted.photo), restText: applied ? submitted.query : '' }
   }
 
   // 태그·조건은 고르는 즉시 검색합니다(검색 전이어도). 아직 제출하지 않은 입력 문장이 섞이지 않게 마지막 제출 문장·사진을 그대로 씁니다.
@@ -218,6 +242,8 @@ export function SearchProvider({ children }: { children: ReactNode }) {
     retry: () => setRetrySeq(n => n + 1),
     centerFilter, listParams: params, listPhoto: searchPhoto, visible, total, matched: searching ? null : result.matched, main: searching ? null : result.main, rankDebug: searching ? null : result.debug, hasMore: items.length < total, loadMore,
     search,
+    applyChat,
+    chatContext,
     resetAndSearch: () => search('', allFilters, []),
     filtersChanged: JSON.stringify(filters) !== JSON.stringify(allFilters),
     resetFilters: () => refine(tags, allFilters),
