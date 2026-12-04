@@ -37,7 +37,7 @@ KST = timezone(timedelta(hours=9))
 PUBLISH_PREFIX = "silver/rescue/publish"
 TAG_WORK = {"photo": "gold/_work/photo_tags/", "text": "gold/_work/text_tags/"}
 CANARY_PREFIX = "gold/image_embedding_canary/model=gemini-embedding-2/dim=768/checks/"
-TEXT_EMBEDDING_VERSION = "text_embedding@3"
+TEXT_EMBEDDING_VERSION = "text_embedding@4"  # ops 에 그날 글 임베딩 기록이 없을 때만 쓰는 기본값 (text_version)
 
 # 기준값. 12/3 이후 실측으로 고친다.
 PHOTO_TAG_LIMIT = 1000   # photo_tags params max_photos 기본값
@@ -91,23 +91,38 @@ def latest_publish_run(s3, bucket: str, prefix: str = PUBLISH_PREFIX) -> str:
     return best[1]
 
 
-def coverage(catalog, silver_env: str, gold_env: str) -> dict[str, int]:
-    """Silver 보호중 공고 수와, 그중 활성 버전 글 벡터가 Gold 에 없는 수."""
+def coverage(catalog, silver_env: str, gold_env: str, version: str = TEXT_EMBEDDING_VERSION) -> dict[str, int]:
+    """Silver 보호중 공고 수와, 그중 활성 버전 글 벡터가 Gold 에 없는 수 (종류별).
+    12/4: @4(A4) 카드는 개 공고만 만든다(text_batch.card_species). 고양이·기타는 아직 대상이 아니라 벡터가 없는 게 정상이므로
+    경고(missing_vector)는 대상 종류만 세고, 종류별 수는 그대로 보인다."""
+    from rebom.embedding.text_batch import card_species
     from pyiceberg.expressions import EqualTo
 
     from rebom.common.gold_catalog import TEXT_EMBEDDING_TABLE, get_gold_environment
     from rebom.storage.silver.environment_config import get_silver_environment
 
     notice = catalog.load_table(get_silver_environment(silver_env).notice_table)
-    protecting = set(notice.scan(row_filter=EqualTo("status_group", "PROTECTING"),
-                                 selected_fields=("desertion_no",)).to_arrow().column("desertion_no").to_pylist())
+    rows = notice.scan(row_filter=EqualTo("status_group", "PROTECTING"),
+                       selected_fields=("desertion_no", "species_name")).to_arrow().to_pylist()
+    protecting = {r["desertion_no"] for r in rows}
     gold = catalog.load_table(get_gold_environment(gold_env).table(TEXT_EMBEDDING_TABLE))
-    vec = set(gold.scan(row_filter=EqualTo("version", TEXT_EMBEDDING_VERSION),
+    vec = set(gold.scan(row_filter=EqualTo("version", version),
                         selected_fields=("subject_key",)).to_arrow().column("subject_key").to_pylist())
-    return {"protecting": len(protecting), "missing_vector": len(protecting - vec), "closed_vector": len(vec - protecting)}
+    kinds: dict[str, list[int]] = {}  # 종류 → [보호중, 벡터 없음]
+    eligible_missing = 0
+    for r in rows:
+        sp = str(r.get("species_name") or "")
+        kind = "개" if sp.startswith("개") else "고양이" if sp.startswith("고양이") else "기타"
+        k = kinds.setdefault(kind, [0, 0])
+        k[0] += 1
+        if r["desertion_no"] not in vec:
+            k[1] += 1
+            eligible_missing += bool(card_species(r))
+    return {"protecting": len(protecting), "missing_vector": eligible_missing, "closed_vector": len(vec - protecting),
+            "by_kind": {kind: {"total": t, "missing": m} for kind, (t, m) in kinds.items()}}
 
 
-def pending_cards(s3, catalog, bucket: str, gold_env: str) -> dict[str, Any]:
+def pending_cards(s3, catalog, bucket: str, gold_env: str, version: str = TEXT_EMBEDDING_VERSION) -> dict[str, Any]:
     """지금 embed_text 를 돌리면 다시 만들 글 카드 수 (12/3).
     after_tagging 과 같은 명령을 --write 없이(계획만) 부른다. 임베딩 API·LLM 호출·Gold 쓰기 없음.
     0 보다 크면 태그(사진·글)가 바뀌었는데 글 벡터에 아직 안 들어간 카드가 있다는 뜻
@@ -117,7 +132,7 @@ def pending_cards(s3, catalog, bucket: str, gold_env: str) -> dict[str, Any]:
     from rebom.embedding import text_batch
 
     published = load_ready(s3, bucket, PUBLISH_PREFIX, "latest")
-    r = text_batch.run(catalog, get_gold_environment(gold_env), None, TEXT_EMBEDDING_VERSION,
+    r = text_batch.run(catalog, get_gold_environment(gold_env), None, version,
                        limit=1_000_000, write=False, published=published)
     return {"planned": r["planned"], "cards": r["cards"]}
 
@@ -160,10 +175,26 @@ def collect(s3, catalog, bucket: str, silver_env: str, gold_env: str, run_id: st
     for kind, prefix in TAG_WORK.items():
         _guard(facts, f"{kind}_tags", lambda p=prefix: _latest_json(s3, bucket, p, "targets.json"))
     _guard(facts, "canary", lambda: _latest_json(s3, bucket, CANARY_PREFIX, ".json"))
+    ver = text_version(facts)
     if catalog is not None:
-        _guard(facts, "coverage", lambda: coverage(catalog, silver_env, gold_env))
-        _guard(facts, "pending_cards", lambda: pending_cards(s3, catalog, bucket, gold_env))
+        _guard(facts, "coverage", lambda: coverage(catalog, silver_env, gold_env, ver))
+        _guard(facts, "pending_cards", lambda: pending_cards(s3, catalog, bucket, gold_env, ver))
     return facts
+
+
+def text_version(facts: Mapping[str, Any]) -> str:
+    """오늘 글 임베딩이 실제로 쓴 버전 = ops 의 gold_text_embedding 기록에서 실행 횟수가 가장 많은 stats.version
+    (같으면 가장 늦게 시작한 쪽). 12/3 처럼 운영(@3) 2번 사이에 다른 버전 시험 실행(@4) 1번이 끼어도 운영 버전을 고른다.
+    요약에 버전을 박아 두면 파이프라인이 바뀔 때 어긋난다 (12/4: after_tagging 이 @4 로 바뀌었는데 요약은 @3 을 보고
+    '임베딩 실행 기록 없음·벡터 없음 223' 으로 잘못 보임). 기록이 없는 날만 기본값."""
+    rows = [st for st in (facts.get("ops") or {}).get("stages", [])
+            if st.get("stage") == "gold_text_embedding" and (st.get("stats") or {}).get("version")]
+    if not rows:
+        return TEXT_EMBEDDING_VERSION
+    runs: dict[str, list[str]] = {}
+    for st in rows:
+        runs.setdefault(str(st["stats"]["version"]), []).append(str(st.get("started_at") or ""))
+    return max(runs, key=lambda v: (len(runs[v]), max(runs[v])))
 
 
 # ---- 문구 --------------------------------------------------------------------------------------------
@@ -299,12 +330,19 @@ def _parts(facts: Mapping[str, Any], now: datetime) -> tuple[list[tuple[bool | N
             check.append(f"• 사진 태깅: 상한 {n(PHOTO_TAG_LIMIT)}장 도달, 약 {n(tg - PHOTO_TAG_LIMIT)}장 남음(추정) → Airflow photo_tags › tag_photos")
 
     # 임베딩·벡터
-    te, ie = _total(facts, "gold_text_embedding", TEXT_EMBEDDING_VERSION), _total(facts, "gold_image_embedding")
+    ver = text_version(facts)
+    te, ie = _total(facts, "gold_text_embedding", ver), _total(facts, "gold_image_embedding")
     if te or cov:
         line = ""
         if cov.get("protecting") is not None:
             miss = cov.get("missing_vector", 0)
-            line += f" 보호중 {n(cov['protecting'])} · 벡터 없음 {n(miss)}"
+            kinds = cov.get("by_kind") or {}
+            if kinds:  # 12/4: 종류별 "벡터 없음 / 보호중" (고양이·기타는 아직 A4 대상 아님)
+                order = sorted(kinds, key=lambda k: ("개", "고양이", "기타").index(k) if k in ("개", "고양이", "기타") else 9)
+                line += f" 보호중 {n(cov['protecting'])} · 벡터 없음 " + " · ".join(
+                    f"{k} {n(kinds[k]['missing'])}/{n(kinds[k]['total'])}" for k in order)
+            else:
+                line += f" 보호중 {n(cov['protecting'])} · 벡터 없음 {n(miss)}"
             if miss:
                 check.append(f"• 글 벡터: 보호중인데 벡터 없는 공고 {n(miss)} → Airflow after_tagging › embed_text")
         if te:
@@ -317,6 +355,7 @@ def _parts(facts: Mapping[str, Any], now: datetime) -> tuple[list[tuple[bool | N
             if left:
                 check.append(f"• 글 카드: 태그가 바뀌었는데 벡터에 안 들어간 카드 {n(left)} "
                              "(태깅보다 먼저 임베딩됐을 수 있음) → Airflow after_tagging 손 실행")
+        line += f" (@{ver.rpartition('@')[2]})"  # 어느 버전 기준인지
         daily.append((not cov.get("missing_vector") and te is not None and not left, "글 카드·벡터", line.lstrip(" ·")))
     if ie:
         daily.append((ie["input_count"] == ie["output_count"], "사진 벡터", f"{n(ie['input_count'])} → {n(ie['output_count'])}"
@@ -342,8 +381,12 @@ def _parts(facts: Mapping[str, Any], now: datetime) -> tuple[list[tuple[bool | N
     af = facts.get("airflow")
     if af:
         failed, retried = af.get("failed") or [], af.get("retried") or []
+        manual = af.get("manual_failed") or []
         daily.append((not failed, "Airflow 실행",
-                      f"task {n(af.get('total'))} · 실패 {len(failed)} · 재시도 후 성공 {len(retried)}"))
+                      f"task {n(af.get('total'))} · 실패 {len(failed)} · 재시도 후 성공 {len(retried)}"
+                      + (f" · 손 실행 실패 {len(manual)}" if manual else "")))
+        for t in manual[:AIRFLOW_MAX_LINES]:  # 손 실행은 돌린 사람이 보통 이미 안다. 그 뒤 성공했으면 airflow_runs 가 뺀다
+            check.append(f"• 손 실행 실패: {t['dag']} › {t['task']} ({_kst(t['start'])}) → Airflow {t['dag']} › 실행 {t['run']} 로그")
         for t in failed[:AIRFLOW_MAX_LINES]:
             top.append(f"• 실패: {t['dag']} › {t['task']} ({_kst(t['start'])}) → Airflow {t['dag']} › 실행 {t['run']} 로그")
         if len(failed) > AIRFLOW_MAX_LINES:

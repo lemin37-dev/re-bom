@@ -51,8 +51,11 @@ def test_embedding_counts_sum_all_runs():
 
 
 def test_text_cards_count_only_summary_version():
-    """글 카드 수는 요약 버전(@3)만. 다른 버전 시험 실행은 수에서 빼고 비용에는 넣는다 (12/3)."""
+    """글 카드 수는 운영 버전만. 실행이 더 많은 버전(@3 2번)을 고르고, 끼어든 시험 실행(@4 1번)은 수에서 빼고 비용에는 넣는다 (12/3)."""
     f = facts()
+    for st in f["ops"]["stages"]:
+        if st["stage"] == "gold_text_embedding":
+            st["stats"]["version"] = "text_embedding@3"
     f["ops"]["stages"].append({"stage": "gold_text_embedding", "started_at": "c", "output_count": 6200,
                                "stats": {"version": "text_embedding@4", "cost_usd": 0.05}})
     text = ds.build(f, now=NOW)
@@ -278,3 +281,35 @@ def test_openrouter_line_and_near_limit_check():
     assert "• OpenRouter: tag-img 키 한도의 92% ($46.00/$50) → OpenRouter Keys 화면에서 한도 올리거나 사용 확인" in text
     quiet = ds.build(facts(openrouter=keys[1:]), now=NOW)
     assert "✅ *OpenRouter 키*" in quiet and "• OpenRouter:" not in quiet
+
+
+def test_text_version_follows_ops_not_constant():
+    """12/4: after_tagging 이 @4 로 바뀌었는데 요약이 @3 을 봐서 '임베딩 실행 기록 없음'. ops 에 남은 버전을 따른다."""
+    f = facts()
+    f["ops"]["stages"] = [s for s in f["ops"]["stages"] if s["stage"] != "gold_text_embedding"]
+    f["ops"]["stages"].append({"stage": "gold_text_embedding", "started_at": "2026-12-03T18:29", "output_count": 189,
+                               "stats": {"version": "text_embedding@5", "cost_usd": 0.01}})
+    assert ds.text_version(f) == "text_embedding@5"
+    text = ds.build(f, now=NOW)
+    assert "오늘 바뀐 카드 189" in text and "(@5)" in text and "임베딩 실행 기록 없음" not in text
+    f["ops"]["stages"] = [s for s in f["ops"]["stages"] if s["stage"] != "gold_text_embedding"]
+    assert ds.text_version(f) == ds.TEXT_EMBEDDING_VERSION
+
+
+def test_manual_failure_goes_to_check_not_top():
+    t = {"dag": "photo_tags", "task": "select_targets", "run": "manual__2026-12-03T04:35", "start": "2026-12-03T04:35:33Z",
+         "state": "failed", "try": 1}
+    text = ds.build(facts(airflow={"total": 34, "failed": [], "manual_failed": [t], "retried": []}), now=NOW)
+    assert "🚨" not in text.split("📋")[0]
+    assert "✅ *Airflow 실행*  task 34 · 실패 0 · 재시도 후 성공 0 · 손 실행 실패 1" in text
+    assert "• 손 실행 실패: photo_tags › select_targets (12/03 13:35)" in text
+
+
+def test_vector_missing_by_kind_warns_only_card_species():
+    """12/4: @4 는 개만 대상. 고양이·기타 벡터 없음은 수만 보이고 경고는 개만."""
+    cov = {"protecting": 18512, "missing_vector": 0,
+           "by_kind": {"고양이": {"total": 2838, "missing": 2838}, "개": {"total": 15456, "missing": 0},
+                       "기타": {"total": 218, "missing": 218}}}
+    text = ds.build(facts(coverage=cov), now=NOW)
+    assert "벡터 없음 개 0/15,456 · 고양이 2,838/2,838 · 기타 218/218" in text
+    assert "• 글 벡터:" not in text
