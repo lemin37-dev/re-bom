@@ -18,7 +18,7 @@ from rebom.serving.chat.router import EFFORT, MODEL, PROVIDER, Chat, Intent, Laz
 
 log = logging.getLogger(__name__)
 
-PROMPT_VERSION = "chat-answer-v1"
+PROMPT_VERSION = "chat-answer-v2"  # v2: AI 판단 근거에 사진·공고 글 중 무엇을 보고 판단했는지 붙임
 Fallback = Literal["route_error", "answer_error", "no_evidence", "out_of_scope", "no_focus", "turn_limit"]
 
 
@@ -57,7 +57,10 @@ SYSTEM = """유기동물 입양 상담 챗봇의 답을 쓴다. 아래 '근거 �
 - 근거 목록에 없는 내용은 말하지 않는다. 일반 상식, 품종 특성, 추측, 알고 있는 지식을 쓰지 않는다.
   근거가 없는 질문이면 sentences 를 빈 목록으로 낸다.
 - 문장마다 evidence 에 근거 ID 를 1개 이상 단다. ID 는 근거 목록에 적힌 그대로 쓴다.
-- [AI 판단] 근거를 쓴 문장은 문장 안에서도 '사진을 보고 AI 가 판단한 것으로는'처럼 AI 판단임을 밝힌다.
+- [AI 판단] 근거를 쓴 문장은 문장 안에서도 AI 판단임을 밝힌다. 값 끝 괄호에 적힌 대로 말한다:
+  '(사진을 보고 AI 가 판단)'이면 '사진을 보고 AI 가 판단한 것으로는', '(공고 글을 보고 AI 가 판단)'이면
+  '공고 글을 보고 AI 가 정리한 것으로는'. 괄호가 사진이 아니면 '사진'이라고 말하지 않는다.
+  공고 글을 보고 AI 가 판단한 근거와 같은 내용이 [공고] 근거에도 있으면 [공고] 근거를 쓴다.
 - 닮은 품종(breed_like)은 'OO 를 닮았다(AI 판단)'까지만 말한다. 그 품종의 성격·특성은 말하지 않는다.
 - 건강은 공고 문구 그대로 전한다. 진단하거나 권고하지 않는다.
 - [검색 유사도] 근거는 검색 결과에서 가까운 순서라는 뜻으로만 말한다.

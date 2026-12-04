@@ -22,6 +22,8 @@ Label = Literal["공고", "AI 판단", "검색 유사도"]
 # 문장 label 은 근거 중 가장 앞선 것: AI 판단 > 검색 유사도 > 공고
 LABEL_PRIORITY: tuple[Label, ...] = ("AI 판단", "검색 유사도", "공고")
 AI_SOURCES = ("photo", "text")
+# AI 판단 근거가 무엇을 보고 나왔는지. 모델이 성격(공고 글에서 뽑음)까지 '사진을 보고'라고 말하던 것을 막는다
+BASIS = {"photo": "사진을 보고 AI 가 판단", "text": "공고 글을 보고 AI 가 판단"}
 
 
 @dataclass(frozen=True)
@@ -92,11 +94,12 @@ def animal_evidence(d: AnimalDetail, rows: Sequence[TagRow], prefix: str = "") -
                    key=lambda r: (r.rank is None, r.rank or 0))
     for r in rows:
         if r not in likes:
-            _put(out, f"{prefix}tag.{r.code}", r.label, tag_label(r))
+            basis = BASIS.get(r.source)
+            _put(out, f"{prefix}tag.{r.code}", f"{r.label} ({basis})" if basis else r.label, tag_label(r))
     for i, r in enumerate(likes, 1):
         rank = r.rank or i
         sim = f" (닮은 정도 {r.similarity}/100)" if r.similarity is not None else ""
-        _put(out, f"{prefix}breed_like.{rank}", f"{rank}위 {r.label}{sim}", "AI 판단")
+        _put(out, f"{prefix}breed_like.{rank}", f"{rank}위 {r.label}{sim} ({BASIS['photo']})", "AI 판단")
     return out
 
 
