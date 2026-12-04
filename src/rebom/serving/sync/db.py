@@ -133,8 +133,8 @@ def set_query_config(conn, task: str, version: str, config_hash: str, qc: Mappin
 
 def existing_notices(conn) -> dict[str, dict[str, Any]]:
     rows = conn.execute(
-        "SELECT desertion_no, content_hash, status_group, closed_transition_at, visible_until FROM service_notice")
-    return {r[0]: {"content_hash": r[1], "status_group": r[2], "closed_transition_at": r[3], "visible_until": r[4]}
+        "SELECT desertion_no, content_hash, status_group, closed_transition_at, visible_until, care_reg_no, care_address, care_sido FROM service_notice")
+    return {r[0]: {"content_hash": r[1], "status_group": r[2], "closed_transition_at": r[3], "visible_until": r[4], "care_reg_no": r[5], "care_address": r[6], "care_sido": r[7]}
             for r in rows}
 
 

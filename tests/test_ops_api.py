@@ -145,7 +145,7 @@ def test_catalog_is_up_to_date_with_dbml_and_migrations():
     assert mod.main(["--check"]) == 0, "python scripts/schema/build_schema_catalog.py 로 다시 만드세요"
     catalog = ops_api.load_catalog()
     assert {"silver_animal_notice", "gold_run_input", "ops_failure", "service_notice"} <= set(catalog["tables"])
-    assert catalog["migrations"][-1]["filename"].startswith("013_")
+    assert catalog["migrations"][-1]["filename"].startswith("014_")
 
 
 def test_erd_view_has_notes_examples_values_and_links():

@@ -111,7 +111,11 @@ def scan(catalog, table_name: str, *, snapshot_id: int | None = None, fields: Se
 
 
 def shelters(catalog, table_name: str) -> dict[str, dict[str, Any]]:
-    rows = scan(catalog, table_name, fields=("care_reg_no", "care_name", "care_tel", "care_address"))
+    table = catalog.load_table(table_name)
+    fields = ("care_reg_no", "care_name", "care_tel", "care_address")
+    if "sido" in {field.name for field in table.schema().fields}:
+        fields += ("sido",)
+    rows = scan(catalog, table_name, fields=fields)
     return {str(r["care_reg_no"]).strip(): r for r in rows if r.get("care_reg_no")}
 
 

@@ -861,6 +861,10 @@
   {
    "filename": "013_service_shelter_detail.sql",
    "sha256": "569ff4c5fd9a6a8e9f8b6c0dc52e829d643c49e4ce81c18f2944cb1a337d1c1e"
+  },
+  {
+   "filename": "014_service_notice_care_sido.sql",
+   "sha256": "173591dc7608040d56430e8dd784e3ce436aa3447f046bdecac02eae0c449a8b"
   }
  ],
  "rds_version": "v0.7",
@@ -5219,6 +5223,12 @@
      "pk": false
     },
     {
+     "example": null,
+     "notNull": false,
+     "note": "Silver 정규화 광역 행정구역명",
+     "pk": false
+    },
+    {
      "example": "9f2c…e1a0 (64자)",
      "notNull": true,
      "note": "옮긴 칼럼 값의 sha256. 같으면 UPDATE 건너뜀(재반영 무해)",
@@ -5383,6 +5393,10 @@
      "text"
     ],
     [
+     "care_sido",
+     "text"
+    ],
+    [
      "content_hash",
      "char(64)"
     ],
@@ -5395,7 +5409,7 @@
      "timestamptz"
     ]
    ],
-   "fingerprint": "3fb1b74fb76280f0307e541f58cbe133b14cd1a11d6aaef60e39e8f117df6a3d",
+   "fingerprint": "1191787942ee50b823d0c339feb1608de6198a52cd0cddc1a49a943c3504459e",
    "group": "notice_screen",
    "layer": "rds",
    "note": "공고 화면의 기준 행(공고당 1행). 검색은 PROTECTING 만, 상세는 PROTECTING 이거나 visible_until 이 지나지 않은 종료 공고. 공개 필드만, 보호자 실명(careOwnerNm)·동물등록번호 없음. 원천: Silver silver_animal_notice + silver_shelter",

@@ -150,7 +150,7 @@ class Runner:
         observed_at = _parse_time(rec["source_fetched_at"])
         silver = inputs.scan(self.catalog, rec["notice_table"], snapshot_id=rec["notice_snapshot_id"])
         shelters = inputs.shelters(self.catalog, a.shelter_table)
-        rows = [plan.notice_row(r, shelters.get(str(r.get("care_reg_no") or "").strip())) for r in silver]
+        rows = [plan.notice_row(r, shelters.get(str(r.get("care_reg_no") or "").strip()), include_region_metadata=True) for r in silver]
         pos = db.Position(silver_run_id=rec["bronze_run_id"], notice_snapshot_id=rec["notice_snapshot_id"])
 
         def work(c):
