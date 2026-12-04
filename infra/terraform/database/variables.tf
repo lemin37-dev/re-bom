@@ -28,9 +28,15 @@ variable "engine_version" {
 }
 
 variable "instance_class" {
-  description = "인스턴스 크기. 개발용 최소 (2 vCPU 버스트, 1GB)"
+  description = "인스턴스 크기 (2 vCPU 버스트, 2GB). 12-03 micro(1GB)에서 올림: 벡터 표 두 개(약 335MB)가 메모리에 머물지 못해 전체 비교 검색이 디스크를 읽었다"
   type        = string
-  default     = "db.t4g.micro"
+  default     = "db.t4g.small"
+}
+
+variable "apply_immediately" {
+  description = "설정 변경을 바로 반영할지. false 면 다음 유지보수 시간(월 05:30 KST)에 반영. 크기 변경은 몇 분 접속이 끊긴다"
+  type        = bool
+  default     = false
 }
 
 variable "allocated_storage_gb" {
