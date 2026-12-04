@@ -323,8 +323,8 @@ def query_config(config: Mapping[str, Any]) -> dict[str, Any] | None:
 
 def plan_text_vectors(notices: set[str], gold_rows: Iterable[Mapping[str, Any]],
                       existing: Mapping[str, str], version: str) -> RowPlan:
-    """gold_rows: 활성 버전의 Gold 글 벡터 행 {subject_key, source_hash, embedding, gold_run_id, gold_updated_at}.
-    existing: 이 버전의 RDS 공고 → text_sha256."""
+    """gold_rows: 활성 버전의 Gold 글 벡터 행 {subject_key, source_hash, embedding, gold_run_id, gold_updated_at, input_text}.
+    existing: 이 버전의 RDS 공고 → text_sha256 (카드 본문이 빈 행은 None 이라 다시 씀)."""
     latest: dict[str, Mapping[str, Any]] = {}
     for g in gold_rows:
         no = g["subject_key"]
@@ -340,6 +340,6 @@ def plan_text_vectors(notices: set[str], gold_rows: Iterable[Mapping[str, Any]],
             plan.unchanged += 1
             continue
         plan.upserts.append({"desertion_no": no, "version": version, "text_sha256": g["source_hash"],
-                             "embedding": g["embedding"]})  # text_kind·gold_run_id 는 010 에서 뺌
+                             "embedding": g["embedding"], "card_text": g.get("input_text")})  # card_text 는 011
     plan.deletes = sorted((no,) for no in existing if no not in notices)
     return plan

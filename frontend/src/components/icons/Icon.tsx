@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 
-export type IconName = 'search' | 'pin' | 'calendar' | 'arrow' | 'close' | 'plus' | 'image' | 'check' | 'grid' | 'leaf'
+export type IconName = 'search' | 'pin' | 'calendar' | 'arrow' | 'close' | 'plus' | 'image' | 'check' | 'grid' | 'leaf' | 'chat'
 
 const paths: Record<IconName, ReactNode> = {
   search: <><circle cx="10.5" cy="10.5" r="6.5" /><path d="m16 16 4.5 4.5" /></>,
@@ -13,6 +13,7 @@ const paths: Record<IconName, ReactNode> = {
   image: <><rect x="3" y="3" width="18" height="18" rx="4" /><circle cx="8" cy="8" r="1.5" /><path d="m3 17 5-5 4 4 4-6 5 7" /></>,
   grid: <><rect x="3" y="3" width="7" height="7" rx="2" /><rect x="14" y="3" width="7" height="7" rx="2" /><rect x="3" y="14" width="7" height="7" rx="2" /><rect x="14" y="14" width="7" height="7" rx="2" /></>,
   leaf: <><path d="M19 4C8 2 3 7 6 14s15 5 13-10Z" /><path d="M5 21 16 8" /></>,
+  chat: <><path d="M5 4.5h14a2 2 0 0 1 2 2v8.5a2 2 0 0 1-2 2h-7l-5 4v-4H5a2 2 0 0 1-2-2V6.5a2 2 0 0 1 2-2Z" /><path d="M8 10.5h.01M12 10.5h.01M16 10.5h.01" /></>,
 }
 
 export function Icon({ name, size = 18 }: { name: IconName; size?: number }) {

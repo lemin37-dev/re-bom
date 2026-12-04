@@ -4,6 +4,7 @@ import type { SearchSpecies } from '@/types/filters'
 import type { PageDebug, RankDebug } from '@/types/rank'
 import type { QueryRewrite } from '@/types/rewrite'
 import type { PhotoTag, TagCatalog, TagMatch, TagSpecies } from '@/types/tags'
+import { shrinkPhoto } from '@/lib/photo'
 
 /**
  * 검색 API 주소. 기본은 같은 주소의 /api (k3s·CloudFront 배포: /api 를 검색 API 로 넘김).
@@ -20,6 +21,8 @@ export type ApiAnimal = {
   speciesCode: string | null
   breed: string | null
   color: string | null
+  /** 털색 계열 (흰색계열 · 검정계열 · 갈색계열 · 노랑계열 · 회색계열 · 기타). 털색 필터와 같은 값. 없으면 빈 배열 */
+  colorGroups?: string[]
   sex: 'M' | 'F' | 'Q' | null
   neutered: 'Y' | 'N' | 'U' | null
   ageText: string | null
@@ -35,6 +38,8 @@ export type ApiAnimal = {
   state: string | null
   isProtected: boolean
   specialMark: string | null
+  /** 한 줄 소개: 활성 글 임베딩 버전의 카드 글(털색·성격·생김새·건강·특징·크기, LLM 정리). 카드가 없으면 null 이거나 키가 없음 */
+  intro?: string | null
   thumbnail: string | null
   photos: string[]
   happenDate: string | null
@@ -108,13 +113,15 @@ async function getJson<T>(path: string, signal?: AbortSignal): Promise<T> {
   return res.json() as Promise<T>
 }
 
-/** 사진 파일을 본문 그대로 보낸다 (POST /animals/photo-search). 422 는 서버가 사진 문제를 문장으로 알려 준다. */
+/** 사진을 본문으로 보낸다 (POST /animals/photo-search). 긴 변 1024 로 줄여 보낸다(lib/photo.ts).
+ *  422 는 서버가 사진 문제를 문장으로 알려 준다. */
 async function postPhoto<T>(path: string, photo: File, signal?: AbortSignal): Promise<T> {
   let res: Response
   try {
+    const body = await shrinkPhoto(photo)
     res = await fetch(`${API_BASE_URL}${path}`, {
-      method: 'POST', body: photo, signal,
-      headers: { Accept: 'application/json', 'Content-Type': photo.type || 'application/octet-stream' },
+      method: 'POST', body, signal,
+      headers: { Accept: 'application/json', 'Content-Type': body.type || 'application/octet-stream' },
     })
   } catch (e) {
     if (e instanceof DOMException && e.name === 'AbortError') throw e
@@ -175,9 +182,10 @@ export async function fetchTagCatalog(species: TagSpecies, signal?: AbortSignal)
   return getJson<TagCatalog>(`/tags?species=${species}`, signal)
 }
 
-/** 검색창 문장을 조건과 남은 문장으로 나눔. 실패해도 200 (source=fallback) */
-export async function fetchQueryRewrite(text: string, signal?: AbortSignal) {
-  return getJson<QueryRewrite>(`/query/rewrite?${new URLSearchParams({ text })}`, signal)
+/** 검색창 문장을 조건과 남은 문장으로 나눔. 실패해도 200 (source=fallback).
+ * species: 지금 검색 탭. 문장에 축종이 없으면 API 가 이 축종의 사진 태그·품종·크기로 뽑음 */
+export async function fetchQueryRewrite(text: string, species: SearchSpecies, signal?: AbortSignal) {
+  return getJson<QueryRewrite>(`/query/rewrite?${new URLSearchParams({ text, species })}`, signal)
 }
 
 export async function fetchBreedCatalog(species: SearchSpecies, signal?: AbortSignal) {
@@ -228,7 +236,9 @@ export function toAnimal(a: ApiAnimal): Animal {
     weightLabel: a.weightKg !== null ? `${a.weightKg}kg` : '체중 미상',
     size: SIZE[a.size ?? ''] ?? null,
     color,
+    colorGroups: a.colorGroups ?? [],
     care: a.neutered ? NEUTER[a.neutered] : NEUTER.U,
+    neutered: a.neutered ?? 'U',
     state: a.state ?? '',
     protectedNow: a.isProtected,
     happenDate: a.happenDate,
@@ -238,6 +248,7 @@ export function toAnimal(a: ApiAnimal): Animal {
     center: a.shelter.name || '보호소 미기재',
     shelter: a.shelter,
     quote: a.specialMark || '',
+    intro: a.intro || '',
     photos: a.photos,
     photoTags: a.photoTags ?? [],
     tagMatch: a.tagMatch ?? null,

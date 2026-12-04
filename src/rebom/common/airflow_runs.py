@@ -57,7 +57,13 @@ def summarize(rows: list[dict[str, Any]]) -> dict[str, list[dict[str, str]]]:
                 "try": int(t.get("try_number") or 1)}
     failed = [short(t) for t in rows if t.get("state") in FAILED]
     retried = [short(t) for t in rows if t.get("state") == "success" and int(t.get("try_number") or 1) > 1]
-    return {"failed": failed, "retried": retried, "total": len(rows)}
+    # 손 실행(manual__) 실패는 정기 실패와 나눈다 (12/4: 전날 오후 시험 실행 실패 2개가 맨 위 확인 필요에 뜸).
+    # 그 뒤 같은 DAG·task 가 성공했으면 해결된 것으로 빼고, 아니면 확인할 것으로 보인다.
+    ok = [short(t) for t in rows if t.get("state") == "success"]
+    later_ok = lambda f: any(o["dag"] == f["dag"] and o["task"] == f["task"] and o["start"] > f["start"] for o in ok)  # noqa: E731
+    manual = [f for f in failed if f["run"].startswith("manual__")]
+    return {"failed": [f for f in failed if f not in manual], "manual_failed": [f for f in manual if not later_ok(f)],
+            "manual_resolved": sum(1 for f in manual if later_ok(f)), "retried": retried, "total": len(rows)}
 
 
 def collect(since: datetime, *, secretsmanager, post: Callable | None = None, get: Callable | None = None,

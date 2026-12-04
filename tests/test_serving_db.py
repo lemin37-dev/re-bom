@@ -173,3 +173,26 @@ def test_color_sub_filter_keeps_unknown(client):
     assert got == {"1002"}  # 1001 은 갈색이라 빠짐
     got = set(ids(client.get("/animals", params={"species": "cat", "color": "흰색계열"}).json()))
     assert got == {"1003"}  # 털색 정보가 없는 아이는 남김
+    items = {i["desertionNo"]: i for i in client.get("/animals", params={"size": 100}).json()["items"]}
+    assert items["1002"]["colorGroups"] == ["흰색계열", "검정계열"]  # 카드의 털색 계열 칩 = RDS color_tag
+    assert items["1003"]["colorGroups"] == []
+
+
+def test_intro_is_active_card_text_after_011(client):
+    """한 줄 소개(intro) = 활성 글 임베딩 버전의 카드 본문. 011 적용 전·카드 없는 공고·다른 버전은 null."""
+    assert all(i["intro"] is None for i in client.get("/animals").json()["items"])  # 011 전: 칸이 없어도 그대로 돈다
+    c = psycopg.connect(DSN, autocommit=True)
+    c.execute((MIGRATIONS / "011_text_embedding_card_text.sql").read_text(encoding="utf-8"))
+    c.execute("INSERT INTO active_version (task, version, config_hash, activated_by) "
+              "VALUES ('text_embedding', 'text_embedding@4', %s, 'test')", ["d" * 64])
+    c.cursor().executemany("INSERT INTO text_embedding (desertion_no, version, text_sha256, embedding, card_text) "
+                  "VALUES (%s, %s, %s, '[0.1]', %s)",
+                  [("1001", "text_embedding@4", "e" * 64, "털색 갈색. 성격: 순함. 크기: 소형견."),
+                   ("1002", "text_embedding@3", "f" * 64, "옛 버전 카드")])
+    c.close()
+    client.app.state.repo._card_text = None  # 칸 확인을 다시 하게
+    items = {i["desertionNo"]: i for i in client.get("/animals").json()["items"]}
+    assert items["1001"]["intro"] == "털색 갈색. 성격: 순함. 크기: 소형견."
+    assert items["1001"]["specialMark"] == "온순함"  # 원문은 그대로 둔다
+    assert items["1002"]["intro"] is None and items["1003"]["intro"] is None  # 활성 아닌 버전·카드 없는 고양이
+    assert client.get("/animals/1001").json()["intro"] == "털색 갈색. 성격: 순함. 크기: 소형견."

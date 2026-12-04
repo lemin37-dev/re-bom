@@ -31,10 +31,15 @@ export type KakaoNs = {
     Map: new (el: HTMLElement, opt: { center: KakaoLatLng; level: number; scrollwheel?: boolean }) => KakaoMap
     Circle: new (opt: { center: KakaoLatLng; radius: number; strokeWeight?: number; strokeColor?: string; strokeOpacity?: number; fillColor?: string; fillOpacity?: number }) => KakaoOverlay
     CustomOverlay: new (opt: { position: KakaoLatLng; content: HTMLElement; xAnchor?: number; yAnchor?: number; zIndex?: number; clickable?: boolean }) => KakaoOverlay
+    Marker: new (opt: { position: KakaoLatLng; map?: KakaoMap }) => KakaoOverlay
     ZoomControl: new () => unknown
     ControlPosition: { RIGHT: unknown; TOPLEFT: unknown }
     services: {
-      Geocoder: new () => { coord2RegionCode(lng: number, lat: number, cb: (res: KakaoRegion[], status: string) => void): void }
+      Geocoder: new () => {
+        coord2RegionCode(lng: number, lat: number, cb: (res: KakaoRegion[], status: string) => void): void
+        addressSearch(addr: string, cb: (res: { x: string; y: string }[], status: string) => void): void
+      }
+      Places: new () => { keywordSearch(q: string, cb: (res: { x: string; y: string; place_name: string }[], status: string) => void): void }
       Status: { OK: string }
     }
   }
@@ -73,4 +78,22 @@ export async function regionOfCoord(lat: number, lng: number): Promise<{ sido: s
     })
     setTimeout(() => resolve(null), 6000)
   })
+}
+
+/** 보호소 위치: 이름으로 장소 검색 → 안 되면 주소 검색. 못 찾으면 null */
+export async function placeOf(name: string, addr: string | null): Promise<{ k: KakaoNs; lat: number; lng: number } | null> {
+  const k = await loadKakao()
+  if (!k) return null
+  const svc = k.maps.services
+  const byName = () => new Promise<{ x: string; y: string } | null>(resolve => {
+    new svc.Places().keywordSearch(name, (res, status) => resolve(status === svc.Status.OK ? res[0] : null))
+    setTimeout(() => resolve(null), 6000)
+  })
+  const byAddr = () => new Promise<{ x: string; y: string } | null>(resolve => {
+    if (!addr) return resolve(null)
+    new svc.Geocoder().addressSearch(addr, (res, status) => resolve(status === svc.Status.OK ? res[0] : null))
+    setTimeout(() => resolve(null), 6000)
+  })
+  const hit = (await byName()) ?? (await byAddr())
+  return hit ? { k, lat: Number(hit.y), lng: Number(hit.x) } : null
 }

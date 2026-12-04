@@ -4,12 +4,12 @@
 
 | 리소스 | 내용 |
 |---|---|
-| `aws_db_instance.this` | `rebom-dev-pg`. PostgreSQL **18**(부 버전 자동 업그레이드), db.t4g.micro, gp3 20GB(자동 확장 50GB), 단일 AZ, 암호화, 공개 접속 없음 |
+| `aws_db_instance.this` | `rebom-dev-pg`. PostgreSQL **18**(부 버전 자동 업그레이드), db.t4g.small(2GB, 12-03 micro 에서 올림), gp3 20GB(자동 확장 50GB), 단일 AZ, 암호화, 공개 접속 없음 |
 | `aws_db_parameter_group.this` | `rds.force_ssl = 1`(암호화 접속만), 1초 넘는 쿼리 로그 |
 | `aws_db_subnet_group.this` | 프라이빗 서브넷 a·c (인터넷 경로 없음) |
 | `aws_security_group.rds` | 5432 를 k3s 노드 보안그룹(compute 출력 `node_security_group_id`)에서만 받는다 |
 
-- **버전 18 을 고른 이유**: 2026-11-09 서울 리전에서 고를 수 있는 가장 최신 메이저(18.6)이고 db.t4g.micro·gp3 를 지원한다. 지원 기간이 가장 길다. RDS 의 pgvector 확장은 18 에서도 쓸 수 있다(확장 버전은 만들 때 `SELECT * FROM pg_available_extensions WHERE name = 'vector'` 로 확인).
+- **버전 18 을 고른 이유**: 2026-11-09 서울 리전에서 고를 수 있는 가장 최신 메이저(18.6)이고 db.t4g·gp3 를 지원한다. 지원 기간이 가장 길다. RDS 의 pgvector 확장은 18 에서도 쓸 수 있다(확장 버전은 만들 때 `SELECT * FROM pg_available_extensions WHERE name = 'vector'` 로 확인).
 - **관리자 비밀번호**: `manage_master_user_password = true`. RDS 가 Secrets Manager(`rds!db-...`)에 만들고 돌리며, 테라폼 변수·state 에 남지 않는다. DB·사용자를 만들 때 한 번만 쓴다.
 - **노드 역할은 관리자 시크릿을 읽지 않는다**: 모든 파드가 노드 역할을 같이 쓰므로 관리자 비밀번호를 주면 어느 파드든 DB 전체 권한을 갖게 된다. 앱은 각자의 사용자(`airflow`, `rebom`)로만 접속한다.
 - **백업·유지보수 시간** (03:00 KST 수집과 안 겹치게): 백업 04:30–05:00 KST, 유지보수 월 05:30–06:00 KST. 자동 백업 7일.
@@ -19,12 +19,16 @@
 
 | 항목 | 월 |
 |---|---|
-| db.t4g.micro 단일 AZ (24시간) | 약 $19 |
+| db.t4g.small 단일 AZ (24시간, $0.051/시간) | 약 $37 |
 | gp3 20GB | 약 $2.6 |
 | 자동 백업 (DB 크기만큼은 무료) | $0 |
 | 관리자 시크릿 (Secrets Manager) | $0.40 |
 | Performance Insights·향상된 모니터링 | 끔 ($0) |
-| **합계** | **약 $22** |
+| **합계** | **약 $40** |
+
+- **micro → small (12-03)**: 검색 지연을 재 보니 벡터 표(사진 183MB, 글 152MB)가 micro 의 `shared_buffers` 180MB·여유 메모리 약 110MB 에 머물지 못했다. 사진 거리 전체 비교가 버퍼에 있으면 0.6초, 디스크에서 읽으면 3~10초였고, 그동안 ReadIOPS 가 5 → 765 로 뛰었다. CPU 크레딧은 남아 있어 원인이 아니었다.
+- 크기를 바꾸면 단일 AZ 라 몇 분 끊긴다. 기본은 유지보수 시간에 반영하고, 바로 바꾸려면 `-var apply_immediately=true` 로 plan 한다.
+- 자동 켜고 끄기(`infra/terraform/scheduler`)로 켜져 있는 시간만 과금된다.
 
 `multi_az = true` 로 바꾸면 인스턴스 비용이 두 배. RDS 는 멈춰도 7일 뒤 저절로 켜지므로 EC2 처럼 꺼 두는 절약은 어렵다.
 

@@ -2,6 +2,7 @@
 
 import type { ReactNode } from 'react'
 import { usePathname } from 'next/navigation'
+import { ChatDock } from '@/components/chat/ChatDock'
 import { MascotDialog } from '@/components/mascot/MascotDialog'
 import { ThemeToggle } from '@/components/mascot/ThemeToggle'
 import { FilterDialog } from '@/components/search/FilterDialog'
@@ -47,6 +48,7 @@ export function ExperienceShell({ children }: { children: ReactNode }) {
         {isApp && !detail && <MobileTabs activeHref={activeHref} onNavigate={navigate} onMascot={() => setMascotOpen(true)} />}
       </div>
     </div>
+    {(detail || pathname === ROUTES.search) && <ChatDock sheet={isApp} />}
     <FilterDialog sheet={isApp} />
     <MascotDialog open={mascotOpen} onClose={() => setMascotOpen(false)} />
   </div>

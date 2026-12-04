@@ -123,7 +123,7 @@ def test_text_search_embeds_query_and_ranks_by_similarity(app, db, no_fill):
 def test_without_text_keeps_plain_listing(app, db):
     body = TestClient(app).get("/animals").json()
     assert all(i["similarity"] is None for i in body["items"])
-    assert not any("embedding" in sql for sql, _ in db.calls)
+    assert not any("<=>" in sql for sql, _ in db.calls)  # 벡터 거리 비교 없음 (한 줄 소개는 text_embedding.card_text 를 읽기만 함)
 
 
 def test_photo_search_uses_current_photo_slots(app, db):
@@ -135,7 +135,30 @@ def test_photo_search_uses_current_photo_slots(app, db):
     sent = app.state.embedder._by_dim[DIM].images[0]
     assert sent[:3] == b"\xff\xd8\xff"  # Gold 와 같은 JPEG 전처리
     sql, args = next(c for c in db.calls if "AS dist" in c[0])
-    assert "p.sha256 = e.sha256" in sql and args[1] == "image_embedding@1"
+    assert args[1] == "image_embedding@1"
+    # 현재 사진 칸은 동기화가 맞춰 둔다. 검색에서 다시 조인하면 행 수 추정이 1행이 되어 nested loop 로 느려진다
+    assert "service_notice_photo" not in sql and "min(e.embedding <=>" in sql
+
+
+def test_photo_search_runs_off_the_event_loop(app, db):
+    """사진 검색(Gemini 호출·DB 질의)은 스레드에서 돈다. 이벤트 루프에서 돌면 그동안 다른 요청이 모두 멈춘다."""
+    import asyncio
+
+    on_loop = []
+    rows = db.rows
+
+    def rows_checking_loop(sql, args=()):
+        try:
+            asyncio.get_running_loop()
+            on_loop.append(sql)
+        except RuntimeError:  # 실행 중인 이벤트 루프가 없는 스레드
+            pass
+        return rows(sql, args)
+
+    app.state.repo._rows = rows_checking_loop
+    r = TestClient(app).post("/animals/photo-search", content=_jpeg(), headers={"Content-Type": "image/png"})
+    assert r.status_code == 200, r.text
+    assert db.calls and not on_loop
 
 
 @pytest.mark.parametrize("data,msg", [(b"not an image", "사진만"), (_jpeg((255, 255, 255), noise=False), "빈 사진")])
@@ -211,6 +234,31 @@ def test_closed_notices_get_no_vector_rank(app, db):
     assert "ON vt.desertion_no = n.desertion_no AND n.status_group = 'PROTECTING'" in sql
 
 
+@pytest.mark.parametrize("species, code", [("cat", "422400"), ("dog", "417000")])
+def test_text_and_photo_distances_only_cover_the_tab_species(app, db, species, code):
+    TestClient(app).post("/animals/photo-search", params={"text": "순한 아이", "species": species, "exclude": "입질"},
+                         content=_jpeg(), headers={"Content-Type": "image/png"})
+    sql, args = next(c for c in db.calls if "AS tdist" in c[0])
+    for kind in ("text_embedding t", "image_embedding e"):  # 글·사진·부정 벡터 모두 탭 축종 보호중 공고하고만 거리를 잰다
+        assert kind in sql
+    assert sql.count("WHERE t.version = %s AND s.species_code = %s") == 2  # 글 + 부정(exclude)
+    assert sql.count("WHERE e.version = %s AND s.species_code = %s") == 1
+    assert args.count(code) == 4  # 벡터 3개 + 바깥 필터
+
+
+def test_photo_only_distance_covers_the_tab_species(app, db):
+    TestClient(app).post("/animals/photo-search", params={"species": "cat"}, content=_jpeg(),
+                         headers={"Content-Type": "image/png"})
+    sql, args = next(c for c in db.calls if "AS dist" in c[0])
+    assert "WHERE e.version = %s AND s.species_code = %s" in sql and args[1:3] == ["image_embedding@1", "422400"]
+
+
+def test_without_tab_distance_still_skips_closed_notices(app, db):
+    TestClient(app).get("/animals", params={"text": "온순한 아이"})
+    sql = next(sql for sql, _ in db.calls if "AS tdist" in sql)
+    assert "s.status_group = 'PROTECTING'" in sql and "s.species_code" not in sql
+
+
 def test_missing_query_config_asks_a_human(app, db):
     db.active["text_embedding"] = ("text_embedding@3", None)
     r = TestClient(app).get("/animals", params={"text": "온순한 아이"})
@@ -281,3 +329,72 @@ def test_offset_starts_page_at_that_position(app, db, no_fill):
     db.dist = {"1001": 0.10, "1002": 0.11, "1003": 0.12}
     body = TestClient(app).get("/animals", params={"text": "겁 많은 아이", "offset": 1, "size": 1}).json()
     assert [i["desertionNo"] for i in body["items"]] == ["1002"]
+
+
+# ---- 질의 벡터 캐시 (query_embed.QueryCache) ---------------------------------------------------------------------
+
+def test_load_more_and_sort_reuse_text_vector(app, db):
+    """'더 만나기'(offset)·정렬 변경은 같은 문장을 다시 보낸다. 문장·제외어 임베딩은 처음 한 번만 부른다."""
+    c = TestClient(app)
+    params = {"text": "겁 많은 아이", "exclude": "피부병"}
+    c.get("/animals", params=params)
+    c.get("/animals", params={**params, "offset": 1, "size": 1})
+    c.get("/animals", params={**params, "sort": "notice_end"})
+    assert app.state.embedder._by_dim[DIM].texts == ["task: search result | query: 겁 많은 아이",
+                                                      "task: search result | query: 피부병"]
+    assert app.state.embedder.cache.hits == 4
+
+
+def test_load_more_reuses_photo_vector(app, db):
+    c, photo = TestClient(app), _jpeg()
+    for params in ({"size": 2}, {"offset": 2, "size": 1}):
+        r = c.post("/animals/photo-search", params=params, content=photo, headers={"Content-Type": "image/png"})
+        assert r.status_code == 200, r.text
+    assert len(app.state.embedder._by_dim[DIM].images) == 1
+    other = c.post("/animals/photo-search", content=_jpeg((10, 200, 10)), headers={"Content-Type": "image/png"})
+    assert other.status_code == 200 and len(app.state.embedder._by_dim[DIM].images) == 2  # 다른 사진은 새로
+
+
+def test_new_active_version_does_not_reuse_old_vector(app, db):
+    """활성 버전을 바꾸면 키가 달라져 다시 임베딩한다(옛 버전 공간의 벡터로 새 버전과 비교하지 않는다)."""
+    c = TestClient(app)
+    c.get("/animals", params={"text": "겁 많은 아이"})
+    db.active["text_embedding"] = ("text_embedding@4", db.active["text_embedding"][1])
+    c.get("/animals", params={"text": "겁 많은 아이"})
+    assert len(app.state.embedder._by_dim[DIM].texts) == 2
+
+
+def test_failed_embedding_is_not_cached():
+    from rebom.serving.query_embed import QueryEmbedder
+
+    class Flaky(FakeEmbedder):
+        fail = True
+
+        def embed_texts(self, texts):
+            if Flaky.fail:
+                raise RuntimeError("timeout")
+            return super().embed_texts(texts)
+
+    q = QueryEmbedder(Flaky)
+    spec = VectorSpec("text", "text_embedding@3", "gemini-embedding-2", DIM)
+    with pytest.raises(RuntimeError):
+        q.text(spec, "겁 많은 아이")
+    Flaky.fail = False
+    assert q.text(spec, "겁 많은 아이").values == (0.1,) * DIM
+    assert len(q.cache) == 1
+
+
+def test_cache_keeps_most_recent():
+    from rebom.serving.query_embed import QueryCache
+
+    cache, made = QueryCache(size=2), []
+
+    def make(name):
+        def f():
+            made.append(name)
+            return name
+        return f
+
+    for key in ("a", "b", "a", "c", "b"):  # c 가 들어올 때 가장 오래 안 쓴 b 가 빠진다
+        cache.get_or_make(key, make(key))
+    assert made == ["a", "b", "c", "b"] and len(cache) == 2

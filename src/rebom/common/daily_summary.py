@@ -16,6 +16,7 @@
   gold/image_embedding_canary/.../checks/           임베딩 기준 사진 코사인
   Silver 보호중 공고 · Gold 글 벡터 표              보호중인데 글 벡터가 없는 공고 수
   Airflow API (airflow_runs, Viewer 계정)          지난 요약 이후 실패한 task(확인 필요)·재시도 후 성공한 task(확인할 것)
+  OpenRouter 관리 키 (openrouter_keys)            키별 사용액/한도, 90% 이상이면 확인할 것
 
 알림은 파이프라인에 영향을 주지 않는다: 모으다 한 곳이 실패하면 그 줄에 '읽기 실패'를 적고, 전송이 실패해도 종료 코드는 0.
 웹훅은 수집 알림과 같은 Secrets Manager 값(slack_alert.SECRET_ID)을 파드 안에서 읽는다. 값은 로그에 남기지 않는다.
@@ -24,16 +25,19 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import sys
 from datetime import datetime, timedelta, timezone
 from typing import Any, Callable, Mapping
+
+from rebom.common import openrouter_keys
 
 DATA_BUCKET = "rebom-data-559987919299"
 KST = timezone(timedelta(hours=9))
 PUBLISH_PREFIX = "silver/rescue/publish"
 TAG_WORK = {"photo": "gold/_work/photo_tags/", "text": "gold/_work/text_tags/"}
 CANARY_PREFIX = "gold/image_embedding_canary/model=gemini-embedding-2/dim=768/checks/"
-TEXT_EMBEDDING_VERSION = "text_embedding@3"
+TEXT_EMBEDDING_VERSION = "text_embedding@4"  # ops 에 그날 글 임베딩 기록이 없을 때만 쓰는 기본값 (text_version)
 
 # 기준값. 12/3 이후 실측으로 고친다.
 PHOTO_TAG_LIMIT = 1000   # photo_tags params max_photos 기본값
@@ -87,23 +91,38 @@ def latest_publish_run(s3, bucket: str, prefix: str = PUBLISH_PREFIX) -> str:
     return best[1]
 
 
-def coverage(catalog, silver_env: str, gold_env: str) -> dict[str, int]:
-    """Silver 보호중 공고 수와, 그중 활성 버전 글 벡터가 Gold 에 없는 수."""
+def coverage(catalog, silver_env: str, gold_env: str, version: str = TEXT_EMBEDDING_VERSION) -> dict[str, int]:
+    """Silver 보호중 공고 수와, 그중 활성 버전 글 벡터가 Gold 에 없는 수 (종류별).
+    12/4: @4(A4) 카드는 개 공고만 만든다(text_batch.card_species). 고양이·기타는 아직 대상이 아니라 벡터가 없는 게 정상이므로
+    경고(missing_vector)는 대상 종류만 세고, 종류별 수는 그대로 보인다."""
+    from rebom.embedding.text_batch import card_species
     from pyiceberg.expressions import EqualTo
 
     from rebom.common.gold_catalog import TEXT_EMBEDDING_TABLE, get_gold_environment
     from rebom.storage.silver.environment_config import get_silver_environment
 
     notice = catalog.load_table(get_silver_environment(silver_env).notice_table)
-    protecting = set(notice.scan(row_filter=EqualTo("status_group", "PROTECTING"),
-                                 selected_fields=("desertion_no",)).to_arrow().column("desertion_no").to_pylist())
+    rows = notice.scan(row_filter=EqualTo("status_group", "PROTECTING"),
+                       selected_fields=("desertion_no", "species_name")).to_arrow().to_pylist()
+    protecting = {r["desertion_no"] for r in rows}
     gold = catalog.load_table(get_gold_environment(gold_env).table(TEXT_EMBEDDING_TABLE))
-    vec = set(gold.scan(row_filter=EqualTo("version", TEXT_EMBEDDING_VERSION),
+    vec = set(gold.scan(row_filter=EqualTo("version", version),
                         selected_fields=("subject_key",)).to_arrow().column("subject_key").to_pylist())
-    return {"protecting": len(protecting), "missing_vector": len(protecting - vec), "closed_vector": len(vec - protecting)}
+    kinds: dict[str, list[int]] = {}  # 종류 → [보호중, 벡터 없음]
+    eligible_missing = 0
+    for r in rows:
+        sp = str(r.get("species_name") or "")
+        kind = "개" if sp.startswith("개") else "고양이" if sp.startswith("고양이") else "기타"
+        k = kinds.setdefault(kind, [0, 0])
+        k[0] += 1
+        if r["desertion_no"] not in vec:
+            k[1] += 1
+            eligible_missing += bool(card_species(r))
+    return {"protecting": len(protecting), "missing_vector": eligible_missing, "closed_vector": len(vec - protecting),
+            "by_kind": {kind: {"total": t, "missing": m} for kind, (t, m) in kinds.items()}}
 
 
-def pending_cards(s3, catalog, bucket: str, gold_env: str) -> dict[str, Any]:
+def pending_cards(s3, catalog, bucket: str, gold_env: str, version: str = TEXT_EMBEDDING_VERSION) -> dict[str, Any]:
     """지금 embed_text 를 돌리면 다시 만들 글 카드 수 (12/3).
     after_tagging 과 같은 명령을 --write 없이(계획만) 부른다. 임베딩 API·LLM 호출·Gold 쓰기 없음.
     0 보다 크면 태그(사진·글)가 바뀌었는데 글 벡터에 아직 안 들어간 카드가 있다는 뜻
@@ -113,7 +132,7 @@ def pending_cards(s3, catalog, bucket: str, gold_env: str) -> dict[str, Any]:
     from rebom.embedding import text_batch
 
     published = load_ready(s3, bucket, PUBLISH_PREFIX, "latest")
-    r = text_batch.run(catalog, get_gold_environment(gold_env), None, TEXT_EMBEDDING_VERSION,
+    r = text_batch.run(catalog, get_gold_environment(gold_env), None, version,
                        limit=1_000_000, write=False, published=published)
     return {"planned": r["planned"], "cards": r["cards"]}
 
@@ -156,10 +175,26 @@ def collect(s3, catalog, bucket: str, silver_env: str, gold_env: str, run_id: st
     for kind, prefix in TAG_WORK.items():
         _guard(facts, f"{kind}_tags", lambda p=prefix: _latest_json(s3, bucket, p, "targets.json"))
     _guard(facts, "canary", lambda: _latest_json(s3, bucket, CANARY_PREFIX, ".json"))
+    ver = text_version(facts)
     if catalog is not None:
-        _guard(facts, "coverage", lambda: coverage(catalog, silver_env, gold_env))
-        _guard(facts, "pending_cards", lambda: pending_cards(s3, catalog, bucket, gold_env))
+        _guard(facts, "coverage", lambda: coverage(catalog, silver_env, gold_env, ver))
+        _guard(facts, "pending_cards", lambda: pending_cards(s3, catalog, bucket, gold_env, ver))
     return facts
+
+
+def text_version(facts: Mapping[str, Any]) -> str:
+    """오늘 글 임베딩이 실제로 쓴 버전 = ops 의 gold_text_embedding 기록에서 실행 횟수가 가장 많은 stats.version
+    (같으면 가장 늦게 시작한 쪽). 12/3 처럼 운영(@3) 2번 사이에 다른 버전 시험 실행(@4) 1번이 끼어도 운영 버전을 고른다.
+    요약에 버전을 박아 두면 파이프라인이 바뀔 때 어긋난다 (12/4: after_tagging 이 @4 로 바뀌었는데 요약은 @3 을 보고
+    '임베딩 실행 기록 없음·벡터 없음 223' 으로 잘못 보임). 기록이 없는 날만 기본값."""
+    rows = [st for st in (facts.get("ops") or {}).get("stages", [])
+            if st.get("stage") == "gold_text_embedding" and (st.get("stats") or {}).get("version")]
+    if not rows:
+        return TEXT_EMBEDDING_VERSION
+    runs: dict[str, list[str]] = {}
+    for st in rows:
+        runs.setdefault(str(st["stats"]["version"]), []).append(str(st.get("started_at") or ""))
+    return max(runs, key=lambda v: (len(runs[v]), max(runs[v])))
 
 
 # ---- 문구 --------------------------------------------------------------------------------------------
@@ -295,12 +330,19 @@ def _parts(facts: Mapping[str, Any], now: datetime) -> tuple[list[tuple[bool | N
             check.append(f"• 사진 태깅: 상한 {n(PHOTO_TAG_LIMIT)}장 도달, 약 {n(tg - PHOTO_TAG_LIMIT)}장 남음(추정) → Airflow photo_tags › tag_photos")
 
     # 임베딩·벡터
-    te, ie = _total(facts, "gold_text_embedding", TEXT_EMBEDDING_VERSION), _total(facts, "gold_image_embedding")
+    ver = text_version(facts)
+    te, ie = _total(facts, "gold_text_embedding", ver), _total(facts, "gold_image_embedding")
     if te or cov:
         line = ""
         if cov.get("protecting") is not None:
             miss = cov.get("missing_vector", 0)
-            line += f" 보호중 {n(cov['protecting'])} · 벡터 없음 {n(miss)}"
+            kinds = cov.get("by_kind") or {}
+            if kinds:  # 12/4: 종류별 "벡터 없음 / 보호중" (고양이·기타는 아직 A4 대상 아님)
+                order = sorted(kinds, key=lambda k: ("개", "고양이", "기타").index(k) if k in ("개", "고양이", "기타") else 9)
+                line += f" 보호중 {n(cov['protecting'])} · 벡터 없음 " + " · ".join(
+                    f"{k} {n(kinds[k]['missing'])}/{n(kinds[k]['total'])}" for k in order)
+            else:
+                line += f" 보호중 {n(cov['protecting'])} · 벡터 없음 {n(miss)}"
             if miss:
                 check.append(f"• 글 벡터: 보호중인데 벡터 없는 공고 {n(miss)} → Airflow after_tagging › embed_text")
         if te:
@@ -313,6 +355,7 @@ def _parts(facts: Mapping[str, Any], now: datetime) -> tuple[list[tuple[bool | N
             if left:
                 check.append(f"• 글 카드: 태그가 바뀌었는데 벡터에 안 들어간 카드 {n(left)} "
                              "(태깅보다 먼저 임베딩됐을 수 있음) → Airflow after_tagging 손 실행")
+        line += f" (@{ver.rpartition('@')[2]})"  # 어느 버전 기준인지
         daily.append((not cov.get("missing_vector") and te is not None and not left, "글 카드·벡터", line.lstrip(" ·")))
     if ie:
         daily.append((ie["input_count"] == ie["output_count"], "사진 벡터", f"{n(ie['input_count'])} → {n(ie['output_count'])}"
@@ -338,8 +381,12 @@ def _parts(facts: Mapping[str, Any], now: datetime) -> tuple[list[tuple[bool | N
     af = facts.get("airflow")
     if af:
         failed, retried = af.get("failed") or [], af.get("retried") or []
+        manual = af.get("manual_failed") or []
         daily.append((not failed, "Airflow 실행",
-                      f"task {n(af.get('total'))} · 실패 {len(failed)} · 재시도 후 성공 {len(retried)}"))
+                      f"task {n(af.get('total'))} · 실패 {len(failed)} · 재시도 후 성공 {len(retried)}"
+                      + (f" · 손 실행 실패 {len(manual)}" if manual else "")))
+        for t in manual[:AIRFLOW_MAX_LINES]:  # 손 실행은 돌린 사람이 보통 이미 안다. 그 뒤 성공했으면 airflow_runs 가 뺀다
+            check.append(f"• 손 실행 실패: {t['dag']} › {t['task']} ({_kst(t['start'])}) → Airflow {t['dag']} › 실행 {t['run']} 로그")
         for t in failed[:AIRFLOW_MAX_LINES]:
             top.append(f"• 실패: {t['dag']} › {t['task']} ({_kst(t['start'])}) → Airflow {t['dag']} › 실행 {t['run']} 로그")
         if len(failed) > AIRFLOW_MAX_LINES:
@@ -349,10 +396,26 @@ def _parts(facts: Mapping[str, Any], now: datetime) -> tuple[list[tuple[bool | N
             more = f" 외 {len(retried) - AIRFLOW_MAX_LINES}개" if len(retried) > AIRFLOW_MAX_LINES else ""
             check.append(f"• 재시도 후 성공 {len(retried)}: {names}{more} → 결과는 정상. 여러 개가 같은 시각이면 스케줄러 재시작 의심")
 
-    # 비용 (로그에 남는 임베딩만. 태깅·OpenRouter 키별 비용은 관리 키를 받은 뒤)
+    # 비용 (로그에 남는 임베딩만)
     cost = _cost(facts, "gold_text_embedding", "gold_image_embedding")
     if cost:
         daily.append((None, "비용(임베딩)", f"${cost:.3f}"))
+
+    # OpenRouter 키별 사용액/한도 (관리 키, 12/3). 90% 이상이면 그 기능이 곧 멈추므로 확인할 것
+    keys = facts.get("openrouter")
+    if keys:
+        # 한 줄은 합계 + 한도 비율이 가장 큰 키만 (12/3 안 1: 키 5개를 다 쓰면 너무 김). 90% 이상은 아래 확인할 것에 키마다
+        near = [k for k in keys if k["limit"] and k["usage"] >= openrouter_keys.WARN_RATIO * k["limit"]]
+        total = sum(k["usage"] for k in keys)
+        line = f"합계 ${total:.2f}"
+        limited = [k for k in keys if k["limit"]]
+        if limited:
+            k = max(limited, key=lambda x: x["usage"] / x["limit"])
+            line += f" · 최고 {k['name']} {k['usage'] / k['limit']:.0%} (${k['usage']:.2f}/${k['limit']:.0f})"
+        daily.append((not near, "OpenRouter 키", line))
+        for k in near:
+            check.append(f"• OpenRouter: {k['name']} 키 한도의 {k['usage'] / k['limit']:.0%} (${k['usage']:.2f}/${k['limit']:.0f}) "
+                         "→ OpenRouter Keys 화면에서 한도 올리거나 사용 확인")
 
     for e in facts.get("read_errors", []):
         check.append(f"• 요약: {e} 기록 못 읽음 (요약 쪽 접속 문제, 작업 실패 아님) → Airflow daily_alert › daily_summary")
@@ -377,8 +440,10 @@ def airflow_since(now: datetime) -> datetime:
 
 
 def weekend_parts(days: list[tuple[datetime, Mapping[str, Any] | None]]) -> tuple[list[str], list[str]]:
-    """월요일 요약에 붙일 토·일 '확인할 것'·'확인 필요' (12/3: 서버가 주말 낮에 꺼져 요약이 평일만 돈다).
-    days = [(그날 09:00 KST, 그날 마지막 수집 실행의 facts 또는 None)]. 실행이 없던 날은 확인 필요."""
+    """월요일 요약에 붙일 토·일 '확인 필요' (12/3: 서버가 주말 낮에 꺼져 요약이 평일만 돈다).
+    days = [(그날 09:00 KST, 그날 마지막 수집 실행의 facts 또는 None)]. 실행이 없던 날은 확인 필요.
+    주말 '확인할 것'은 가져오지 않는다 (12/4 안 ②: null 레코드·보류 공고·사진 404 처럼 매일 같은 항목이 [토]·[일]·월요일로
+    세 번 나와 월요일 확인할 것이 12~15개가 됨. 월요일 것으로 충분하고, 주말에만 생긴 큰 문제는 확인 필요로 온다)."""
     top: list[str] = []
     check: list[str] = []
     for day, facts in days:
@@ -386,34 +451,113 @@ def weekend_parts(days: list[tuple[datetime, Mapping[str, Any] | None]]) -> tupl
         if facts is None:
             top.append(f"• {tag} 수집 실행 없음 → Airflow rescue_ingest")
             continue
-        _, c, t = _parts(facts, day)
+        _, _, t = _parts(facts, day)
         top += [f"• {tag} {x[2:]}" for x in t]
-        check += [f"• {tag} {x[2:]}" for x in c]
     return top, check
 
 
-def build(facts: Mapping[str, Any], *, now: datetime | None = None, manual: bool = False,
-          weekend: tuple[list[str], list[str]] | None = None) -> str:
-    now = now or datetime.now(KST)
+RED, GREEN, YELLOW = "#E01E5A", "#2EB67D", "#ECB22E"  # Slack 색 막대 (attachment color)
+SECTION_MAX = 2900  # Slack section 글자 한도 3000 아래로
+
+
+def _sections(facts: Mapping[str, Any], now: datetime, manual: bool,
+              weekend: tuple[list[str], list[str]] | None) -> dict[str, Any]:
+    """글(text)과 Block Kit 이 같은 내용을 쓰도록 칸을 한 번만 만든다."""
     daily, check, top = _parts(facts, now)
     if weekend is not None:  # 월요일: 주말 항목을 앞에 붙인다
         top, check = weekend[0] + top, weekend[1] + check
     run = facts.get("run_id") or "?"
-    head = f"{'⚠️' if top else '✅'} *하루 요약* {now:%m/%d %H:%M} KST · 수집 {run}{' (손 실행)' if manual else ''}"
-    out = [head]
+    title = f"하루 요약 {now:%m/%d %H:%M} KST · 수집 {run}{' (손 실행)' if manual else ''}"
+    note = ["• 주말(토·일) 확인 필요 없음"] if weekend is not None and not weekend[0] and not weekend[1] else []
+    return {"title": title, "top": top, "daily": daily, "check": check, "note": note}
+
+
+def build(facts: Mapping[str, Any], *, now: datetime | None = None, manual: bool = False,
+          weekend: tuple[list[str], list[str]] | None = None) -> str:
+    """글 한 덩어리. --dry-run 출력과, Block Kit 전송이 실패했을 때 대신 보낼 글."""
+    sec = _sections(facts, now or datetime.now(KST), manual, weekend)
+    top, check = sec["top"], sec["check"]
+    out = [f"{'⚠️' if top else '✅'} *{sec['title'].replace('하루 요약', '하루 요약*', 1)}"]
     if top:
-        out.append("")
-        out.append("🚨 *확인 필요*")
-        out += top
-    out.append("")
-    out.append("📋 *매일 보는 것*")
-    out += [f"{MARK[ok]} *{label}*  {body}" for ok, label, body in daily]
+        out += ["", "🚨 *확인 필요*", *top]
+    out += ["", "📋 *매일 보는 것*"]
+    out += [f"{MARK[ok]} *{label}*  {body}" for ok, label, body in sec["daily"]]
     out.append("")
     out.append(f"🔎 *오늘 확인할 것 {len(check)}*" if check else "🔎 *오늘 확인할 것* 없음")
-    out += check
-    if weekend is not None and not weekend[0] and not weekend[1]:
-        out.append("• 주말(토·일) 확인할 것 없음")
+    out += check + sec["note"]
     return "\n".join(out)
+
+
+def _section(text: str) -> dict[str, Any]:
+    if len(text) > SECTION_MAX:
+        text = text[:SECTION_MAX].rsplit("\n", 1)[0] + "\n… (나머지는 Airflow daily_alert 로그)"
+    return {"type": "section", "text": {"type": "mrkdwn", "text": text}}
+
+
+GAP_LINE = re.compile(r"^• (\[.\] )?수집 (\d{4}-\d\d-\d\d): .*\(1건 차이, null 레코드 추정\) → (.+)$")
+CHECK_BLOCK_MAX = 20  # 한 칸에 블록이 너무 많으면 Slack 이 거절한다 (항목당 2개)
+
+
+def _check_items(check: list[str]) -> list[tuple[str, str]]:
+    """확인할 것 한 줄을 (제목, 회색 안내) 로 나눈다 (12/3 안 1: 한 줄이 길어 읽기 어려움).
+    같은 날짜 묶음(수집 1건 차이)은 한 항목으로 합친다. 글 요약(build)은 그대로 한 줄."""
+    out: list[tuple[str, str]] = []
+    gaps: dict[tuple[str, str], list[str]] = {}
+    for line in check:
+        m = GAP_LINE.match(line)
+        if m:
+            gaps.setdefault((m.group(1) or "", m.group(3)), []).append(m.group(2))
+            continue
+        body, _, where = line[2:].rpartition(" → ") if " → " in line else ("", "", line[2:])
+        head, sep, rest = body.partition(": ")
+        title = f"*{head}* {rest}" if sep else body
+        out.append((title, "→ " + where[len("Airflow "):] if where.startswith("Airflow ") else where))
+    for (tag, where), days in gaps.items():
+        hint = " · ".join(days) + (" → " + where[len("Airflow "):] if where.startswith("Airflow ") else "")
+        out.insert(0, (f"*{tag}수집* 1건 차이 {len(days)}일 (null 레코드 추정)", hint))
+    return out
+
+
+def _check_blocks(items: list[tuple[str, str]]) -> list[dict[str, Any]]:
+    out: list[dict[str, Any]] = []
+    shown = items[:CHECK_BLOCK_MAX]
+    for title, hint in shown:
+        out.append(_section("• " + title))
+        if hint:
+            out.append({"type": "context", "elements": [{"type": "mrkdwn", "text": hint}]})
+    if len(items) > len(shown):
+        out.append(_section(f"• 외 {len(items) - len(shown)}개 → Airflow daily_alert 로그"))
+    return out
+
+
+def blocks(facts: Mapping[str, Any], *, now: datetime | None = None, manual: bool = False,
+           weekend: tuple[list[str], list[str]] | None = None) -> dict[str, Any]:
+    """Block Kit (12/3 시험 전송으로 웹훅에서 table 블록·색 막대 동작 확인).
+    🚨 확인 필요 = 빨간 막대, 📋 매일 보는 것 = 표 + 초록 막대(⚠️ 줄이 있으면 노랑), 🔎 확인할 것 = 노랑(없으면 초록)."""
+    sec = _sections(facts, now or datetime.now(KST), manual, weekend)
+    top, check, daily = sec["top"], sec["check"], sec["daily"]
+    cell = lambda t: {"type": "raw_text", "text": t or " "}  # noqa: E731
+    rows = [[cell(" "), cell("단계"), cell("결과")]]
+    rows += [[cell(MARK[ok]), cell(label), cell(body)] for ok, label, body in daily]
+    att = []
+    if top:
+        att.append({"color": RED, "blocks": [_section("*🚨 확인 필요*\n" + "\n".join(top))]})
+    att.append({"color": YELLOW if any(ok is False for ok, _, _ in daily) else GREEN,
+                "blocks": [_section("*📋 매일 보는 것*"), {"type": "table", "rows": rows}]})
+    items = _check_items(check)
+    head = f"*🔎 오늘 확인할 것 {len(items)}*" if items else "*🔎 오늘 확인할 것* 없음"
+    att.append({"color": YELLOW if check else GREEN,
+                "blocks": [_section(head), *_check_blocks(items + [(x[2:], "") for x in sec["note"]])]})
+    mark = "⚠️" if top else "✅"
+    return {"blocks": [{"type": "header", "text": {"type": "plain_text", "text": f"{mark} {sec['title']}"[:150]}}],
+            "attachments": att}
+
+
+def deliver(url: str, text: str, rich: Mapping[str, Any] | None, send: Any) -> bool:
+    """표·색 막대(Block Kit)로 보내고, 거절되면(형식 오류 등) 같은 내용을 글로 다시 보낸다. 알림 미리보기는 첫 줄."""
+    if rich and send(url, text.split("\n", 1)[0], extra=dict(rich)):
+        return True
+    return send(url, text)
 
 
 # ---- 실행 --------------------------------------------------------------------------------------------
@@ -444,6 +588,9 @@ def main(argv: list[str] | None = None) -> int:
         from rebom.common import airflow_runs
         _guard(facts, "airflow", lambda: airflow_runs.collect(
             airflow_since(now), secretsmanager=slack_alert._client("secretsmanager", args.profile)))
+        from rebom.common import openrouter_keys
+        _guard(facts, "openrouter", lambda: openrouter_keys.collect(
+            secretsmanager=slack_alert._client("secretsmanager", args.profile)))
         if catalog is None:
             facts.setdefault("read_errors", []).append("Iceberg 표: 카탈로그 열기 실패")
         weekend = None
@@ -456,15 +603,18 @@ def main(argv: list[str] | None = None) -> int:
                 days.append((day, collect(s3, catalog, args.bucket, args.env, args.gold_env, same[-1], light=True)
                              if same else None))
             weekend = weekend_parts(days)
-        text = build(facts, now=now, manual=args.airflow_run_id.startswith("manual__"), weekend=weekend)
+        manual = args.airflow_run_id.startswith("manual__")
+        text = build(facts, now=now, manual=manual, weekend=weekend)
+        rich = blocks(facts, now=now, manual=manual, weekend=weekend)
     except Exception as exc:  # noqa: BLE001 - 요약을 못 만들어도 파이프라인은 멈추지 않는다
         text = f"⚠️ *하루 요약* 만들기 실패 ({type(exc).__name__}) → Airflow daily_alert › daily_summary"
+        rich = None
     if args.dry_run:
         print(text)
         return 0
     try:
         url = slack_alert.load_webhook(slack_alert._client("secretsmanager", args.profile))
-        sent = slack_alert.send(url, text)
+        sent = deliver(url, text, rich, slack_alert.send)
     except Exception as exc:  # noqa: BLE001
         print(f"웹훅 읽기 실패: {type(exc).__name__}", file=sys.stderr)
         sent = False

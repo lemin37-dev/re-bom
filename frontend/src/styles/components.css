@@ -19,6 +19,10 @@
 .reason-chip.photo-reason { color: #d08759; background: #fce7d9; }
 .reason-chip.condition-reason { background: #eef1e3; color: #8a996a; }
 blockquote { border-left: 2px solid #a2b183; background: #f7f6f1; color: #717667; font-size: 9px; padding: 9px 7px; margin-top: 10px; border-radius: 5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* 한 줄 소개(정리된 카드 글): 원문보다 길어 두 줄까지 보이고 넘치면 말줄임 */
+blockquote.card-intro { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; line-height: 1.5; }
+/* 한 줄 소개는 배경과 대비되게: 진한 글씨 · 굵게 · 조금 크게 */
+.card-body blockquote.card-intro, .mobile-pet-copy blockquote.card-intro { color: #3f4a33; font-weight: 700; font-size: 12px; }
 .card-bottom { border-top: 1px solid #ece9e0; margin-top: 11px; padding-top: 10px; display: flex; flex-direction: column; gap: 7px; }
 .card-bottom p { display: flex; align-items: center; gap: 5px; font-size: 9px; white-space: nowrap; }
 .card-bottom p:first-child { color: #69745d; }
@@ -60,3 +64,29 @@ blockquote { border-left: 2px solid #a2b183; background: #f7f6f1; color: #717667
 .map-list-item>div>.animal-art { width: 100%; height: 100%; }
 .place-map-layout { display:grid; grid-template-columns:1fr 320px; gap:18px; }.place-map-wrap.compact .place-map-layout { grid-template-columns:1fr; gap:10px; }.place-map-tools { display:flex; align-items:center; gap:12px; margin-bottom:12px; font-size:11px; color:var(--color-muted); flex-wrap:wrap; }.place-map-tools b { color:var(--color-peach-deep); }.place-map-wrap .locate-status { margin:-4px 0 10px; }.place-map-aside { border:1px solid var(--color-line); border-radius:20px; background:white; padding:20px 18px; max-height:580px; overflow:auto; }.place-map-wrap.compact .place-map-aside { max-height:none; border-radius:15px; }.place-map-aside h3 { font-size:17px; font-weight:750; color:var(--color-forest); }.place-map-aside>p { margin:6px 0 14px; font-size:10px; color:var(--color-muted); line-height:1.8; }.place-row { display:flex; align-items:center; gap:10px; width:100%; padding:12px 0; border-top:1px solid var(--color-line); text-align:left; }.place-row>span { flex:1; }.place-row strong { display:block; font-size:12px; }.place-row small { font-size:9px; color:var(--color-muted); }.place-row>b { font-size:11px; color:var(--color-peach-deep); white-space:nowrap; }.place-map-note { margin-top:12px; font-size:9px; color:var(--color-muted); }
 @media(max-width:850px) { .place-map-layout { grid-template-columns:1fr; } }
+
+/* 공고 사진 뒤 배경: 털색별 일러스트 색 대신 한 가지로 통일 (사진이 세로로 좁으면 양옆이 보임) */
+.animal-visual, .mobile-pet-visual { background: #f4f1ea; }
+/* 상태 배지(입양 가능 · 공고 중 D-n)를 사진 위가 아니라 글 카드의 품종 오른쪽에 */
+.card-title-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.status-badge.inline { position: static; flex-shrink: 0; font-size: 11px; color: white; }
+.status-badge.inline.pending { color: var(--color-peach-deep); }
+/* 카드 제목 줄: '믹스견  2024년생 · 20kg' 을 가로로. 품종이 크고 요약은 작게(크기 차이는 유지, 둘 다 키움) */
+.card-title { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+.card-title h3 { flex-shrink: 0; }
+.card-title > span { min-width: 0; margin-top: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.card-body .card-title h3 { font-size: 21px; font-weight: 850; letter-spacing: -.8px; }
+.card-body .card-title .animal-meta { font-size: 13px; font-weight: 600; color: #7d8471; }
+.mobile-pet-title .card-title h3 { font-size: 16px; }
+.mobile-pet-title .card-title > span.mobile-pet-meta { font-size: 11px; color: #9ba48d; }
+/* 카드 해시태그 (인스타그램처럼 상자 없이 글로): 조건은 붉은 계열, 사진 특징은 초록 계열. 고른 조건·태그는 밑줄 */
+.card-hashtags { margin-top: 10px; line-height: 1.75; }
+/* 조건 줄과 사진 특징 줄을 나눔: 각 묶음이 한 줄(넘치면 그 안에서 줄바꿈) */
+.card-hashtags .filter-tags, .card-hashtags .photo-tags { display: block; margin: 0; }
+.card-hashtags .filter-tags > span, .card-hashtags .photo-tags > span { display: inline; padding: 0; margin-right: 9px; border: 0; border-radius: 0; background: none; font-size: 13px; font-weight: 750; letter-spacing: -.3px; white-space: nowrap; }
+.card-hashtags .filter-tags > span { color: #c0603a; }
+.card-hashtags .photo-tags > span { color: #4f7a3a; }
+.card-hashtags .filter-tags > span.matched, .card-hashtags .photo-tags > span.matched { background: none; text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 2px; }
+.card-hashtags .filter-tags > span.matched { color: #a8461f; }
+.card-hashtags .photo-tags > span.matched { color: #2f5d22; }
+.card-hashtags .photo-tags > span.none { color: #a5ad97; font-weight: 500; }

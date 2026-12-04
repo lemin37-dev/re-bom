@@ -55,7 +55,7 @@ resource "aws_db_instance" "this" {
 
   auto_minor_version_upgrade  = true
   allow_major_version_upgrade = false
-  apply_immediately           = false # 설정 변경은 유지보수 시간에 반영
+  apply_immediately           = var.apply_immediately
 
   deletion_protection       = true
   skip_final_snapshot       = false

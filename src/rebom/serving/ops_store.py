@@ -5,8 +5,9 @@ information_schema.columns. 표가 아직 없으면(008 적용 전) OpsNotReady 
 """
 from __future__ import annotations
 
-import threading
 from typing import Any, Callable, Sequence
+
+from rebom.serving.db_pool import ConnectionPool
 
 SUMMARY_COLS = ("bronze_run_id, publish_id, gold_run_id, stage, status, started_at, finished_at, input_count, "
                 "output_count, failed_count, stats, code_version, created_at")
@@ -19,30 +20,24 @@ class OpsNotReady(RuntimeError):
 
 
 class OpsStore:
-    def __init__(self, connect: Callable[[], Any]):
-        self._connect = connect
-        self._conn = None
-        self._lock = threading.Lock()
+    """운영 화면용 연결 묶음(2개). 검색 API 의 묶음과 따로 둬 운영 화면이 검색을 막지 않게 한다."""
+
+    def __init__(self, connect: Callable[[], Any], pool_size: int = 2):
+        self._pool = ConnectionPool(connect, size=pool_size)
 
     def rows(self, sql: str, args: Sequence[Any] = ()) -> list[dict[str, Any]]:
         import psycopg
         from psycopg.rows import dict_row
 
-        with self._lock:
-            for attempt in range(2):
-                if self._conn is None or self._conn.closed:
-                    self._conn = self._connect()
-                try:
-                    with self._conn.cursor(row_factory=dict_row) as cur:
-                        cur.execute(sql, args)
-                        return list(cur.fetchall())
-                except psycopg.errors.UndefinedTable as exc:
-                    raise OpsNotReady(str(exc).splitlines()[0]) from None
-                except psycopg.OperationalError:
-                    self._conn = None
-                    if attempt:
-                        raise
-        return []
+        def query(conn) -> list[dict[str, Any]]:
+            try:
+                with conn.cursor(row_factory=dict_row) as cur:
+                    cur.execute(sql, args)
+                    return list(cur.fetchall())
+            except psycopg.errors.UndefinedTable as exc:
+                raise OpsNotReady(str(exc).splitlines()[0]) from None
+
+        return self._pool.run(query)
 
     # ───────── 실행·단계 ─────────
 

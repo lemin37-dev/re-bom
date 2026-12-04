@@ -26,7 +26,7 @@ export function PetGallery({ animal: a, view, onView }: { animal: Animal; view: 
   }
 
   return <div className="pet-gallery">
-    <div className="gallery-main" style={{ background: a.bg }}>
+    <div className="gallery-main">
       <div className="gallery-track" ref={track} onScroll={onScroll} tabIndex={count > 1 ? 0 : undefined} aria-label={count > 1 ? '공고 사진, 좌우로 넘겨 보세요' : undefined}>
         {Array.from({ length: slides }, (_, i) => <div className="gallery-slide" key={i}><AnimalPhoto animal={a} index={i} /></div>)}
       </div>
@@ -37,6 +37,6 @@ export function PetGallery({ animal: a, view, onView }: { animal: Animal; view: 
       {count > 0 && <span className="gallery-count">{view + 1} / {count}</span>}
       <div className="gallery-caption"><Icon name="image" size={14} />{count ? '보호소가 올린 공고 사진' : '사진이 없는 공고라 일러스트로 보여 드려요'}</div>
     </div>
-    {count > 1 && <div className="gallery-thumbs photo-thumbs">{a.photos.map((_, i) => <button key={i} className={`gallery-thumb ${view === i ? 'chosen' : ''}`} style={{ background: a.bg }} onClick={() => goTo(i)} aria-label={`사진 ${i + 1} 보기`} aria-pressed={view === i}><AnimalPhoto animal={a} index={i} small /></button>)}</div>}
+    {count > 1 && <div className="gallery-thumbs photo-thumbs">{a.photos.map((_, i) => <button key={i} className={`gallery-thumb ${view === i ? 'chosen' : ''}`} onClick={() => goTo(i)} aria-label={`사진 ${i + 1} 보기`} aria-pressed={view === i}><AnimalPhoto animal={a} index={i} small /></button>)}</div>}
   </div>
 }

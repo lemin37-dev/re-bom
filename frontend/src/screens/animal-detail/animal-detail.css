@@ -78,3 +78,67 @@
 .gallery-thumbs.photo-thumbs { grid-template-columns:repeat(4,minmax(0,1fr)); }
 .photo-thumbs .gallery-thumb { height:78px; }
 .photo-thumbs .gallery-thumb>.animal-photo, .photo-thumbs .gallery-thumb>.animal-art { width:100%; height:100%; }
+/* 사진 옆: 품종 제목 줄 · 해시태그 · 필수 정보 */
+.profile-heading { display:flex; align-items:center; justify-content:space-between; gap:12px; }
+.profile-heading h1 { font-size:30px; font-weight:850; letter-spacing:-1.1px; }
+.profile-heading .profile-meta { margin-top:0; font-size:15px; font-weight:600; color:#7d8471; }
+.profile-heading .inline-status { flex-shrink:0; font-size:12px; }
+.profile-hashtags .filter-tags > span, .profile-hashtags .photo-tags > span { font-size:15px; }
+.key-facts { display:grid; grid-template-columns:1fr 1fr; gap:10px 24px; margin-top:18px; padding:18px 20px; background:white; border:1px solid var(--color-line); border-radius:16px; }
+.key-facts>div { display:flex; gap:12px; font-size:13px; min-width:0; }
+.key-facts dt { min-width:68px; color:var(--color-muted); flex-shrink:0; }
+.key-facts dd { font-weight:650; color:var(--color-forest); overflow-wrap:anywhere; }
+.key-facts dd.unconfirmed { color:#a3a696; font-weight:450; }
+/* 사진 아래: 입양 시점 도표 (사진·정보와 이야기 사이) */
+.detail-timeline { margin-top:28px; padding:22px 28px 18px; background:white; border:1px solid var(--color-line); border-radius:20px; }
+/* 제목과 입양 가능 날짜를 한 줄로: '언제 만날 수 있나요? → 12월 15일부터 입양 가능' */
+.detail-timeline .timeline-heading h3 { display:flex; align-items:baseline; flex-wrap:wrap; gap:4px 10px; font-size:18px; font-weight:750; }
+.detail-timeline .timeline-arrow { color:#b7bda9; font-weight:500; }
+.detail-timeline .timeline-heading strong { color:var(--color-peach-deep); font-weight:800; }
+.detail-timeline .timeline-track { margin-top:46px; }
+.detail-timeline .today-marker { font-size:12px; padding:4px 9px; top:-33px; }
+/* 날짜 줄 */
+.detail-timeline .timeline-labels { font-size:13px; margin-top:12px; }
+.detail-timeline .timeline-labels b { font-size:16px; font-weight:700; }
+/* '이후 입양 가능': 도표 위, 공고 종료 점 바로 위 */
+.detail-timeline .end-marker { position:absolute; right:0; top:-33px; transform:translateX(35%); white-space:nowrap; font-size:12px; font-weight:700; color:var(--color-peach-deep); background:#fff4e9; border:1px solid #f0b48d; border-radius:5px; padding:3px 8px; }
+/* 이 아이 이야기: 짧은 줄 */
+.story-lines { list-style:none; margin:0; padding:0; display:grid; gap:10px; }
+.story-lines li { display:flex; gap:14px; font-size:15px; line-height:1.6; }
+.story-lines b { min-width:52px; color:var(--color-sage); font-weight:750; flex-shrink:0; }
+.story-lines span { color:var(--color-forest); font-weight:600; }
+.story-originals { margin-top:18px; display:grid; gap:8px; }
+.story-originals p { font-size:13px; color:#5b6b50; background:#f6f7f1; border-left:3px solid var(--color-sage); border-radius:0 10px 10px 0; padding:11px 15px; }
+.story-originals small { display:block; font-size:10px; color:#8b967e; margin-bottom:3px; }
+.story-note { display:flex; flex-wrap:wrap; align-items:center; gap:4px 8px; margin-top:16px; font-size:12px; color:var(--color-forest); }
+.story-note svg { color:var(--color-sage); }.story-note small { font-size:10px; color:#9aa28f; }
+/* 보호소 카카오 지도 */
+.shelter-map { position:relative; min-height:245px; }
+.shelter-map-canvas { width:100%; height:245px; border-radius:15px; overflow:hidden; }
+.shelter-map .shelter-map-placeholder { position:absolute; inset:0 0 auto 0; height:245px; }
+.shelter-map-link { justify-content:flex-end; }
+/* 사진 배경: 목록 카드와 같은 한 가지 색 */
+.gallery-main, .gallery-thumb { background:#f4f1ea; }
+.story-empty { font-size:14px; color:#a3a696; }
+.story-originals p { font-size:14px; line-height:1.7; }
+.story-originals p.empty { color:#a3a696; }
+/* 안내 문구('입양 가능 여부는 …', '새로운 환경에서는 …')는 여유 공간에 맞춰 크게 */
+.profile-panel>.reference-note { font-size:13px; margin-top:12px; }
+#pet-section-0 .reference-note { font-size:13px; margin-top:16px; }
+.story-originals p b { color:var(--color-sage); font-weight:750; margin-right:4px; }
+/* 보호소: 여유 공간에 맞춰 글자를 크게 */
+.shelter-contact h3 { font-size:24px; font-weight:800; margin:6px 0 20px; }
+.shelter-contact p { font-size:15px; margin:14px 0; gap:10px; }
+.shelter-contact p strong { font-size:16px; font-weight:650; color:var(--color-forest); }
+.shelter-contact p a { color:var(--color-forest); }
+.shelter-contact .outline-button { font-size:14px; padding:13px 18px; margin-top:14px; }
+.shelter-map-link { font-size:13px; }
+.shelter-map .shelter-map-placeholder strong { font-size:15px; }
+.shelter-map .shelter-map-placeholder>span { font-size:12px; }
+/* 상세 섹션 제목·설명·이동 메뉴도 크게 */
+.expanded-detail .section-heading h2 { font-size:26px; }
+/* 번호(01~04)도 소제목과 같은 크기 */
+.expanded-detail .section-heading .section-number { font-size:26px; font-weight:750; }
+.expanded-detail .section-heading>p { font-size:14px; }
+.expanded-detail .detail-section-nav a { font-size:14px; }
+.expanded-detail .section-with-link .text-link { font-size:13px; }

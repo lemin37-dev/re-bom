@@ -187,12 +187,12 @@ def load_webhook(secrets) -> str:
     return url
 
 
-def send(url: str, text: str, post=requests.post, sleep=time.sleep) -> bool:
+def send(url: str, text: str, post=requests.post, sleep=time.sleep, extra: dict | None = None) -> bool:
     """보냈으면 True. 시간 초과·연결 오류·429·5xx 만 최대 SEND_ATTEMPTS 번 시도한다(주소 오류 등은 다시 보내도 같다).
     응답 본문·예외 메시지에는 주소가 섞일 수 있어 상태 코드와 예외 종류만 남긴다."""
     for attempt in range(1, SEND_ATTEMPTS + 1):
         try:
-            r = post(url, json={"text": text}, timeout=10, allow_redirects=False)
+            r = post(url, json={"text": text, **(extra or {})}, timeout=10, allow_redirects=False)  # extra: blocks·attachments
         except requests.RequestException as e:
             reason, retry = type(e).__name__, isinstance(e, (requests.Timeout, requests.ConnectionError))
         else:

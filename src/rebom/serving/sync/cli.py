@@ -254,10 +254,12 @@ class Runner:
 
         def work(c):
             qc = self.sync_query_config(c, active, "text_embedding", version, config)
-            tp = plan.plan_text_vectors(db.notice_numbers(c), rows, db.existing_text_vectors(c, version), version)
+            card_text = db.has_card_text(c)  # 011 적용 전이면 예전처럼 해시·벡터만
+            tp = plan.plan_text_vectors(db.notice_numbers(c), rows, db.existing_text_vectors(c, version, card_text),
+                                        version)
             db.delete_text_vectors(c, tp.deletes, version)
             if not self.args.dry_run:  # dry-run 은 건수만. 벡터는 커서 RDS 로 올리는 데 오래 걸린다
-                db.upsert_text_vectors(c, tp.upserts)
+                db.upsert_text_vectors(c, tp.upserts, card_text)
             return {"publish_seq": rec["publish_seq"], "version": version, "gold_rows": len(rows), "query_config": qc,
                     "text_vector": tp.stats}
 

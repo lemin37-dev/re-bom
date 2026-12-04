@@ -15,8 +15,13 @@ from typing import Callable, Literal
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
+from starlette.concurrency import run_in_threadpool
 
 from rebom.common.config import DataMode, Settings, get_settings
+from rebom.serving.chat import api as chat_api
+from rebom.serving.chat.answer import Answerer
+from rebom.serving.chat.router import ChatRouter
+from rebom.serving.chat.store import MemoryChatStore
 from rebom.serving.ops_api import build_router, load_catalog
 from rebom.serving.ops_auth import LoginLimiter
 from rebom.serving.query_embed import BadQueryImage, Embedder, QueryEmbedder, default_embedder
@@ -76,7 +81,7 @@ def filters(
     weight_lt: float | None = Query(None, gt=0),
     tags: str | None = Query(
         None, max_length=300,
-        description="사진 태그 코드, 쉼표로 여러 개 (예: ear.drop,fur.fluffy). 고른 범주에 다른 태그가 붙은 아이는 빼고, 태그가 없는 아이는 남겨 맞는 아이 뒤에 둔다",
+        description="사진 태그 코드, 쉼표로 여러 개 (예: ear.drop,fur.fluffy). species 를 주면 그 축종의 태그만 받는다(아니면 422). 고른 범주에 다른 태그가 붙은 아이는 빼고, 태그가 없는 아이는 남겨 맞는 아이 뒤에 둔다",
     ),
     sort: Literal["latest", "notice_end"] = "latest",
     page: int = Query(1, ge=1),
@@ -90,7 +95,7 @@ def filters(
     if unknown_colors:
         raise HTTPException(status_code=422, detail=f"털색 계열이 아닙니다: {', '.join(unknown_colors)}")
     try:
-        tag_groups = parse_tags(tags)
+        tag_groups = parse_tags(tags, species)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from None
     return AnimalQuery(
@@ -112,14 +117,21 @@ def create_app(settings: Settings | None = None,
     app.state.rewriter = rewriter or QueryRewriter()
     # 운영 화면(/ops). db 모드에서만 RDS 에 붙는다. 비밀번호 설정이 없으면 라우터가 503 을 돌려준다
     app.state.ops_store = None
+    # 챗봇(/chat). 대화 기록은 db 모드에서 RDS chat_* 표(012), sample 모드에서는 메모리에 둔다
+    app.state.chat_store = MemoryChatStore()
     if settings.data_mode == DataMode.DB:
+        from rebom.serving.chat.store import DbChatStore
         from rebom.serving.db_repository import connect_from_settings
         from rebom.serving.ops_store import OpsStore
 
         app.state.ops_store = OpsStore(connect_from_settings(settings.db_dsn))
+        app.state.chat_store = DbChatStore(connect_from_settings(settings.db_dsn))
     app.state.ops_limiter = LoginLimiter()
     app.state.ops_catalog = load_catalog()
     app.include_router(build_router())
+    app.state.chat_router = ChatRouter()
+    app.state.chat_answerer = Answerer()
+    app.include_router(chat_api.build_router())
 
     app.add_middleware(
         CORSMiddleware,
@@ -236,15 +248,22 @@ def create_app(settings: Settings | None = None,
         data = await request.body()
         if not data:
             raise HTTPException(status_code=422, detail="사진이 비어 있습니다.")
-        image = embed(r, "image", request.app.state.embedder.image, data)
-        if text and text.strip() and settings.data_mode == DataMode.DB:
-            words = embed(r, "text", request.app.state.embedder.text, text)
-            return page_of(r, replace(query, vector=words, image_vector=image, neg_vector=negative(r, request, exclude)))
-        return page_of(r, replace(query, vector=image))
+
+        def search() -> AnimalPage:
+            image = embed(r, "image", request.app.state.embedder.image, data)
+            if text and text.strip() and settings.data_mode == DataMode.DB:
+                words = embed(r, "text", request.app.state.embedder.text, text)
+                return page_of(r, replace(query, vector=words, image_vector=image,
+                                          neg_vector=negative(r, request, exclude)))
+            return page_of(r, replace(query, vector=image))
+
+        # 본문을 읽으려고 async 지만 Gemini 호출·DB 질의는 막는 함수다. 이벤트 루프에서 돌리면 사진 검색 하나가
+        # 끝날 때까지 다른 모든 요청이 멈췄다(12-04: 사진 3건 중 목록 0.12초 → 3초). 다른 엔드포인트처럼 스레드에서 돈다
+        return await run_in_threadpool(search)
 
     @app.get("/tags", response_model=TagCatalog, response_model_by_alias=True)
     def list_tags(
-        species: Literal["dog", "cat"] = Query("dog", description="태그 세트를 볼 종. 고양이 태그 세트는 준비 중이라 비어 있다"),
+        species: Literal["dog", "cat"] = Query("dog", description="태그 세트를 볼 종 (강아지 털·귀·눈매, 고양이 털·눈매)"),
         r: AnimalRepository = Depends(repo),
     ) -> TagCatalog:
         return TagCatalog(**catalog(species, r.tag_counts()))
@@ -253,10 +272,13 @@ def create_app(settings: Settings | None = None,
     def rewrite_query(
         request: Request,
         text: str = Query("", max_length=200, description="검색창 문장. 필터 결정표의 조건과 남은 문장으로 나눈다"),
+        species: Literal["dog", "cat"] | None = Query(
+            None, description="지금 검색 탭. 문장에 축종이 없으면 이 축종의 사진 태그·품종·크기로 뽑는다. "
+                              "conditions.species 는 문장에 적힌 축종만(탭을 바꿀 때만 값이 있다)"),
         r: AnimalRepository = Depends(repo),
     ) -> QueryRewriteOut:
         """실패해도 200: source=fallback 이면 조건 없이 원문이 rest_text 다(화면은 그대로 문장 검색)."""
-        out = request.app.state.rewriter.rewrite(text, cat_breeds=r.breed_counts("cat")[0].keys())
+        out = request.app.state.rewriter.rewrite(text, cat_breeds=r.breed_counts("cat")[0].keys(), tab=species)
         return QueryRewriteOut(conditions=RewriteConditions(**asdict(out.conditions)), rest_text=out.rest_text,
                                changes=[RewriteChange.model_validate(c) for c in out.changes],
                                source=out.source, reason=out.reason, version=out.version)

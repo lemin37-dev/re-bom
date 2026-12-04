@@ -14,6 +14,7 @@ from pydantic.alias_generators import to_camel
 
 from rebom.serving.derive import age_label, age_years, birth_year, sido, sigungu, size, weight_kg
 from rebom.serving.tags import TagMatch, chips
+from rebom.storage.cleaning.color import parse_color_tags
 
 PHOTO_KEYS = tuple(f"popfile{i}" for i in range(1, 9))
 
@@ -137,6 +138,7 @@ class AnimalSummary(_DevOnly):
     species_code: str | None = None
     breed: str | None = None
     color: str | None = None
+    color_groups: list[str] = []  # 털색 계열(흰색계열 …, 털색 필터와 같은 값). db 모드는 RDS color_tag, sample 모드는 원문에서
     sex: str | None = None  # M / F / Q
     neutered: str | None = None  # Y / N / U
     age_text: str | None = None  # 원문 그대로 (예: "2026(60일미만)(년생)"). 파싱은 정제 단계에서
@@ -149,6 +151,8 @@ class AnimalSummary(_DevOnly):
     state: str | None = None  # 보호중 / 종료(입양) ...
     is_protected: bool
     special_mark: str | None = None
+    # 한 줄 소개: 활성 글 임베딩 버전의 카드 글(A4: 털색·성격·생김새·건강·특징·크기, 가린 글). 없으면 null → 화면은 special_mark
+    intro: str | None = None
     thumbnail: str | None = None
     photos: list[str]
     happen_date: str | None = None
@@ -312,6 +316,7 @@ def _summary_fields(raw: dict[str, Any], tags: Iterable[str] = (), today: date |
         "species_code": raw.get("upKindCd"),
         "breed": _breed(raw),
         "color": raw.get("colorCd"),
+        "color_groups": raw["_colorGroups"] if "_colorGroups" in raw else list(parse_color_tags(raw.get("colorCd"))[0] or []),
         "sex": raw.get("sexCd"),
         "neutered": raw.get("neuterYn"),
         "age_text": raw.get("age"),
@@ -324,6 +329,7 @@ def _summary_fields(raw: dict[str, Any], tags: Iterable[str] = (), today: date |
         "state": raw.get("processState"),
         "is_protected": raw["_isProtected"] if "_isProtected" in raw else raw.get("processState") == "보호중",
         "special_mark": raw.get("specialMark"),
+        "intro": raw.get("_intro"),
         "thumbnail": thumbnail,
         "photos": photos,
         "happen_date": raw.get("happenDt"),

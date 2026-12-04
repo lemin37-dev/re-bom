@@ -1,4 +1,4 @@
-"""사용자 입력 Query Rewrite v4 (2026-12-03): 문장 → 필터 조건 + 감점할 것 + 남은 문장(카드 말로 다듬음).
+"""사용자 입력 Query Rewrite v5 (2026-12-03): 문장 → 필터 조건 + 감점할 것 + 남은 문장(카드 말로 다듬음).
 
 뽑는 조건은 필터 결정표에 있는 항목뿐이다(12/1 결정): 축종 · 지역(시·도) · 성별 · 중성화 · 크기(개) · 품종 · 털색 ·
 사진 태그(개 털·귀·눈매, 고양이 털·눈매). 나이·성격·건강·'귀염' 같은 표현은 조건으로 뽑지 않고 남은 문장에 둔다.
@@ -24,6 +24,11 @@ v3 에서 바꾼 것 (12-03, 고양이 사진 태그 docs/cat_photo_tags_task_20
 - 고양이 사진 태그(장모·단모·둥근 눈·아몬드형 눈)를 tags 로 뽑는다. 사진 태그는 축종마다 따로라 고양이면 고양이 코드만,
   아니면(개·축종 없음) 강아지 코드만 남긴다. 나머지는 v3 와 같다.
 
+v4 에서 바꾼 것 (12-03, 검색 탭 기준):
+- 화면이 지금 검색 탭(dog·cat)을 함께 보낸다. 문장에 축종이 없으면 탭의 축종으로 사진 태그·품종·크기를 고른다
+  (v4 는 축종 없는 '털 긴 아이'를 고양이 탭에서도 강아지 코드로 뽑았다). 모델에게는 문장 앞에 '[검색 탭: 고양이]' 줄로 알린다.
+- species 칸은 그대로 문장에 적힌 축종만 담는다. 값이 있으면 화면이 그 탭으로 옮긴다.
+
 모델은 OpenRouter 의 Claude Haiku 5.5, 공급자 anthropic 고정(대체 공급자 없음, require_parameters)이고 응답은 JSON 스키마로
 강제한다(구조화 출력). 이 모델은 temperature 등 샘플링 값을 기본값 밖으로 보내면 거절하므로 보내지 않는다. 그래서 재현용
 버전은 질문지(PROMPT_VERSION)·모델·공급자·effort(지금은 모델 기본값)로 남긴다. 모델 답은 그대로 믿지 않고 아래 표의 값과 다시 맞춰 보고
@@ -41,7 +46,7 @@ from rebom.tagging import breed_tags
 
 log = logging.getLogger(__name__)
 
-PROMPT_VERSION = "query-rewrite-v4"
+PROMPT_VERSION = "query-rewrite-v5"
 MODEL = "anthropic/claude-haiku-5.5"
 PROVIDER = "anthropic"
 EFFORT = None  # OpenRouter 가 Anthropic 에 effort 를 어떻게 넘기는지 실제 호출로 확인하기 전까지 보내지 않는다(모델 기본값)
@@ -127,12 +132,10 @@ SCHEMA = {
     },
 }
 
-SYSTEM = f"""유기동물 입양 검색창에 사용자가 쓴 문장을 검색 조건, 감점할 것, 남은 문장으로 나눈다.
-남은 문장은 공고 카드와 임베딩 유사도로 비교된다. 카드에는 이런 말이 쓰여 있다:
-{", ".join(CARD_WORDS)}, 성격 태그({", ".join(PERSONALITY_WORDS)}), 공고 털색 원문(크림·베이지 등), 특징 글.
-
-조건 (문장에 분명히 적힌 것만. 짐작하지 않는다. 없으면 null 이나 빈 목록):
-- species: 강아지·개·견·멍멍이 → dog, 고양이·냥이·묘 → cat
+# 조건·부정문·넓히기·rest_text 규칙. 챗봇 의도 분류(chat/router.py chat-route-v1)도 같이 쓴다.
+# 나눠도 SYSTEM(query-rewrite-v5) 글자는 그대로다(tests/test_chat_router.py 가 해시로 확인)
+CONDITION_RULES = f"""조건 (문장에 분명히 적힌 것만. 짐작하지 않는다. 없으면 null 이나 빈 목록):
+- species: 강아지·개·견·멍멍이 → dog, 고양이·냥이·묘 → cat. 문장에 적힌 축종만. '[검색 탭: …]' 줄의 축종은 넣지 않는다
 - regions: 시·도 이름. 시·군·구가 나오면 그 시·도로 (예: 수원 → 경기, 해운대 → 부산)
 - sex: 수컷·남자아이 → M, 암컷·여자아이 → F
 - neuter: 중성화된·중성화 완료 → Y, 중성화 안 된 → N
@@ -147,7 +150,8 @@ SYSTEM = f"""유기동물 입양 검색창에 사용자가 쓴 문장을 검색 
   - 갈색계열: 베이지, 초코, 쵸코, 초콜릿, 고동
   - 노랑계열: 살구, 치즈, 골드, 금색, 인절미, 호피, 브린들, 겨자, 레몬
   - 회색계열: 실버
-- tags: 사진으로 본 생김새. species 가 cat 이면 고양이 코드만, 아니면 강아지 코드만 쓴다.
+- 축종 기준: species 가 있으면 그 축종, 없으면 '[검색 탭: …]' 줄의 축종(줄이 없으면 강아지)으로 size·breeds·tags 를 고른다.
+- tags: 사진으로 본 생김새. 위 축종 기준이 고양이면 고양이 코드만, 아니면 강아지 코드만 쓴다.
   - 강아지 생김새: fur.fluffy 복슬복슬·장모, fur.short 짧은 털, ear.drop 늘어진 귀, ear.semi 반쯤 선 귀, ear.prick 선 귀·쫑긋,
     eye.round 둥근 눈, eye.sharp 날카로운 눈매
   - 고양이 생김새: cat_fur.long 장모·긴 털, cat_fur.short 단모·짧은 털, cat_eye.round 둥근 눈,
@@ -180,6 +184,12 @@ rest_text: 조건으로 뽑은 말을 지우고, 부정문·두루뭉술한 말�
 - 원래 표현을 최대한 살리고 쉼표·조사만 다듬는다. 남는 말이 없으면 빈 문자열.
 """
 
+SYSTEM = f"""유기동물 입양 검색창에 사용자가 쓴 문장을 검색 조건, 감점할 것, 남은 문장으로 나눈다.
+남은 문장은 공고 카드와 임베딩 유사도로 비교된다. 카드에는 이런 말이 쓰여 있다:
+{", ".join(CARD_WORDS)}, 성격 태그({", ".join(PERSONALITY_WORDS)}), 공고 털색 원문(크림·베이지 등), 특징 글.
+
+""" + CONDITION_RULES
+
 
 def _norm_breed(name: str | None, species: str | None, cat_breeds: Collection[str]) -> str | None:
     if not name or not name.strip():
@@ -193,15 +203,26 @@ def _norm_breed(name: str | None, species: str | None, cat_breeds: Collection[st
     return name.strip() if name.strip() in cat_breeds else None
 
 
-def normalize(answer: dict, cat_breeds: Collection[str] = ()) -> Rewrite:
-    """모델 답 → 표 안의 값만 남긴 Rewrite. 모양이 틀리면 ValueError."""
+TAB_WORD = {"dog": "강아지", "cat": "고양이"}
+
+
+def prompt_of(text: str, tab: str | None) -> str:
+    """모델에 보낼 사용자 말. 검색 탭이 있으면 문장 앞에 한 줄로 알린다."""
+    text = text.strip()
+    return f"[검색 탭: {TAB_WORD[tab]}]\n{text}" if tab in TAB_WORD else text
+
+
+def normalize(answer: dict, cat_breeds: Collection[str] = (), tab: str | None = None) -> Rewrite:
+    """모델 답 → 표 안의 값만 남긴 Rewrite. 모양이 틀리면 ValueError.
+    tab: 지금 검색 탭. 문장에 축종이 없으면(species null) 이 축종으로 품종·크기·사진 태그를 거른다."""
     if not isinstance(answer, dict) or not isinstance(answer.get("rest_text"), str):
         raise ValueError("rest_text 없음")
     pick = lambda v, allowed: v if v in allowed else None  # noqa: E731
     many = lambda v, allowed: tuple(dict.fromkeys(x for x in (v or ()) if x in allowed))  # noqa: E731
     species = pick(answer.get("species"), ("dog", "cat"))
+    kind = species or pick(tab, ("dog", "cat"))  # 조건을 고를 축종: 문장 > 탭
     names = answer.get("breeds") or ()
-    breeds = tuple(dict.fromkeys(b for b in (_norm_breed(n, species, cat_breeds) for n in names if isinstance(n, str)) if b))
+    breeds = tuple(dict.fromkeys(b for b in (_norm_breed(n, kind, cat_breeds) for n in names if isinstance(n, str)) if b))
     rest = " ".join(answer["rest_text"].split())
     colors = list(many(answer.get("colors"), COLOR_GROUPS))
     for word, family in SHADE_FAMILY.items():  # 남은 문장의 구체 색: 계열이 빠졌거나 '기타'로 잡혔으면 표대로 고친다
@@ -212,10 +233,10 @@ def normalize(answer: dict, cat_breeds: Collection[str] = ()) -> Rewrite:
         regions=many(answer.get("regions"), SIDO),
         sex=pick(answer.get("sex"), ("M", "F")),
         neuter=pick(answer.get("neuter"), ("Y", "N")),
-        size=pick(answer.get("size"), SIZES) if species != "cat" else None,
+        size=pick(answer.get("size"), SIZES) if kind != "cat" else None,
         breed=breeds[0] if breeds else None,
         colors=tuple(colors),
-        tags=many(answer.get("tags"), CAT_TAGS if species == "cat" else DOG_TAGS),
+        tags=many(answer.get("tags"), CAT_TAGS if kind == "cat" else DOG_TAGS),
         breeds=breeds,
         breed_mode=(pick(answer.get("breed_mode"), ("exact", "similar")) or "similar") if breeds else None,
         exclude=tuple(dict.fromkeys(str(x).strip() for x in (answer.get("exclude") or ()) if str(x).strip()))[:5],
@@ -246,13 +267,13 @@ class QueryRewriter:
                 return None
         return self._chat
 
-    def rewrite(self, text: str, cat_breeds: Collection[str] = ()) -> Rewrite:
+    def rewrite(self, text: str, cat_breeds: Collection[str] = (), tab: str | None = None) -> Rewrite:
         if not text or not text.strip():
             return fallback("", "empty")
         chat = self._client()
         if chat is None:
             return fallback(text, "no_key")
-        req = ChatRequest(model=MODEL, provider=PROVIDER, system=SYSTEM, prompt=text.strip(), schema=SCHEMA,
+        req = ChatRequest(model=MODEL, provider=PROVIDER, system=SYSTEM, prompt=prompt_of(text, tab), schema=SCHEMA,
                           schema_name="query_rewrite", reasoning_effort=EFFORT)
         try:
             result = chat(req)
@@ -260,7 +281,7 @@ class QueryRewriter:
             log.warning("Query Rewrite 호출 실패(%s): %s", type(exc).__name__, exc)
             return fallback(text, "model_error")
         try:
-            out = normalize(result.json(), cat_breeds)
+            out = normalize(result.json(), cat_breeds, tab)
         except (ValueError, TypeError) as exc:
             log.warning("Query Rewrite 답을 읽지 못함: %s", type(exc).__name__)
             return fallback(text, "bad_answer")

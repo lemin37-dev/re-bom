@@ -51,8 +51,11 @@ def test_embedding_counts_sum_all_runs():
 
 
 def test_text_cards_count_only_summary_version():
-    """글 카드 수는 요약 버전(@3)만. 다른 버전 시험 실행은 수에서 빼고 비용에는 넣는다 (12/3)."""
+    """글 카드 수는 운영 버전만. 실행이 더 많은 버전(@3 2번)을 고르고, 끼어든 시험 실행(@4 1번)은 수에서 빼고 비용에는 넣는다 (12/3)."""
     f = facts()
+    for st in f["ops"]["stages"]:
+        if st["stage"] == "gold_text_embedding":
+            st["stats"]["version"] = "text_embedding@3"
     f["ops"]["stages"].append({"stage": "gold_text_embedding", "started_at": "c", "output_count": 6200,
                                "stats": {"version": "text_embedding@4", "cost_usd": 0.05}})
     text = ds.build(f, now=NOW)
@@ -170,7 +173,7 @@ def test_no_run_today_goes_top():
 
 
 def test_monday_adds_weekend_items_with_day_tag():
-    """월요일엔 토·일 실행의 확인할 것·확인 필요를 [토]·[일] 을 붙여 앞에 (12/3: 서버가 주말 낮에 꺼짐)."""
+    """월요일엔 토·일 실행의 확인 필요만 [토]·[일] 을 붙여 앞에 (12/3: 서버가 주말 낮에 꺼짐, 12/4: 확인할 것은 빼기)."""
     sat = datetime(2026, 12, 5, 9, 0, tzinfo=ds.KST)
     sun = datetime(2026, 12, 6, 9, 0, tzinfo=ds.KST)
     mon = datetime(2026, 12, 7, 9, 20, tzinfo=ds.KST)
@@ -178,7 +181,7 @@ def test_monday_adds_weekend_items_with_day_tag():
     weekend = ds.weekend_parts([(sat, sat_facts), (sun, None)])
     text = ds.build(facts(run_id="20261207T030010-bbbbbb"), now=mon, weekend=weekend)
     assert "🚨 *확인 필요*" in text and "• [일] 수집 실행 없음 → Airflow rescue_ingest" in text
-    assert "• [토] 수집 2025-08-07: 12건 중 11건 받음" in text
+    assert "[토] 수집 2025-08-07" not in text  # 주말 확인할 것은 가져오지 않음 (12/4 안 ②)
     assert "[토] 오늘 수집 실행 없음" not in text  # 토요일 실행은 토요일 기준으로 판단
 
 
@@ -187,7 +190,7 @@ def test_monday_quiet_weekend_says_none():
     f["ops"]["failures"] = []
     f["ops"]["stages"][1]["stats"]["counts"].update(failed=0, stored=89)
     text = ds.build(f, now=NOW, weekend=([], []))
-    assert "• 주말(토·일) 확인할 것 없음" in text
+    assert "• 주말(토·일) 확인 필요 없음" in text
 
 
 def test_airflow_failed_goes_top_and_retried_to_check():
@@ -219,3 +222,94 @@ def test_photo_failures_show_reasons():
     fails.append({"stage": "photo", "bronze_run_id": "old", "reason_code": "not_found"})
     assert _photo_reasons({"ops": {"failures": fails}}, "r") == " (404 3 · 포기 1)"
     assert _photo_reasons({"ops": {"failures": []}}, "r") == ""
+
+
+def test_blocks_table_and_color_bars():
+    """Block Kit: 확인 필요 = 빨강, 매일 보는 것 = 표, 확인할 것 = 노랑 (12/3 시험 전송으로 웹훅 동작 확인)."""
+    t = {"dag": "photo_tags", "task": "tag_photos", "run": "r1", "start": "2026-12-02T18:24:59Z", "state": "failed", "try": 1}
+    b = ds.blocks(facts(airflow={"total": 40, "failed": [t], "retried": []}), now=NOW)
+    assert b["blocks"][0]["text"]["text"].startswith("⚠️ 하루 요약 12/03 04:00 KST")
+    red, daily, check = b["attachments"]
+    assert red["color"] == ds.RED and "photo_tags › tag_photos" in red["blocks"][0]["text"]["text"]
+    rows = daily["blocks"][1]["rows"]
+    assert daily["blocks"][1]["type"] == "table" and [c["text"] for c in rows[0]][1:] == ["단계", "결과"]
+    assert any(r[1]["text"] == "Airflow 실행" and r[0]["text"] == "⚠️" for r in rows)
+    assert daily["color"] == ds.YELLOW  # ⚠️ 줄이 있음
+    assert check["color"] == ds.YELLOW and check["blocks"][0]["text"]["text"].startswith("*🔎 오늘 확인할 것")
+
+
+def test_blocks_quiet_day_has_no_red_bar():
+    f = facts(photo_tags={"targets": 10}, events={}, coverage={"protecting": 18617, "missing_vector": 0})
+    f["ops"]["failures"] = []
+    f["ops"]["stages"][1]["stats"]["counts"].update(failed=0, stored=89)
+    b = ds.blocks(f, now=NOW)
+    assert [a["color"] for a in b["attachments"]] == [ds.GREEN, ds.GREEN]
+
+
+def test_deliver_falls_back_to_text_when_blocks_rejected():
+    calls = []
+
+    def send(url, text, extra=None):
+        calls.append(bool(extra))
+        return not extra  # Block Kit 거절
+    assert ds.deliver("u", "첫 줄\n나머지", {"blocks": []}, send) is True
+    assert calls == [True, False]
+    calls.clear()
+    assert ds.deliver("u", "글", None, send) is True and calls == [False]
+
+
+def test_check_items_split_title_and_hint_and_group_gaps():
+    """확인할 것은 굵은 제목 + 회색 안내 줄, 수집 1건 차이는 날짜를 묶어 한 항목 (12/3 안 1)."""
+    items = ds._check_items([
+        "• 수집 2023-02-11: 2건 중 1건 받음 (1건 차이, null 레코드 추정) → Airflow rescue_ingest › rescue_incremental",
+        "• 수집 2025-08-07: 12건 중 11건 받음 (1건 차이, null 레코드 추정) → Airflow rescue_ingest › rescue_incremental",
+        "• Silver: 보류 공고 1건 → Airflow rescue_ingest › generate_ingest_events",
+        "• 재시도 후 성공 1: a › b (12/03 03:24) → 결과는 정상. 여러 개가 같은 시각이면 스케줄러 재시작 의심",
+    ])
+    assert items[0] == ("*수집* 1건 차이 2일 (null 레코드 추정)", "2023-02-11 · 2025-08-07 → rescue_ingest › rescue_incremental")
+    assert ("*Silver* 보류 공고 1건", "→ rescue_ingest › generate_ingest_events") in items
+    assert ("*재시도 후 성공 1* a › b (12/03 03:24)", "결과는 정상. 여러 개가 같은 시각이면 스케줄러 재시작 의심") in items
+    blocks = ds._check_blocks(items)
+    assert [b["type"] for b in blocks] == ["section", "context"] * 3
+
+
+def test_openrouter_line_and_near_limit_check():
+    keys = [{"name": "tag-img", "usage": 46.0, "limit": 50.0}, {"name": "embed", "usage": 0.5, "limit": 20.0},
+            {"name": "search-llm", "usage": 0.004, "limit": None}]
+    text = ds.build(facts(openrouter=keys), now=NOW)
+    assert "⚠️ *OpenRouter 키*  합계 $46.50 · 최고 tag-img 92% ($46.00/$50)" in text
+    assert "• OpenRouter: tag-img 키 한도의 92% ($46.00/$50) → OpenRouter Keys 화면에서 한도 올리거나 사용 확인" in text
+    quiet = ds.build(facts(openrouter=keys[1:]), now=NOW)
+    assert "✅ *OpenRouter 키*" in quiet and "• OpenRouter:" not in quiet
+
+
+def test_text_version_follows_ops_not_constant():
+    """12/4: after_tagging 이 @4 로 바뀌었는데 요약이 @3 을 봐서 '임베딩 실행 기록 없음'. ops 에 남은 버전을 따른다."""
+    f = facts()
+    f["ops"]["stages"] = [s for s in f["ops"]["stages"] if s["stage"] != "gold_text_embedding"]
+    f["ops"]["stages"].append({"stage": "gold_text_embedding", "started_at": "2026-12-03T18:29", "output_count": 189,
+                               "stats": {"version": "text_embedding@5", "cost_usd": 0.01}})
+    assert ds.text_version(f) == "text_embedding@5"
+    text = ds.build(f, now=NOW)
+    assert "오늘 바뀐 카드 189" in text and "(@5)" in text and "임베딩 실행 기록 없음" not in text
+    f["ops"]["stages"] = [s for s in f["ops"]["stages"] if s["stage"] != "gold_text_embedding"]
+    assert ds.text_version(f) == ds.TEXT_EMBEDDING_VERSION
+
+
+def test_manual_failure_goes_to_check_not_top():
+    t = {"dag": "photo_tags", "task": "select_targets", "run": "manual__2026-12-03T04:35", "start": "2026-12-03T04:35:33Z",
+         "state": "failed", "try": 1}
+    text = ds.build(facts(airflow={"total": 34, "failed": [], "manual_failed": [t], "retried": []}), now=NOW)
+    assert "🚨" not in text.split("📋")[0]
+    assert "✅ *Airflow 실행*  task 34 · 실패 0 · 재시도 후 성공 0 · 손 실행 실패 1" in text
+    assert "• 손 실행 실패: photo_tags › select_targets (12/03 13:35)" in text
+
+
+def test_vector_missing_by_kind_warns_only_card_species():
+    """12/4: @4 는 개만 대상. 고양이·기타 벡터 없음은 수만 보이고 경고는 개만."""
+    cov = {"protecting": 18512, "missing_vector": 0,
+           "by_kind": {"고양이": {"total": 2838, "missing": 2838}, "개": {"total": 15456, "missing": 0},
+                       "기타": {"total": 218, "missing": 218}}}
+    text = ds.build(facts(coverage=cov), now=NOW)
+    assert "벡터 없음 개 0/15,456 · 고양이 2,838/2,838 · 기타 218/218" in text
+    assert "• 글 벡터:" not in text

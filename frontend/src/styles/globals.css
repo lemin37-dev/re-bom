@@ -35,6 +35,7 @@
 @import './components.css';
 @import './tag-search.css';
 @import './rank-debug.css'; /* dev 모드 순위 근거 */
+@import './chat.css'; /* 챗봇 버튼·패널 (components/chat) */
 @import './responsive.css';
 
 /* 운영 모니터링 (/ops). .ops 범위 안에서만 */

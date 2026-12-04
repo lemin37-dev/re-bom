@@ -258,14 +258,24 @@ def delete_tags(conn, keys: Iterable[tuple]) -> int:
 
 # ---- 글 벡터 -----------------------------------------------------------------------------------------------------
 
-def existing_text_vectors(conn, version: str) -> dict[str, str]:
-    rows = conn.execute("SELECT desertion_no, text_sha256 FROM text_embedding WHERE version = %s", (version,))
+def has_card_text(conn) -> bool:
+    """011(카드 본문 card_text)이 적용됐는지. 적용 전에도 글 벡터 동기화가 예전처럼 돌게 한다."""
+    return conn.execute("SELECT 1 FROM information_schema.columns WHERE table_schema = current_schema() "
+                        "AND table_name = 'text_embedding' AND column_name = 'card_text'").fetchone() is not None
+
+
+def existing_text_vectors(conn, version: str, card_text: bool = False) -> dict[str, str | None]:
+    """공고 → text_sha256. card_text 가 있는 DB 에서는 본문이 빈 행을 None 으로 돌려 다시 쓰게 한다(011 적용 뒤 첫 실행)."""
+    sha = "CASE WHEN card_text IS NULL THEN NULL ELSE text_sha256 END" if card_text else "text_sha256"
+    rows = conn.execute(f"SELECT desertion_no, {sha} FROM text_embedding WHERE version = %s", (version,))
     return {r[0]: r[1] for r in rows}
 
 
-def upsert_text_vectors(conn, rows: Sequence[Mapping[str, Any]]) -> int:
+def upsert_text_vectors(conn, rows: Sequence[Mapping[str, Any]], card_text: bool = False) -> int:
     rows = [{**r, "embedding": to_vector_literal(r["embedding"])} for r in rows]
     cols = ("desertion_no", "version", "text_sha256", "embedding")  # text_kind·gold_run_id 는 010 에서 뺌
+    if card_text:
+        cols += ("card_text",)  # 011: 공고 카드의 한 줄 소개
     return _upsert(conn, "text_embedding", cols, ("desertion_no", "version"), rows,
                    casts={"embedding": "::vector"}, extra_set="embedded_at = now()")
 

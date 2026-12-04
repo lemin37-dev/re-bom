@@ -608,9 +608,10 @@ python -m rebom.tagging.run_text_tags select --profile <프로필> --run-id <id>
 **표 (영역별)**
 
 - 공고 화면: `service_notice`(공고당 1행, 보호자 실명 없음), `service_notice_photo`(사진 칸당 1행), `service_notice_tag`(태그 1개 = 1행, 활성 버전·현재 입력만) — `003_service_tables.sql`
-- 검색 벡터: `image_embedding`, `text_embedding` — `004_vector_tables_v01.sql` 에서 지우고 v0.1 모양으로 다시 만듦(키에 `version`, 서비스 표로 외래키). `006` 에서 version 으로 정해지는 칼럼(`model`, `model_key`, `template_version`, `tag_versions`)을 뺌, `007` 에서 사진 벡터의 `photo_run_id` 도 뺌, `010`(11/30 결정)에서 검색에 안 쓰는 추적 칸(사진 `s3_key`·`photo_version`·`gold_run_id`, 글 `text_kind`·`gold_run_id`)을 뺌: 실행 설정은 Gold 레지스트리의 `task@N` 설정에만 두고, 행에는 키·`version`·입력 해시(사진 `sha256`, 글 `text_sha256`)·벡터만 둡니다. 모델 실행은 입력 해시·`version` 으로 Gold 결과 행을 찾아 그 `gold_run_id` 로, 원천 실행은 `service_notice_photo.silver_publish_seq` → 발행 기록으로 추적합니다. 글 벡터 키는 `(desertion_no, version)`. Gold `prompt_version`(글 임베딩에서는 카드 템플릿)은 RDS 로 옮기지 않습니다. **[결정, 11/25]** RDS 기존 데이터는 비우고 S3 동기화를 처음부터 하며, 사진 HNSW `image_embedding_hnsw_cos` 도 지움. v0.1 은 인덱스 없이 전체 비교, 실측 뒤 v0.2 에서 HNSW 도입 검토
+- 검색 벡터: `image_embedding`, `text_embedding` — `004_vector_tables_v01.sql` 에서 지우고 v0.1 모양으로 다시 만듦(키에 `version`, 서비스 표로 외래키). `006` 에서 version 으로 정해지는 칼럼(`model`, `model_key`, `template_version`, `tag_versions`)을 뺌, `007` 에서 사진 벡터의 `photo_run_id` 도 뺌, `010`(11/30 결정)에서 검색에 안 쓰는 추적 칸(사진 `s3_key`·`photo_version`·`gold_run_id`, 글 `text_kind`·`gold_run_id`)을 뺌, `011`(12/3)에서 글 카드 본문 `card_text` 를 더함(한 줄 소개): 실행 설정은 Gold 레지스트리의 `task@N` 설정에만 두고, 행에는 키·`version`·입력 해시(사진 `sha256`, 글 `text_sha256`)·벡터만 둡니다. 모델 실행은 입력 해시·`version` 으로 Gold 결과 행을 찾아 그 `gold_run_id` 로, 원천 실행은 `service_notice_photo.silver_publish_seq` → 발행 기록으로 추적합니다. 글 벡터 키는 `(desertion_no, version)`. Gold `prompt_version`(글 임베딩에서는 카드 템플릿)은 RDS 로 옮기지 않습니다. **[결정, 11/25]** RDS 기존 데이터는 비우고 S3 동기화를 처음부터 하며, 사진 HNSW `image_embedding_hnsw_cos` 도 지움. v0.1 은 인덱스 없이 전체 비교, 실측 뒤 v0.2 에서 HNSW 도입 검토
 - 운영: `active_version`(작업별 활성 버전, 전환은 사람), `sync_state`(동기화 경로별 마지막 반영 완료본) — `003_service_tables.sql`, `schema_migrations`(마이그레이션 적용 기록) — `005_schema_migrations.sql`
 - 운영 기록: `ops_run_summary`(실행·단계별 요약), `ops_failure`(실패 대상 1건 = 1행), `ops_schema_snapshot`(Silver·Gold 표 구조 지문) — `008_ops_records.sql`, 원인 코드 추가 `009_ops_reason_codes.sql`, 16.3
+- 챗봇 대화 기록: `chat_session`·`chat_turn`·`chat_event` — `012_chat_log.sql`(스키마 v0.6 = 001~012), 17절
 
 ### 16.1 S3 → RDS 동기화 [v0.1, 2026-11-25]
 
@@ -629,7 +630,7 @@ python -m rebom.tagging.run_text_tags select --profile <프로필> --run-id <id>
 - **사진**: Silver 현재 사진 중 sha256·표시 키가 있는 칸만. Silver 에 그 공고가 있는데 칸이 없거나 비었으면(emptied) RDS 칸을 지운다(벡터는 외래키로 같이 지워짐). Silver 에 공고 자체가 없으면 RDS 칸을 그대로 둔다(종료 공고의 마지막 사진 유지). RDS 에 공고가 없으면 넣지 않는다(외래키).
 - **사진 벡터**: 활성 `image_embedding` 버전의 Gold 벡터 중 sha256 이 지금 칸 사진과 같은 것만. 사진이 바뀌었는데 새 벡터가 아직 없으면 옛 벡터 행을 지워 검색 후보에서 뺀다. 행에는 `sha256`·`version`·벡터만 쓴다(010).
 - **태그**: 사진 태그는 공고 대표 사진(RDS 사진 칸 중 가장 작은 칸)의 sha256 과 같은 `subject_key`, 글 태그는 그 공고·작업의 처리 기록 중 가장 늦은 행이 `OK`·`NO_RESULT` 일 때 그 `input_hash` 와 같은 `source_hash`(15.5). 활성에서 빠진 작업의 행은 지운다. `tag_label` 은 `tagging/tag_codes.py`·`text_tags.py` 이름표, 품종은 `breed.` 뒤 이름. 귀염은 검색 태그로 넣지 않는다.
-- **글 벡터**: 활성 `text_embedding` 버전에서 공고마다 `gold_updated_at` 이 가장 늦은 행.
+- **글 벡터**: 활성 `text_embedding` 버전에서 공고마다 `gold_updated_at` 이 가장 늦은 행. 카드 본문(Gold `input_text`, 가린 글)도 `card_text` 에 함께 넣는다(011, 2026-12-03). 검색 API 는 이 글을 공고의 한 줄 소개 `intro` 로 내보내고, 비어 있으면 화면은 `specialMark` 를 보인다. 해시가 같아도 `card_text` 가 비어 있으면 다시 쓴다(011 적용 뒤 첫 실행이 기존 행을 채움). 011 을 적용하기 전에는 칸이 없으므로 예전처럼 해시·벡터만 쓴다.
 - **활성 버전**: RDS `active_version` 을 시작할 때 읽고, `config_hash` 가 Gold 레지스트리(`--gold-env`)의 값과 다르면 멈춘다. 없는 작업은 건너뛴다(사진 칸·공고는 반영). Gold 행의 `version` 칸이 빈 옛 행은 레지스트리 설정의 옛 키(모델·`prompt_version`)로 읽는다(13.6, 끄려면 `--no-legacy`). RDS 행의 `version` 에는 활성 버전 이름을 넣는다.
 - **환경**: CLI 기본은 test 다. DAG 는 12/1 부터 `--silver-env prod --gold-env prod` 를 준다. `--silver-env` 가 Silver 경로(발행·공고 완료 기록)·보호소 표의 기본값(`storage/silver/environment_config.py`)과 운영 기록 env(`REBOM_OPS_ENV` 가 없을 때)를 정한다. prod 는 `REBOM_SILVER_PROD_ENABLED=1` 이어야 열린다.
 - **DAG**: `rescue_ingest` 의 `sync_notice_status`(Silver 공고 적재 뒤) → `sync_photo_vector`(발행·임베딩·공고 반영 뒤, all_done). Variable `rebom_rds_sync_enabled = true` 일 때만 돈다. 사진 임베딩은 태그를 쓰지 않아 여기서 Silver 발행 뒤 바로 돈다. 글(요약 카드) 임베딩은 카드에 사진·글 태그가 들어가므로 태깅이 모두 끝난 뒤 `dags/after_tagging.py` 가 한다(2026-12-02): `tag_photos`·`tag_texts` 의 Asset(`rebom_gold_photo_tags` & `rebom_gold_text_tags`, 둘 다 갱신돼야)으로 돌아 `embed_text`(`--publish-id latest`)를 하고, 그 뒤 `sync_tag`(그날 새 태그)와 `sync_text_vector` 를 한다. 태깅 전에 돌던 `rescue_ingest` 의 `sync_tag` 는 그날 태그가 아닌 값을 넣어 뺐다(2026-12-03). 발행은 모두 가장 큰 순번의 READY 발행(동기화는 `--publish-id` 없이 같은 규칙)이고, 같은 순번이면 다시 적용으로 끝난다. 글 임베딩이 실패한 날은 `sync_tag`·`sync_text_vector` 가 돌지 않는다. `sync_tag` 는 `photo_vector` 가 그 순번까지 반영돼 있지 않으면 실패한다. RDS 쓰기는 같은 Variable 로 켜고, 꺼져 있어도 Gold 글 임베딩은 돈다. 태깅 하나가 실패한 날은 돌지 않으므로(다음 날 둘 다 끝나면 돎) 급하면 손으로 실행한다. 예전 `load_photo_embeddings` 는 뺐다(`embedding/store.py`·`cli load` 는 v0.1 표와 맞지 않아 쓰지 않음, 코드는 담당자 리뷰 뒤 정리).
@@ -755,12 +756,15 @@ python -m rebom.serving.sync activate --version text_embedding@4 --by <이름> -
 - **털색** `GET /animals?color=흰색계열,갈색계열`: `service_notice.color_tag`(공고 `colorCd` 를 정제 단계 `cleaning/color.py` 가 파싱한 계열 배열)와 하나라도 겹치면 남긴다. 값은 `흰색계열·검정계열·갈색계열·노랑계열·회색계열·기타`(DBML `color_group`), 밖이면 422. sample 모드는 같은 파서로 `colorCd` 를 읽는다.
 - **털·귀·눈매** `GET /animals?tags=`: 사진 태그(`serving/tags.py` `TAG_SETS`). 고양이 세트는 털(`cat_fur.*`)·눈매(`cat_eye.*`) 두 범주이고 둘 다 `exclusive` 다(2026-12-03 사용자 결정. 지시서는 눈매 정확도가 70% 중반이라 `exclusive` 가 아닌 쪽을 제안했으나 개와 같게 둠). 범주가 모두 `exclusive` 라 고른 범주에 다른 태그가 붙은 아이는 빼고, 그 범주 태그가 없는 아이는 남긴다. 같은 범주 안은 하나라도 맞으면 맞음. 남은 아이는 모두 맞음(`all`) → 일부 맞음(`some`) → 정보 없음(`unknown`) 순으로 앞에 둔다. 이전(11/23)에는 털만 뺐고 귀·눈매는 순서만 정했다.
 - 무늬(`color_pattern`)는 필터로 만들지 않는다(1절).
+- **검색 탭 [2026-12-03]**: `species`(검색 탭)를 주면 그 축종의 태그만 받는다. 다른 축종의 태그(고양이 탭의 `fur.fluffy`, 강아지 탭의 `cat_fur.long`)나 태그 세트가 없는 `etc` 의 태그는 422. `species` 없이(보호센터 보기) 찾으면 모든 태그를 받고 다른 축종 아이는 정보 없음(`unknown`)으로 남는다.
+- **벡터 유사도 범위 [2026-12-03]**: 글·사진·부정(`exclude`) 질의 벡터의 거리는 보호중 공고, `species` 가 있으면 그 축종 공고의 벡터와만 잰다(`db_repository.vector_join`). 기본 노출 임계치(최고 유사도 − 0.03)도 그 축종 안의 최고값 기준이다.
 
 ### 16.7 검색 API Query Rewrite [2026-12-01, 11/30 작업 지시서 작업 4]
 
-`GET /query/rewrite?text=` 가 검색창 문장을 필터 조건과 남은 문장(`restText`)으로 나눈다(`serving/query_rewrite.py`). 화면은 뽑힌 조건을 탭·조건 칩·사진 태그에 넣고(사용자가 보고 지울 수 있음) 남은 문장으로 `GET /animals?text=` 를 부른다. 남은 문장이 비면 조건만으로 찾는다.
+`GET /query/rewrite?text=&species=` 가 검색창 문장을 필터 조건과 남은 문장(`restText`)으로 나눈다(`serving/query_rewrite.py`). 화면은 뽑힌 조건을 탭·조건 칩·사진 태그에 넣고(사용자가 보고 지울 수 있음) 남은 문장으로 `GET /animals?text=` 를 부른다. 남은 문장이 비면 조건만으로 찾는다.
 
 - **뽑는 조건**: 필터 결정표 항목만(12/1 결정). `species`(dog·cat), `regions`(시·도), `sex`(M·F), `neuter`(Y·N), `size`(small·medium·large, 개만), `breeds`(강아지 62종 + 별칭 정규화, 고양이는 보호중 공고 품종 원문, `breed` = 첫 품종), `colors`(털색 계열), `tags`(사진 태그. 개는 털·귀·눈매, 고양이는 털·눈매 `cat_*` 코드. 축종이 cat 이면 고양이 코드만, 아니면 개 코드만 남김, v3), `exclude`(원하지 않는 것). 나이·성격·건강·생활환경·'귀염'은 뽑지 않고 남은 문장에 둔다. 목록 밖 값은 버린다.
+- **v5 [2026-12-03, `query-rewrite-v5`]**: 화면이 지금 검색 탭(`species=dog|cat`)을 함께 보낸다. 문장에 축종이 없으면 탭의 축종으로 사진 태그·품종·크기를 고른다(v4 는 고양이 탭의 '털 긴 아이'를 강아지 코드로 뽑아 화면이 버렸다). 모델에는 문장 앞 `[검색 탭: 고양이]` 줄로 알린다. 응답 `conditions.species` 는 문장에 적힌 축종만이고, 값이 있으면 화면이 그 탭으로 옮긴다.
 - **v4 [2026-12-03, `query-rewrite-v4`]**: 고양이 사진 태그(장모·단모·둥근 눈·아몬드형 눈)를 `tags` 로 뽑는다. 질문지 태그 설명을 강아지·고양이로 나눴고 나머지는 v3 와 같다.
 - **v3 [2026-12-03, `query-rewrite-v3`, PR #142]**: 글 카드 A4(`text_embedding@4`)와 짝. 부정문은 지우지 않고 긍정 표현으로 남은 문장에 둔다(대상 없는 건강 부정은 '건강한'만, 대상 있는 부정은 긍정 말 + `exclude`). 두루뭉술한 말은 A4 카드에 있는 말로만 넓힌다. 크기는 직접 말했을 때만 뽑는다. 바꾼 말은 `changes`(from·to·kind)로 남긴다. 자세한 규칙은 `serving/query_rewrite.py` 머리말.
 - **v2 [2026-12-01, `query-rewrite-v2`]**: 실측(`docs/search_threshold_v0.2_20261201.md`)에서 v1 의 문제를 고쳤다.
@@ -769,6 +773,37 @@ python -m rebom.serving.sync activate --version text_embedding@4 --by <이름> -
   - 부정 `exclude`: '피부병 없이' → 피부병. 남은 문장에서 빼고, 화면이 `GET /animals?exclude=` 로 보내 순위를 내린다(16.2).
   - 뽑은 조건의 말(지역의 '~에 사는' 포함)은 남은 문장에서 지운다.
 - **사진이 있을 때 [2026-12-01 결정]**: 생김새(품종·털색·털·귀·눈매)는 사진이 대신 본다. 화면은 문장에서 뽑혀도 이 조건을 넣지 않고, 조건 창·태그에서도 고를 수 없게 한다. 일반 조건(지역·성별·중성화·크기)만 쓴다.
-- **모델**: OpenRouter `anthropic/claude-haiku-5.5`, 공급자 `anthropic` 고정(`allow_fallbacks: false`, `require_parameters: true`), 응답은 JSON 스키마 강제(구조화 출력, 모든 칸 필수·`additionalProperties: false`). temperature 등 샘플링 값은 이 모델이 기본값 밖을 거절해 보내지 않고, effort 도 OpenRouter 의 Anthropic 전달 방식을 실제 호출로 확인하기 전까지 보내지 않는다(모델 기본값). 재현용 버전은 응답 `version`(질문지 `query-rewrite-v4`·모델·공급자·effort). 키는 `OPENROUTER_KEY_QUERY_REWRITE` 에 OpenRouter 키 `rebom-search-llm-prod`(검색 LLM 키, 나중의 챗봇도 같이 씀)를 넣는다. 시간 제한 8초, 재시도 없음.
+- **모델**: OpenRouter `anthropic/claude-haiku-5.5`, 공급자 `anthropic` 고정(`allow_fallbacks: false`, `require_parameters: true`), 응답은 JSON 스키마 강제(구조화 출력, 모든 칸 필수·`additionalProperties: false`). temperature 등 샘플링 값은 이 모델이 기본값 밖을 거절해 보내지 않고, effort 도 OpenRouter 의 Anthropic 전달 방식을 실제 호출로 확인하기 전까지 보내지 않는다(모델 기본값). 재현용 버전은 응답 `version`(질문지 `query-rewrite-v5`·모델·공급자·effort). 키는 `OPENROUTER_KEY_QUERY_REWRITE` 에 OpenRouter 키 `rebom-search-llm-prod`(검색 LLM 키, 나중의 챗봇도 같이 씀)를 넣는다. 시간 제한 8초, 재시도 없음.
 - **검색 API 키 나누기 [2026-12-01 결정]**: 검색 LLM(Query Rewrite·챗봇)은 `rebom-search-llm-prod`, 검색 질의 임베딩(이미지·텍스트)은 `rebom-search-embed-prod`. 변수명은 용도 이름으로 둔다(`OPENROUTER_KEY_QUERY_REWRITE`, `OPENROUTER_KEY_SEARCH_EMBED`). 검색 API 의 질의 임베딩(`serving/query_embed.py`)은 `OPENROUTER_KEY_SEARCH_EMBED` 만 쓰고 Gold 임베딩 키(`GEMINI_API_KEY`·Secrets Manager)로 넘어가지 않는다. 배포는 Secret `rebom-search`(`infra/k8s/web/README.md`).
 - **실패**: 키가 없거나 호출 실패·시간 초과·답이 깨지면 200 으로 `source: fallback`, 조건 없이 원문이 `restText` 다. 화면은 원문으로 지금처럼 문장 검색한다.
+
+## 17. 챗봇 대화 기록 [v0.6, 2026-12-04]
+
+검색 화면 옆 챗봇 패널(`POST /chat`, `POST /chat/event`)의 기록이다. 품질 확인(근거 검증에서 버린 문장, LLM 비용·지연)과 퍼널(카드 열기 → 전화 누름)에 쓴다. 화면은 이 표를 다시 읽지 않고, 다음 턴이 직전 턴의 `conditions` 만 읽는다. 마이그레이션 `012_chat_log.sql`, 표·칼럼 설명은 `docs/schema/rds.dbml` 의 `TableGroup chat_log`.
+
+### 17.1 표
+
+| 표 | 1행 | 키 | 지우는 법 |
+|---|---|---|---|
+| `chat_session` | 세션 1개. 화면이 패널을 처음 열 때 만든 UUID(`sessionStorage`, 탭을 닫으면 새 세션) | `session_id` | 17.2 |
+| `chat_turn` | 턴 1개. 사용자 말·의도·이 턴 뒤 조건·남은 문장·보인 카드·검증 뒤 답·버린 문장 수·모델 원래 답·선택 카드·fallback 이유·LLM 호출별 기록·전체 지연 | `(session_id, turn_no)` | 세션과 함께(ON DELETE CASCADE) |
+| `chat_event` | 화면 이벤트 1개(`card_open`·`suggestion_click`·`tel_click`·`panel_close`) | `id` | 세션과 함께(ON DELETE CASCADE) |
+
+- 이름 앞에 `chat_` 를 붙인다(운영 기록 `ops_` 와 같은 방식).
+- 값이 정해진 칸(`entry` panel·detail, `tab` dog·cat, `intent` search·explain·notice·out_of_scope, `fallback_reason` route_error·answer_error·no_evidence·out_of_scope·no_focus·turn_limit, `event`)은 text + CHECK, DBML 에서는 Enum.
+- `entry_desertion_no`·`focus_desertion_no`·`shown_desertion_nos`·`target` 에는 공고 FK 를 걸지 않는다. 공고는 `visible_until` 뒤 지워지지만 대화 기록은 90일 남긴다.
+- `chat_session.turn_count` 가 30 이면 다음 턴은 LLM 을 부르지 않고 고정 문구 + `fallback_reason = turn_limit`(세션당 30턴 상한).
+- `chat_turn.llm` 은 호출마다 `{step, prompt_version, model, provider, prompt_tokens, completion_tokens, cost_usd, latency_ms}` 의 배열(`step` route·answer, `cost_usd` 는 OpenRouter `usage.cost`).
+
+### 17.2 90일 보관
+
+- `started_at` 이 90일 지난 `chat_session` 을 지운다. 턴·이벤트는 CASCADE 로 함께 지워진다. 코드 `src/rebom/serving/chat/retention.py`.
+- Airflow DAG `chat_retention`(매일 03:30 KST, dev 서버 밤 창 02:40~04:00 안)이 검색 API 이미지로 `python -m rebom.serving.chat.retention` 을 부른다. `dags/` 에는 호출만 둔다.
+- 손으로 볼 때는 `python -m rebom.serving.chat.retention --dry-run`(지울 세션 수만 출력). AI 도구는 `--dry-run` 까지만 실행한다.
+- 접속은 검색 API 와 같다: `REBOM_DB_DSN`, 없으면 Secrets Manager `rebom/dev/rebom-db`(`REBOM_DB_HOST`·`REBOM_DB_PORT` 덮어쓰기).
+
+### 17.3 가리는 것
+
+- 사용자 말(`chat_turn.user_text`)의 전화번호는 `[번호]` 로 바꿔 저장한다. 공고 근거(`answer`·`raw_answer`)에 들어가는 특이사항·사회성·건강 원문도 같은 규칙으로 가린다.
+- 보호자 실명(`careOwnerNm`)은 근거에도 기록에도 넣지 않는다(서비스 표 `service_notice` 에 없다).
+- 세션은 화면이 만든 UUID 뿐이다. 로그인·IP·브라우저 정보는 저장하지 않는다.

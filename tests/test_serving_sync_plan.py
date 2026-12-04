@@ -189,3 +189,14 @@ def test_text_vectors_latest_per_notice():
     p = plan.plan_text_vectors({"1", "2"}, gold, {"2": SHA_C}, "text_embedding@3")
     assert [(r["desertion_no"], r["text_sha256"]) for r in p.upserts] == [("1", SHA_B)]
     assert p.unchanged == 1 and p.notes["no_notice"] == 1
+
+
+def test_text_vectors_carry_card_text_and_refill_empty_rows():
+    """011: 카드 본문(Gold input_text)을 card_text 로 넘기고, 해시가 같아도 본문이 빈 RDS 행(None)은 다시 쓴다."""
+    gold = [{"subject_key": "1", "source_hash": SHA_A, "embedding": [1.0], "gold_run_id": "r1", "gold_updated_at": T0,
+             "input_text": "털색 흰색. 성격: 순함. 크기: 소형견."},
+            {"subject_key": "2", "source_hash": SHA_B, "embedding": [2.0], "gold_run_id": "r2", "gold_updated_at": T0,
+             "input_text": "털색 검정색. 크기: 중형견."}]
+    p = plan.plan_text_vectors({"1", "2"}, gold, {"1": None, "2": SHA_B}, "text_embedding@4")
+    assert [(r["desertion_no"], r["card_text"]) for r in p.upserts] == [("1", "털색 흰색. 성격: 순함. 크기: 소형견.")]
+    assert p.unchanged == 1 and p.deletes == []
