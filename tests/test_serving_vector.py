@@ -135,7 +135,9 @@ def test_photo_search_uses_current_photo_slots(app, db):
     sent = app.state.embedder._by_dim[DIM].images[0]
     assert sent[:3] == b"\xff\xd8\xff"  # Gold 와 같은 JPEG 전처리
     sql, args = next(c for c in db.calls if "AS dist" in c[0])
-    assert "p.sha256 = e.sha256" in sql and args[1] == "image_embedding@1"
+    assert args[1] == "image_embedding@1"
+    # 현재 사진 칸은 동기화가 맞춰 둔다. 검색에서 다시 조인하면 행 수 추정이 1행이 되어 nested loop 로 느려진다
+    assert "service_notice_photo" not in sql and "min(e.embedding <=>" in sql
 
 
 @pytest.mark.parametrize("data,msg", [(b"not an image", "사진만"), (_jpeg((255, 255, 255), noise=False), "빈 사진")])
