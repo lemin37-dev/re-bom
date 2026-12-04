@@ -196,3 +196,44 @@ def test_intro_is_active_card_text_after_011(client):
     assert items["1001"]["specialMark"] == "온순함"  # 원문은 그대로 둔다
     assert items["1002"]["intro"] is None and items["1003"]["intro"] is None  # 활성 아닌 버전·카드 없는 고양이
     assert client.get("/animals/1001").json()["intro"] == "털색 갈색. 성격: 순함. 크기: 소형견."
+
+
+def test_normalized_shelter_region(client):
+    address = "\uc804\ub77c\ubd81\ub3c4 \uc804\uc8fc\uc2dc"
+    region = "\uc804\ubd81\ud2b9\ubcc4\uc790\uce58\ub3c4"
+
+    with psycopg.connect(DSN, autocommit=True) as c:
+        c.execute(
+            (MIGRATIONS / "014_service_notice_care_sido.sql").read_text(
+                encoding="utf-8"
+            )
+        )
+        c.execute(
+            "UPDATE service_notice SET care_address = %s, care_sido = %s WHERE care_reg_no = %s",
+            (address, region, "311"),
+        )
+
+    animals = client.get("/animals").json()["items"]
+    item = next(i for i in animals if i["desertionNo"] == "1001")
+
+    assert item["shelter"]["sido"] == region
+    assert item["shelter"]["addr"] == address
+
+    detail = client.get("/animals/1001").json()
+    assert detail["shelter"]["sido"] == region
+
+    shelters = client.get("/shelters").json()["items"]
+    shelter = next(s for s in shelters if s["regNo"] == "311")
+
+    assert shelter["sido"] == region
+    assert shelter["addr"] == address
+
+    with psycopg.connect(DSN, autocommit=True) as c:
+        c.execute(
+            "UPDATE service_notice SET care_sido = NULL WHERE care_reg_no = %s",
+            ("311",),
+        )
+
+    shelters = client.get("/shelters").json()["items"]
+    shelter = next(s for s in shelters if s["regNo"] == "311")
+    assert shelter["sido"] is None

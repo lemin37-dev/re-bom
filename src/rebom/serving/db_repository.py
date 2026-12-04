@@ -36,6 +36,7 @@ NOTICE_FIELDS = (
     "care_address", "synced_at",
 )
 _SELECT = ", ".join(f"n.{c}" for c in NOTICE_FIELDS)
+_SELECT += ", to_jsonb(n)->>'care_sido' AS care_sido, jsonb_exists(to_jsonb(n), 'care_sido') AS care_sido_available"
 # 검색어를 찾는 칸 (sample 모드: specialMark·kindFullNm·colorCd·happenPlace·sfeSoci)
 _TEXT = "concat_ws(' ', n.special_mark, n.breed_full_name_raw, n.color_raw, n.happen_place, n.sfe_soci)"
 
@@ -94,6 +95,7 @@ def to_raw(row: dict[str, Any], photos: Sequence[dict[str, Any]], image_base: st
         "noticeSdt": _ymd(row.get("notice_start_date")), "noticeEdt": _ymd(row.get("notice_end_date")),
         "orgNm": row.get("org_name"), "careRegNo": row.get("care_reg_no"), "careNm": row.get("care_name"),
         "careTel": row.get("care_tel"), "careAddr": row.get("care_address"),
+        **({"_careSido": row.get("care_sido")} if row.get("care_sido_available") else {}),
         "updTm": row["synced_at"].isoformat() if row.get("synced_at") else None,
         "endReason": row.get("closure_reason_code"), "healthChk": row.get("health_chk"),
         "vaccinationChk": row.get("vaccination_chk"), "sfeSoci": row.get("sfe_soci"), "sfeHealth": row.get("sfe_health"),
@@ -384,6 +386,10 @@ class DbRepository:
                 "SELECT n.care_reg_no, min(n.care_name) AS care_name, "
                 "min(n.care_tel) AS care_tel, "
                 "min(n.care_address) AS care_address, "
+                "CASE WHEN count(DISTINCT n.care_address) = 1 "
+                "AND count(DISTINCT to_jsonb(n)->>'care_sido') = 1 "
+                "THEN min(to_jsonb(n)->>'care_sido') END AS care_sido, "
+                "bool_and(jsonb_exists(to_jsonb(n), 'care_sido')) AS care_sido_available, "
                 "count(*) FILTER (WHERE n.status_group = 'PROTECTING') AS protected "
                 f"FROM service_notice n WHERE {VISIBLE} "
                 "AND n.care_reg_no IS NOT NULL GROUP BY n.care_reg_no "
@@ -394,6 +400,7 @@ class DbRepository:
                 "careNm": r["care_name"],
                 "careTel": r["care_tel"],
                 "careAddr": r["care_address"],
+                **({"_careSido": r["care_sido"]} if r["care_sido_available"] else {}),
             }, r["protected"]) for r in rows]
 
         rows = self._rows(
@@ -401,6 +408,10 @@ class DbRepository:
             "SELECT n.care_reg_no, min(n.care_name) AS care_name, "
             "min(n.care_tel) AS care_tel, "
             "min(n.care_address) AS care_address, "
+                "CASE WHEN count(DISTINCT n.care_address) = 1 "
+                "AND count(DISTINCT to_jsonb(n)->>'care_sido') = 1 "
+                "THEN min(to_jsonb(n)->>'care_sido') END AS care_sido, "
+                "bool_and(jsonb_exists(to_jsonb(n), 'care_sido')) AS care_sido_available, "
             "count(*) FILTER (WHERE n.status_group = 'PROTECTING') AS protected "
             f"FROM service_notice n WHERE {VISIBLE} "
             "AND n.care_reg_no IS NOT NULL GROUP BY n.care_reg_no"
@@ -420,6 +431,7 @@ class DbRepository:
                 "careNm": r["care_name"],
                 "careTel": r["care_tel"],
                 "careAddr": r["care_address"],
+                **({"_careSido": r["care_sido"]} if r["care_sido_available"] else {}),
                 "latitude": r["latitude"],
                 "longitude": r["longitude"],
                 "coordinate_status": r["coordinate_status"],
