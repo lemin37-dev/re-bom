@@ -15,6 +15,7 @@ from typing import Callable, Literal
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
+from starlette.concurrency import run_in_threadpool
 
 from rebom.common.config import DataMode, Settings, get_settings
 from rebom.serving.ops_api import build_router, load_catalog
@@ -236,11 +237,18 @@ def create_app(settings: Settings | None = None,
         data = await request.body()
         if not data:
             raise HTTPException(status_code=422, detail="사진이 비어 있습니다.")
-        image = embed(r, "image", request.app.state.embedder.image, data)
-        if text and text.strip() and settings.data_mode == DataMode.DB:
-            words = embed(r, "text", request.app.state.embedder.text, text)
-            return page_of(r, replace(query, vector=words, image_vector=image, neg_vector=negative(r, request, exclude)))
-        return page_of(r, replace(query, vector=image))
+
+        def search() -> AnimalPage:
+            image = embed(r, "image", request.app.state.embedder.image, data)
+            if text and text.strip() and settings.data_mode == DataMode.DB:
+                words = embed(r, "text", request.app.state.embedder.text, text)
+                return page_of(r, replace(query, vector=words, image_vector=image,
+                                          neg_vector=negative(r, request, exclude)))
+            return page_of(r, replace(query, vector=image))
+
+        # 본문을 읽으려고 async 지만 Gemini 호출·DB 질의는 막는 함수다. 이벤트 루프에서 돌리면 사진 검색 하나가
+        # 끝날 때까지 다른 모든 요청이 멈췄다(12-04: 사진 3건 중 목록 0.12초 → 3초). 다른 엔드포인트처럼 스레드에서 돈다
+        return await run_in_threadpool(search)
 
     @app.get("/tags", response_model=TagCatalog, response_model_by_alias=True)
     def list_tags(

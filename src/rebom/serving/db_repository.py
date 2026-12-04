@@ -15,7 +15,6 @@
 """
 from __future__ import annotations
 
-import threading
 from collections import defaultdict
 from datetime import date
 from typing import Any, Callable, Sequence
@@ -25,6 +24,7 @@ from rebom.serving.repository import (
     VectorSpec, VectorStats, VectorUnavailable, _words,
 )
 from rebom.serving import breeds, ranking
+from rebom.serving.db_pool import DEFAULT_SIZE, ConnectionPool
 from rebom.serving.tags import tag_match
 
 VISIBLE = "(n.status_group = 'PROTECTING' OR (n.visible_until IS NOT NULL AND n.visible_until > now()))"
@@ -172,35 +172,24 @@ def order_by(query: AnimalQuery, today: date) -> tuple[str, list[Any]]:
 
 
 class DbRepository:
-    """연결 하나를 스레드끼리 나눠 쓴다(psycopg 연결은 스레드 안전, 문장은 차례로 돈다). 끊기면 다시 붙는다."""
+    """요청마다 연결 묶음(db_pool.ConnectionPool)에서 연결을 빌려 쓴다. 끊기면 새 연결로 한 번 더 시도한다."""
 
-    def __init__(self, connect: Callable[[], Any], image_base_url: str = "", today: Callable[[], date] = date.today):
-        self._connect = connect
-        self._conn = None
-        self._lock = threading.Lock()
+    def __init__(self, connect: Callable[[], Any], image_base_url: str = "", today: Callable[[], date] = date.today,
+                 pool_size: int = DEFAULT_SIZE):
+        self._pool = ConnectionPool(connect, size=pool_size)
         self._image_base = image_base_url
         self._today = today
         self._card_text: bool | None = None  # text_embedding.card_text(011) 가 있는지. 처음 한 번 본다
 
     def _rows(self, sql: str, args: Sequence[Any] = ()) -> list[dict[str, Any]]:
-        import psycopg
         from psycopg.rows import dict_row
 
-        for attempt in (1, 2):
-            with self._lock:
-                if self._conn is None or self._conn.closed:
-                    self._conn = self._connect()
-                conn = self._conn
-            try:
-                with conn.cursor(row_factory=dict_row) as cur:
-                    cur.execute(sql, list(args))
-                    return cur.fetchall()
-            except psycopg.OperationalError:
-                with self._lock:
-                    self._conn = None
-                if attempt == 2:
-                    raise
-        raise AssertionError("unreachable")
+        def query(conn) -> list[dict[str, Any]]:
+            with conn.cursor(row_factory=dict_row) as cur:
+                cur.execute(sql, list(args))
+                return cur.fetchall()
+
+        return self._pool.run(query)
 
     # ---- 읽기 도우미 ----
 

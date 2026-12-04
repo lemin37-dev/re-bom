@@ -4,6 +4,7 @@ import type { SearchSpecies } from '@/types/filters'
 import type { PageDebug, RankDebug } from '@/types/rank'
 import type { QueryRewrite } from '@/types/rewrite'
 import type { PhotoTag, TagCatalog, TagMatch, TagSpecies } from '@/types/tags'
+import { shrinkPhoto } from '@/lib/photo'
 
 /**
  * 검색 API 주소. 기본은 같은 주소의 /api (k3s·CloudFront 배포: /api 를 검색 API 로 넘김).
@@ -112,13 +113,15 @@ async function getJson<T>(path: string, signal?: AbortSignal): Promise<T> {
   return res.json() as Promise<T>
 }
 
-/** 사진 파일을 본문 그대로 보낸다 (POST /animals/photo-search). 422 는 서버가 사진 문제를 문장으로 알려 준다. */
+/** 사진을 본문으로 보낸다 (POST /animals/photo-search). 긴 변 1024 로 줄여 보낸다(lib/photo.ts).
+ *  422 는 서버가 사진 문제를 문장으로 알려 준다. */
 async function postPhoto<T>(path: string, photo: File, signal?: AbortSignal): Promise<T> {
   let res: Response
   try {
+    const body = await shrinkPhoto(photo)
     res = await fetch(`${API_BASE_URL}${path}`, {
-      method: 'POST', body: photo, signal,
-      headers: { Accept: 'application/json', 'Content-Type': photo.type || 'application/octet-stream' },
+      method: 'POST', body, signal,
+      headers: { Accept: 'application/json', 'Content-Type': body.type || 'application/octet-stream' },
     })
   } catch (e) {
     if (e instanceof DOMException && e.name === 'AbortError') throw e
