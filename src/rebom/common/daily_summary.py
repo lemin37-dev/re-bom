@@ -440,8 +440,10 @@ def airflow_since(now: datetime) -> datetime:
 
 
 def weekend_parts(days: list[tuple[datetime, Mapping[str, Any] | None]]) -> tuple[list[str], list[str]]:
-    """월요일 요약에 붙일 토·일 '확인할 것'·'확인 필요' (12/3: 서버가 주말 낮에 꺼져 요약이 평일만 돈다).
-    days = [(그날 09:00 KST, 그날 마지막 수집 실행의 facts 또는 None)]. 실행이 없던 날은 확인 필요."""
+    """월요일 요약에 붙일 토·일 '확인 필요' (12/3: 서버가 주말 낮에 꺼져 요약이 평일만 돈다).
+    days = [(그날 09:00 KST, 그날 마지막 수집 실행의 facts 또는 None)]. 실행이 없던 날은 확인 필요.
+    주말 '확인할 것'은 가져오지 않는다 (12/4 안 ②: null 레코드·보류 공고·사진 404 처럼 매일 같은 항목이 [토]·[일]·월요일로
+    세 번 나와 월요일 확인할 것이 12~15개가 됨. 월요일 것으로 충분하고, 주말에만 생긴 큰 문제는 확인 필요로 온다)."""
     top: list[str] = []
     check: list[str] = []
     for day, facts in days:
@@ -449,9 +451,8 @@ def weekend_parts(days: list[tuple[datetime, Mapping[str, Any] | None]]) -> tupl
         if facts is None:
             top.append(f"• {tag} 수집 실행 없음 → Airflow rescue_ingest")
             continue
-        _, c, t = _parts(facts, day)
+        _, _, t = _parts(facts, day)
         top += [f"• {tag} {x[2:]}" for x in t]
-        check += [f"• {tag} {x[2:]}" for x in c]
     return top, check
 
 
@@ -467,7 +468,7 @@ def _sections(facts: Mapping[str, Any], now: datetime, manual: bool,
         top, check = weekend[0] + top, weekend[1] + check
     run = facts.get("run_id") or "?"
     title = f"하루 요약 {now:%m/%d %H:%M} KST · 수집 {run}{' (손 실행)' if manual else ''}"
-    note = ["• 주말(토·일) 확인할 것 없음"] if weekend is not None and not weekend[0] and not weekend[1] else []
+    note = ["• 주말(토·일) 확인 필요 없음"] if weekend is not None and not weekend[0] and not weekend[1] else []
     return {"title": title, "top": top, "daily": daily, "check": check, "note": note}
 
 

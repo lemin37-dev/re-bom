@@ -173,7 +173,7 @@ def test_no_run_today_goes_top():
 
 
 def test_monday_adds_weekend_items_with_day_tag():
-    """월요일엔 토·일 실행의 확인할 것·확인 필요를 [토]·[일] 을 붙여 앞에 (12/3: 서버가 주말 낮에 꺼짐)."""
+    """월요일엔 토·일 실행의 확인 필요만 [토]·[일] 을 붙여 앞에 (12/3: 서버가 주말 낮에 꺼짐, 12/4: 확인할 것은 빼기)."""
     sat = datetime(2026, 12, 5, 9, 0, tzinfo=ds.KST)
     sun = datetime(2026, 12, 6, 9, 0, tzinfo=ds.KST)
     mon = datetime(2026, 12, 7, 9, 20, tzinfo=ds.KST)
@@ -181,7 +181,7 @@ def test_monday_adds_weekend_items_with_day_tag():
     weekend = ds.weekend_parts([(sat, sat_facts), (sun, None)])
     text = ds.build(facts(run_id="20261207T030010-bbbbbb"), now=mon, weekend=weekend)
     assert "🚨 *확인 필요*" in text and "• [일] 수집 실행 없음 → Airflow rescue_ingest" in text
-    assert "• [토] 수집 2025-08-07: 12건 중 11건 받음" in text
+    assert "[토] 수집 2025-08-07" not in text  # 주말 확인할 것은 가져오지 않음 (12/4 안 ②)
     assert "[토] 오늘 수집 실행 없음" not in text  # 토요일 실행은 토요일 기준으로 판단
 
 
@@ -190,7 +190,7 @@ def test_monday_quiet_weekend_says_none():
     f["ops"]["failures"] = []
     f["ops"]["stages"][1]["stats"]["counts"].update(failed=0, stored=89)
     text = ds.build(f, now=NOW, weekend=([], []))
-    assert "• 주말(토·일) 확인할 것 없음" in text
+    assert "• 주말(토·일) 확인 필요 없음" in text
 
 
 def test_airflow_failed_goes_top_and_retried_to_check():
