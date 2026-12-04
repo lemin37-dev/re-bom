@@ -128,10 +128,19 @@ const kakaoLevel = (zoom: number) => Math.max(1, Math.min(14, Math.round(19.5 - 
 
 function kakaoEngine(k: KakaoNs, box: HTMLElement, onMapClick: (p: Point) => void): Engine {
   const m = k.maps
-  const map: KakaoMap = new m.Map(box, { center: new m.LatLng(36.0, 127.8), level: 13, scrollwheel: true })
+  const map: KakaoMap = new m.Map(box, { center: new m.LatLng(36.0, 127.8), level: 12, scrollwheel: true })
+  map.setMaxLevel(12)
   map.addControl(new m.ZoomControl(), m.ControlPosition.RIGHT)
   // 전국: 남한이 화면을 채우도록 (setBounds 는 한 단계 멀리 잡혀 직접 맞춤)
-  const showKorea = () => { map.setLevel(13); map.setCenter(new m.LatLng(35.85, 127.75)) }
+  const isMapVisible = () => box.clientWidth > 0 && box.clientHeight > 0
+  const showKorea = () => {
+    if (!isMapVisible()) return
+    map.relayout()
+    const bounds = new m.LatLngBounds()
+    bounds.extend(new m.LatLng(33.1, 125.6))
+    bounds.extend(new m.LatLng(38.45, 129.6))
+    map.setBounds(bounds)
+  }
   showKorea()
   const handleClick = (e: { latLng: KakaoLatLng }) => {
     onMapClick({
@@ -140,6 +149,21 @@ function kakaoEngine(k: KakaoNs, box: HTMLElement, onMapClick: (p: Point) => voi
     })
   }
 
+  const constrainCenter = () => {
+    const center = map.getCenter()
+    const lat = center.getLat()
+    const lng = center.getLng()
+
+    const nextLat = Math.max(33.0, Math.min(38.7, lat))
+    const nextLng = Math.max(124.5, Math.min(130.9, lng))
+
+    if (lat !== nextLat || lng !== nextLng) {
+      map.setCenter(new m.LatLng(nextLat, nextLng))
+    }
+  }
+
+  m.event.addListener(map, 'dragend', constrainCenter)
+  m.event.addListener(map, 'idle', constrainCenter)
   m.event.addListener(map, 'click', handleClick)
 
   let redrawKakao: (() => void) | null = null
@@ -218,6 +242,7 @@ function kakaoEngine(k: KakaoNs, box: HTMLElement, onMapClick: (p: Point) => voi
     },
     focus(f) {
       last = f
+      if (!isMapVisible()) return
       map.relayout()
       if (!f) { showKorea(); return }
       // 중심을 먼저 옮기고 확대한다 (확대 애니메이션 중의 panTo 는 무시돼 먼 곳으로 못 감)
@@ -225,11 +250,16 @@ function kakaoEngine(k: KakaoNs, box: HTMLElement, onMapClick: (p: Point) => voi
       if (f.zoom !== undefined) map.setLevel(kakaoLevel(f.zoom), { animate: true })
     },
     resize() {
+      if (!isMapVisible()) return
       map.relayout()
-      if (!last) showKorea()
-      else { map.setCenter(new m.LatLng(last.lat, last.lng)); if (last.zoom !== undefined) map.setLevel(kakaoLevel(last.zoom)) }
+      if (!last) {
+        showKorea()
+      } else {
+        if (last.zoom !== undefined) map.setLevel(kakaoLevel(last.zoom))
+        map.setCenter(new m.LatLng(last.lat, last.lng))
+      }
     },
-    destroy() { if (redrawKakao) m.event.removeListener(map, 'zoom_changed', redrawKakao); m.event.removeListener(map, 'click', handleClick); overlays.forEach(o => o.setMap(null)); meOverlays.forEach(o => o.setMap(null)); searchOverlay?.setMap(null); box.innerHTML = '' },
+    destroy() { if (redrawKakao) m.event.removeListener(map, 'zoom_changed', redrawKakao); m.event.removeListener(map, 'dragend', constrainCenter); m.event.removeListener(map, 'idle', constrainCenter); m.event.removeListener(map, 'click', handleClick); overlays.forEach(o => o.setMap(null)); meOverlays.forEach(o => o.setMap(null)); searchOverlay?.setMap(null); box.innerHTML = '' },
   }
 }
 
