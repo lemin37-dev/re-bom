@@ -46,3 +46,18 @@ def test_collect_logs_in_pages_and_splits_failed_and_retried():
     assert [t["task"] for t in out["failed"]] == ["tag_photos", "sync_tag"]
     assert [t["task"] for t in out["retried"]] == ["embed_photos"]
     assert out["total"] == 4
+
+
+def test_manual_failure_dropped_when_later_success_else_kept_apart():
+    """12/4: 손 실행 실패는 정기 실패와 나누고, 그 뒤 같은 task 가 성공했으면 뺀다."""
+    def row(task, state, run, start):
+        return {"dag_id": "photo_tags", "task_id": task, "dag_run_id": run, "state": state, "try_number": 1, "start_date": start}
+    out = ar.summarize([
+        row("tag_photos", "failed", "manual__2026-12-03T04:35", "2026-12-03T04:35:40Z"),
+        row("tag_photos", "success", "asset_triggered__x", "2026-12-03T18:21:10Z"),
+        row("select_targets", "failed", "manual__2026-12-03T04:35", "2026-12-03T04:35:33Z"),
+        row("sync", "failed", "asset_triggered__x", "2026-12-03T18:30:00Z"),
+    ])
+    assert [t["task"] for t in out["failed"]] == ["sync"]
+    assert [t["task"] for t in out["manual_failed"]] == ["select_targets"]
+    assert out["manual_resolved"] == 1
