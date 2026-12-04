@@ -9,6 +9,10 @@ type KakaoRegion = { region_type: string; region_1depth_name: string; region_2de
 
 export type KakaoLatLng = { getLat(): number; getLng(): number }
 export type KakaoMap = {
+  getCenter(): KakaoLatLng
+  setBounds(bounds: { extend(p: KakaoLatLng): void }): void
+  setMaxLevel(level: number): void
+  getLevel(): number
   setLevel(level: number, opt?: { animate?: boolean }): void
   panTo(p: KakaoLatLng): void
   setCenter(p: KakaoLatLng): void
@@ -20,7 +24,14 @@ export type KakaoOverlay = { setMap(map: KakaoMap | null): void; setZIndex(z: nu
 export type KakaoNs = {
   maps: {
     load(cb: () => void): void
+    event: {
+      addListener(target: KakaoMap, type: 'zoom_changed' | 'dragend' | 'idle', handler: () => void): void
+      removeListener(target: KakaoMap, type: 'zoom_changed' | 'dragend' | 'idle', handler: () => void): void
+      addListener(target: KakaoMap, type: 'click', handler: (e: { latLng: KakaoLatLng }) => void): void
+      removeListener(target: KakaoMap, type: 'click', handler: (e: { latLng: KakaoLatLng }) => void): void
+    }
     LatLng: new (lat: number, lng: number) => KakaoLatLng
+    LatLngBounds: new () => { extend(p: KakaoLatLng): void }
     Map: new (el: HTMLElement, opt: { center: KakaoLatLng; level: number; scrollwheel?: boolean }) => KakaoMap
     Circle: new (opt: { center: KakaoLatLng; radius: number; strokeWeight?: number; strokeColor?: string; strokeOpacity?: number; fillColor?: string; fillOpacity?: number }) => KakaoOverlay
     CustomOverlay: new (opt: { position: KakaoLatLng; content: HTMLElement; xAnchor?: number; yAnchor?: number; zIndex?: number; clickable?: boolean }) => KakaoOverlay

@@ -103,6 +103,15 @@ class PageDebug(_Model):
 
 
 class Shelter(_Model):
+    lat: float | None = None
+    lng: float | None = None
+    coordinate_status: str | None = None
+    facility_type: str | None = None
+    weekday_open_time: str | None = None
+    weekday_close_time: str | None = None
+    weekend_open_time: str | None = None
+    weekend_close_time: str | None = None
+    closed_days: str | None = None
     reg_no: str | None = None
     name: str | None = None
     tel: str | None = None
@@ -280,8 +289,17 @@ def shelter_of(raw: dict[str, Any]) -> Shelter:
         name=raw.get("careNm"),
         tel=raw.get("careTel"),
         addr=addr,
-        sido=sido(addr),
+        sido=raw["_careSido"] if "_careSido" in raw else sido(addr),
         sigungu=sigungu(addr),
+        lat=raw.get("latitude") if raw.get("coordinate_status") == "range_valid" else None,
+        lng=raw.get("longitude") if raw.get("coordinate_status") == "range_valid" else None,
+        coordinate_status=raw.get("coordinate_status"),
+        facility_type=raw.get("facility_type"),
+        weekday_open_time=raw.get("weekday_open_time"),
+        weekday_close_time=raw.get("weekday_close_time"),
+        weekend_open_time=raw.get("weekend_open_time"),
+        weekend_close_time=raw.get("weekend_close_time"),
+        closed_days=raw.get("closed_days"),
     )
 
 

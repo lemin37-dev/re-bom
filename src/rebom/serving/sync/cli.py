@@ -46,7 +46,7 @@ TAG_TASKS = ("photo_trait", "photo_breed", "photo_cat_trait", "text_personality"
 TEXT_TAG_TASKS = ("text_personality", "text_health")
 VECTOR_TASKS = ("image_embedding", "text_embedding")
 ROUTE_OF = {"image_embedding": "photo_vector", "text_embedding": "text_vector", **{t: "tag" for t in TAG_TASKS}}
-COMMANDS = (*db.ROUTES, "versions", "activate")
+COMMANDS = (*(r for r in db.ROUTES if r != "shelter_detail"), "versions", "activate")
 TAG_FIELDS = ("subject_type", "subject_key", "task", "tag_code", "source", "source_hash", "searchable", "displayable",
               "rank", "similarity", "gold_run_id")
 
@@ -150,7 +150,7 @@ class Runner:
         observed_at = _parse_time(rec["source_fetched_at"])
         silver = inputs.scan(self.catalog, rec["notice_table"], snapshot_id=rec["notice_snapshot_id"])
         shelters = inputs.shelters(self.catalog, a.shelter_table)
-        rows = [plan.notice_row(r, shelters.get(str(r.get("care_reg_no") or "").strip())) for r in silver]
+        rows = [plan.notice_row(r, shelters.get(str(r.get("care_reg_no") or "").strip()), include_region_metadata=True) for r in silver]
         pos = db.Position(silver_run_id=rec["bronze_run_id"], notice_snapshot_id=rec["notice_snapshot_id"])
 
         def work(c):

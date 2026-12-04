@@ -6,7 +6,7 @@ import { Icon } from '@/components/icons/Icon'
 import { KoreaMap } from '@/components/map/KoreaMap'
 import { animalTitle } from '@/lib/animal'
 import { ApiError, fetchAnimals, fetchPlaces, fetchShelters, type PlaceCount } from '@/lib/api'
-import { DEFAULT_BASE, distanceKm, distanceLabel, groupByPlace, type Place, placeMarker, type Point, readMyLocation } from '@/lib/shelter-map'
+import { apiShelterPoint, DEFAULT_BASE, distanceKm, distanceLabel, groupByPlace, type Place, placeMarker, type Point, readMyLocation } from '@/lib/shelter-map'
 import { useSearch } from '@/providers/SearchProvider'
 import type { Animal, ShelterSummary } from '@/types/animal'
 
@@ -34,13 +34,24 @@ export function SearchPlaceMap({ onOpen, compact = false }: { onOpen: (a: Animal
   const paramsKey = JSON.stringify(listParams)
   const [counts, setCounts] = useState<{ key: string; items: PlaceCount[]; error: string | null } | null>(null)
   const [names, setNames] = useState<Map<string, ShelterSummary>>(new Map())
+  const [shelterStatus, setShelterStatus] = useState<'loading' | 'ready' | 'error'>('loading')
   const [me, setMe] = useState<Me | null>(null)
   const [locating, setLocating] = useState<'idle' | 'busy' | 'denied'>('idle')
   const [focus, setFocus] = useState<Focus>(null)
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [picked, setPicked] = useState<Picked | null>(null)
 
-  useEffect(() => { shelterInfo().then(setNames).catch(() => {}) }, [])
+  useEffect(() => {
+    let active = true
+    shelterInfo()
+      .then(data => {
+        if (active) { setNames(data); setShelterStatus('ready') }
+      })
+      .catch(() => {
+        if (active) setShelterStatus('error')
+      })
+    return () => { active = false }
+  }, [])
 
   // 검색 조건이 바뀌면 보호센터별 마릿수를 다시 받는다
   useEffect(() => {
@@ -54,7 +65,7 @@ export function SearchPlaceMap({ onOpen, compact = false }: { onOpen: (a: Animal
 
   const loading = active && counts?.key !== paramsKey
   const items = useMemo(() => (active && counts?.key === paramsKey ? counts.items : []), [active, counts, paramsKey])
-  const { places, unplaced } = useMemo(() => groupByPlace(items, p => p.regNo), [items])
+  const { places, unplaced } = useMemo(() => groupByPlace(items, p => apiShelterPoint(names.get(p.regNo))), [items, names])
   const total = items.reduce((n, p) => n + p.count, 0)
   const lost = unplaced.reduce((n, p) => n + p.count, 0)
   const base = me ?? DEFAULT_BASE
@@ -127,9 +138,11 @@ export function SearchPlaceMap({ onOpen, compact = false }: { onOpen: (a: Animal
                 <h3>이 친구들이 기다려요</h3>
                 <p>{baseLabel}에서 가까운 보호센터 순이에요. 점이나 보호센터를 누르면 친구들을 볼 수 있어요. 방문 전 보호센터에 꼭 확인해 주세요.</p>
                 {loading && <p className="place-map-note">불러오는 중…</p>}
-                {!loading && !places.length && <p className="place-map-note">조건에 맞는 친구가 없어요.</p>}
+                {!loading && shelterStatus === 'ready' && total === 0 && <p className="place-map-note">조건에 맞는 친구가 없어요.</p>}
                 {ordered.map(p => <button className="place-row" key={p.id} onClick={() => choose(p.id)}><span><strong>{nameOf(p)}</strong><small>{infoOf(p)?.sido} {infoOf(p)?.sigungu} · {distanceLabel(distanceKm(base, p))}</small></span><b>{countOf(p)}마리</b><Icon name="arrow" size={15} /></button>)}
-                {lost > 0 && <p className="place-map-note">위치를 모르는 보호센터의 {lost}마리는 목록으로 보기에서 볼 수 있어요.</p>}
+                {shelterStatus === 'loading' && <p className="place-map-note">{"\ubcf4\ud638\uc13c\ud130 \uc704\uce58\ub97c \ubd88\ub7ec\uc624\ub294 \uc911..."}</p>}
+                {shelterStatus === 'error' && <p className="place-map-note">{"\ubcf4\ud638\uc13c\ud130 \uc704\uce58\ub97c \ubd88\ub7ec\uc624\uc9c0 \ubabb\ud588\uc5b4\uc694."}</p>}
+                {shelterStatus === 'ready' && lost > 0 && <p className="place-map-note">위치를 모르는 보호센터의 {lost}마리는 목록으로 보기에서 볼 수 있어요.</p>}
               </>}
       </aside>
     </div>

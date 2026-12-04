@@ -127,7 +127,7 @@ frontend/
    │  ├─ adoption-guide/ # AdoptionGuide
    │  ├─ shelter-directory/
    │  ├─ about/
-   │  └─ common/         # Checklist, SupportCards, RegionSelect
+   │  └─ common/         # Checklist, SupportCards
    ├─ components/        # 공통 UI
    │  ├─ layout/         # ExperienceShell(웹/앱 틀 조립), PreviewControls, SiteFooter
    │  ├─ animal/         # AnimalArt, PetCard, Reasons

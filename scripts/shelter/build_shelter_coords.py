@@ -1,14 +1,9 @@
-"""보호소 주소 → 좌표 스냅샷 (frontend/src/data/shelter-coords.json). 지도로 보기·보호센터 지도용.
+"""Read-only Kakao coordinate diagnostic.
 
-re-bom 폴더에서 실행: python scripts/shelter/build_shelter_coords.py [--table rebom_silver.silver_shelter_b_test]
+python scripts/shelter/build_shelter_coords.py --output <report-path>
 
-- 입력: Silver 보호소 표(care_reg_no, care_name, care_address). 읽기만 한다.
-- 좌표: 카카오 로컬 API. ① 주소 검색 → ② 같은 주소로 장소 검색 → ③ '시·군·구 + 보호소 이름' 장소 검색
-  (②③은 같은 시·도 결과만, precision='address'·'place') → ④ 시·군·구 중심(카카오, 없으면
-  scripts/guide/region_coords.json)을 쓰고 precision='region'(대략 위치).
-- 키: 환경변수 KAKAO_REST_API_KEY, 없으면 .env 의 kakao_rest_api. 키·주소가 담긴 요청 주소는 출력하지 않는다.
-- 결과에는 보호소 번호와 좌표·정확도만 남긴다(이름·주소·전화는 화면이 검색 API 에서 받는다).
-나중에(B) 같은 값을 RDS 보호소 칼럼으로 옮긴다.
+Legacy coordinate candidate generation for diagnostics only.
+Region-level candidates must not be treated as verified shelter locations.
 """
 from __future__ import annotations
 
@@ -25,7 +20,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-OUT = ROOT / "frontend" / "src" / "data" / "shelter-coords.json"
+
 REGION_COORDS = ROOT / "scripts" / "guide" / "region_coords.json"
 KAKAO = "https://dapi.kakao.com/v2/local/search/"
 KST = timezone(timedelta(hours=9))
@@ -151,7 +146,12 @@ def load_shelters(table: str) -> tuple[list[dict], int]:
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--table", default="rebom_silver.silver_shelter_b_test")
+    ap.add_argument("--output", type=Path, required=True)
     args = ap.parse_args()
+    output = args.output.resolve()
+    if output.is_relative_to(ROOT / "frontend"):
+        ap.error("Frontend output is prohibited")
+    output.parent.mkdir(parents=True, exist_ok=True)
     rows, snapshot = load_shelters(args.table)
     regions = json.loads(REGION_COORDS.read_text(encoding="utf-8"))
     search = kakao_search(kakao_key())
@@ -173,11 +173,11 @@ def main() -> int:
         "fields": ["lat", "lng", "precision"],
         "shelters": dict(sorted(shelters.items())),
     }
-    OUT.write_bytes((json.dumps(out, ensure_ascii=False, indent=1) + "\n").encode("utf-8"))
+    output.write_bytes((json.dumps(out, ensure_ascii=False, indent=1) + "\n").encode("utf-8"))
     print(f"보호소 {len(rows)}곳 · 주소 {counts['address']} · 장소 {counts['place']} · 대략(시·군·구) {counts['region']} · 없음 {len(missing)}")
     if missing:
         print("좌표 없음:", ", ".join(missing))
-    print(f"저장 {OUT.relative_to(ROOT)}")
+    print(f"저장 {output}")
     return 0
 
 
