@@ -73,6 +73,8 @@ where = ["src"]
 "rebom.embedding" = ["card_templates/*.json"]
 # 운영 화면이 비교할 문서상 스키마 (scripts/schema/build_schema_catalog.py 가 만든다, serving/ops_api.py 가 읽는다)
 "rebom.serving" = ["ops_schema_catalog.json"]
+# 챗봇 품종 정보 (scripts/chat/build_breed_info.py 가 만든다, serving/chat/breed_info.py 가 읽는다)
+"rebom.serving.chat" = ["data/*.json"]
 
 [tool.pytest.ini_options]
 pythonpath = ["src"]

@@ -1,0 +1,3345 @@
+{
+ "built":"2026-12-05",
+ "sources":{
+  "FCI":"FCI 품종 목록 (GitHub paiv/fci-breeds, MIT, 원 출처 fci.be)",
+  "The Dog API":"The Dog API /v1/breeds (api.thedogapi.com)",
+  "국가유산청":"국가유산청 국가유산 검색 공개 API (천연기념물)"
+ },
+ "breeds":{
+  "푸들":{
+   "fields":{
+    "weight":{
+     "value":"토이 푸들 1.8-2.7kg / 미니어처 푸들 4.5-6.8kg / 스탠다드 푸들 수컷 20-32kg, 암컷 18-27kg",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "height":{
+     "value":"토이 푸들 20-25cm / 미니어처 푸들 25-38cm / 스탠다드 푸들 45-61cm",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "life_span":{
+     "value":"토이 푸들 10-18년 / 미니어처 푸들 12-16년 / 스탠다드 푸들 10-18년",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "temperament":{
+     "value":"영리함(Intelligent), 주의 깊음(Alert), 자신감 있음(Confident), 장난기가 많음(Playful), 애정이 많음(Affectionate), 충성스러움(Loyal), 사교적임(Outgoing)",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "origin":{
+     "value":"프랑스(FRANCE)",
+     "source":"FCI",
+     "url":"https://www.fci.be/en/nomenclature/POODLE-172.html"
+    },
+    "fci_group":{
+     "value":"9그룹 반려견·토이견(Companion and Toy Dogs) — 푸들(Poodle)",
+     "source":"FCI",
+     "url":"https://www.fci.be/en/nomenclature/POODLE-172.html"
+    },
+    "fci_standard":{
+     "value":"FCI 172 POODLE",
+     "source":"FCI",
+     "url":"https://www.fci.be/Nomenclature/Standards/172g09-en.pdf"
+    }
+   },
+   "similar":{
+    "size":null,
+    "weight_kg":[
+     1.8,
+     32.0
+    ],
+    "temperament":[
+     "영리함",
+     "주의 깊음",
+     "자신감 있음",
+     "장난기가 많음",
+     "애정이 많음",
+     "충성스러움",
+     "사교적임"
+    ],
+    "source":"The Dog API"
+   }
+  },
+  "진도견":{
+   "fields":{
+    "weight":{
+     "value":"수컷 18-23kg, 암컷 14-19kg",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "height":{
+     "value":"수컷 50-56cm, 암컷 46-53cm",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "life_span":{
+     "value":"12-15년",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "temperament":{
+     "value":"충성스러움(Loyal), 독립적임(Independent), 영리함(Intelligent), 주의 깊음(Alert), 용감함(Courageous), 보호 본능이 강함(Protective)",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "origin":{
+     "value":"전라남도 진도군 일대에서 옛날부터 길러 온 우리나라 특산 품종",
+     "source":"국가유산청",
+     "url":"https://www.heritage.go.kr"
+    },
+    "fci_group":{
+     "value":"5그룹 스피츠·원시견(Spitz and primitive types) — 아시아 스피츠 계열(Asian Spitz and related breeds)",
+     "source":"FCI",
+     "url":"https://www.fci.be/en/nomenclature/KOREA-JINDO-DOG-334.html"
+    },
+    "fci_standard":{
+     "value":"FCI 334 KOREA JINDO DOG",
+     "source":"FCI",
+     "url":"https://www.fci.be/Nomenclature/Standards/334g05-en.pdf"
+    },
+    "heritage":{
+     "value":"천연기념물 '진도의 진도개' (지정번호 53)",
+     "source":"국가유산청",
+     "url":"https://www.heritage.go.kr"
+    },
+    "heritage_height":{
+     "value":"수컷 50~55cm, 암컷 45~50cm",
+     "source":"국가유산청",
+     "url":"https://www.heritage.go.kr"
+    },
+    "heritage_temperament":{
+     "value":"대담하고 충직하며 영리함. 후각과 청각이 예민하고, 멀리 갔다가도 살던 곳으로 돌아오는 성질이 뛰어남",
+     "source":"국가유산청",
+     "url":"https://www.heritage.go.kr"
+    }
+   },
+   "similar":{
+    "size":"medium",
+    "weight_kg":[
+     14.0,
+     23.0
+    ],
+    "temperament":[
+     "충성스러움",
+     "독립적임",
+     "영리함",
+     "주의 깊음",
+     "용감함",
+     "보호 본능이 강함"
+    ],
+    "source":"The Dog API"
+   }
+  },
+  "말티즈":{
+   "fields":{
+    "weight":{
+     "value":"1.8-3.2kg",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "height":{
+     "value":"18-23cm",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "life_span":{
+     "value":"12-15년",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "temperament":{
+     "value":"장난기가 많음(Playful), 온화함(Gentle), 애정이 많음(Affectionate), 매력적임(Charming), 겁이 없음(Fearless), 주의 깊음(Alert), 적응력이 좋음(Adaptable)",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "origin":{
+     "value":"지중해 중부(CENTRAL MEDITERRANEAN BASIN)",
+     "source":"FCI",
+     "url":"https://www.fci.be/en/nomenclature/MALTESE-65.html"
+    },
+    "fci_group":{
+     "value":"9그룹 반려견·토이견(Companion and Toy Dogs) — 비숑 계열(Bichons and related breeds)",
+     "source":"FCI",
+     "url":"https://www.fci.be/en/nomenclature/MALTESE-65.html"
+    },
+    "fci_standard":{
+     "value":"FCI 65 MALTESE",
+     "source":"FCI",
+     "url":"https://www.fci.be/Nomenclature/Standards/065g09-en.pdf"
+    }
+   },
+   "similar":{
+    "size":"small",
+    "weight_kg":[
+     1.8,
+     3.2
+    ],
+    "temperament":[
+     "장난기가 많음",
+     "온화함",
+     "애정이 많음",
+     "매력적임",
+     "겁이 없음",
+     "주의 깊음",
+     "적응력이 좋음"
+    ],
+    "source":"The Dog API"
+   }
+  },
+  "포메라니안":{
+   "fields":{
+    "weight":{
+     "value":"1.4-3.2kg",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "height":{
+     "value":"15-18cm",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "life_span":{
+     "value":"12-16년",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "temperament":{
+     "value":"주의 깊음(Alert), 영리함(Intelligent), 장난기가 많음(Playful), 자신감 있음(Confident), 사교적임(Outgoing)",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "origin":{
+     "value":"독일(GERMANY)",
+     "source":"FCI",
+     "url":"https://www.fci.be/en/nomenclature/GERMAN-SPITZ-97.html"
+    },
+    "fci_group":{
+     "value":"5그룹 스피츠·원시견(Spitz and primitive types) — 유럽 스피츠(European Spitz)",
+     "source":"FCI",
+     "url":"https://www.fci.be/en/nomenclature/GERMAN-SPITZ-97.html"
+    },
+    "fci_standard":{
+     "value":"FCI 97 GERMAN SPITZ",
+     "source":"FCI",
+     "url":"https://www.fci.be/Nomenclature/Standards/097g05-en.pdf"
+    }
+   },
+   "similar":{
+    "size":"small",
+    "weight_kg":[
+     1.4,
+     3.2
+    ],
+    "temperament":[
+     "주의 깊음",
+     "영리함",
+     "장난기가 많음",
+     "자신감 있음",
+     "사교적임"
+    ],
+    "source":"The Dog API"
+   }
+  },
+  "비숑 프리제":{
+   "fields":{
+    "weight":{
+     "value":"5-8kg",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "height":{
+     "value":"24-29cm",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "temperament":{
+     "value":"명랑함(Happy), 장난기가 많음(Playful), 애정이 많음(Affectionate), 영리함(Intelligent), 온화함(Gentle), 활력이 넘침(Energetic)",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "origin":{
+     "value":"벨기에·프랑스(BELGIUM, FRANCE)",
+     "source":"FCI",
+     "url":"https://www.fci.be/en/nomenclature/BICHON-FRISE-215.html"
+    },
+    "fci_group":{
+     "value":"9그룹 반려견·토이견(Companion and Toy Dogs) — 비숑 계열(Bichons and related breeds)",
+     "source":"FCI",
+     "url":"https://www.fci.be/en/nomenclature/BICHON-FRISE-215.html"
+    },
+    "fci_standard":{
+     "value":"FCI 215 BICHON FRISE",
+     "source":"FCI",
+     "url":"https://www.fci.be/Nomenclature/Standards/215g09-en.pdf"
+    }
+   },
+   "similar":{
+    "size":"small",
+    "weight_kg":[
+     5.0,
+     8.0
+    ],
+    "temperament":[
+     "명랑함",
+     "장난기가 많음",
+     "애정이 많음",
+     "영리함",
+     "온화함",
+     "활력이 넘침"
+    ],
+    "source":"The Dog API"
+   }
+  },
+  "라브라도 리트리버":{
+   "fields":{
+    "weight":{
+     "value":"수컷 29-36kg, 암컷 25-32kg",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "height":{
+     "value":"수컷 57-62cm, 암컷 55-60cm",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "life_span":{
+     "value":"10-12년",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "temperament":{
+     "value":"친근함(Friendly), 사교적임(Outgoing), 활력이 넘침(Energetic), 영리함(Intelligent), 온화함(Gentle), 사람을 기쁘게 하려 함(Eager to please)",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "origin":{
+     "value":"영국(GREAT BRITAIN)",
+     "source":"FCI",
+     "url":"https://www.fci.be/en/nomenclature/LABRADOR-RETRIEVER-122.html"
+    },
+    "fci_group":{
+     "value":"8그룹 리트리버·플러싱·워터독(Retrievers) — 리트리버(Retrievers)",
+     "source":"FCI",
+     "url":"https://www.fci.be/en/nomenclature/LABRADOR-RETRIEVER-122.html"
+    },
+    "fci_standard":{
+     "value":"FCI 122 LABRADOR RETRIEVER",
+     "source":"FCI",
+     "url":"https://www.fci.be/Nomenclature/Standards/122g08-en.pdf"
+    }
+   },
+   "similar":{
+    "size":"large",
+    "weight_kg":[
+     25.0,
+     36.0
+    ],
+    "temperament":[
+     "친근함",
+     "사교적임",
+     "활력이 넘침",
+     "영리함",
+     "온화함",
+     "사람을 기쁘게 하려 함"
+    ],
+    "source":"The Dog API"
+   }
+  },
+  "시바":{
+   "fields":{
+    "weight":{
+     "value":"수컷 8-11kg, 암컷 7-9kg",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "height":{
+     "value":"수컷 37-42cm, 암컷 34-39cm",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "temperament":{
+     "value":"주의 깊음(Alert), 자신감 있음(Confident), 영리함(Intelligent), 독립적임(Independent), 충성스러움(Loyal), 용감함(Courageous)",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "origin":{
+     "value":"일본(JAPAN)",
+     "source":"FCI",
+     "url":"https://www.fci.be/en/nomenclature/SHIBA-257.html"
+    },
+    "fci_group":{
+     "value":"5그룹 스피츠·원시견(Spitz and primitive types) — 아시아 스피츠 계열(Asian Spitz and related breeds)",
+     "source":"FCI",
+     "url":"https://www.fci.be/en/nomenclature/SHIBA-257.html"
+    },
+    "fci_standard":{
+     "value":"FCI 257 SHIBA",
+     "source":"FCI",
+     "url":"https://www.fci.be/Nomenclature/Standards/257g05-en.pdf"
+    }
+   },
+   "similar":{
+    "size":null,
+    "weight_kg":[
+     7.0,
+     11.0
+    ],
+    "temperament":[
+     "주의 깊음",
+     "자신감 있음",
+     "영리함",
+     "독립적임",
+     "충성스러움",
+     "용감함"
+    ],
+    "source":"The Dog API"
+   }
+  },
+  "치와와":{
+   "fields":{
+    "weight":{
+     "value":"1-3kg",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "height":{
+     "value":"13-20cm",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "temperament":{
+     "value":"주의 깊음(Alert), 헌신적임(Devoted), 영리함(Intelligent), 자신감 있음(Confident), 용감함(Courageous), 활발함(Lively)",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "origin":{
+     "value":"멕시코(MEXICO)",
+     "source":"FCI",
+     "url":"https://www.fci.be/en/nomenclature/CHIHUAHUA-218.html"
+    },
+    "fci_group":{
+     "value":"9그룹 반려견·토이견(Companion and Toy Dogs) — 치와와(Chihuahueno)",
+     "source":"FCI",
+     "url":"https://www.fci.be/en/nomenclature/CHIHUAHUA-218.html"
+    },
+    "fci_standard":{
+     "value":"FCI 218 CHIHUAHUA",
+     "source":"FCI",
+     "url":"https://www.fci.be/Nomenclature/Standards/218g09-en.pdf"
+    }
+   },
+   "similar":{
+    "size":"small",
+    "weight_kg":[
+     1.0,
+     3.0
+    ],
+    "temperament":[
+     "주의 깊음",
+     "헌신적임",
+     "영리함",
+     "자신감 있음",
+     "용감함",
+     "활발함"
+    ],
+    "source":"The Dog API"
+   }
+  },
+  "스피츠":{
+   "fields":{
+    "weight":{
+     "value":"수컷 5-11kg, 암컷 4.5-9kg",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "height":{
+     "value":"30-39cm",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "life_span":{
+     "value":"12-16년",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "temperament":{
+     "value":"영리함(Intelligent), 장난기가 많음(Playful), 주의 깊음(Alert), 충성스러움(Loyal), 애정이 많음(Affectionate), 친근함(Friendly)",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "origin":{
+     "value":"일본(JAPAN)",
+     "source":"FCI",
+     "url":"https://www.fci.be/en/nomenclature/JAPANESE-SPITZ-262.html"
+    },
+    "fci_group":{
+     "value":"5그룹 스피츠·원시견(Spitz and primitive types) — 아시아 스피츠 계열(Asian Spitz and related breeds)",
+     "source":"FCI",
+     "url":"https://www.fci.be/en/nomenclature/JAPANESE-SPITZ-262.html"
+    },
+    "fci_standard":{
+     "value":"FCI 262 JAPANESE SPITZ",
+     "source":"FCI",
+     "url":"https://www.fci.be/Nomenclature/Standards/262g05-en.pdf"
+    }
+   },
+   "similar":{
+    "size":null,
+    "weight_kg":[
+     4.5,
+     11.0
+    ],
+    "temperament":[
+     "영리함",
+     "장난기가 많음",
+     "주의 깊음",
+     "충성스러움",
+     "애정이 많음",
+     "친근함"
+    ],
+    "source":"The Dog API"
+   }
+  },
+  "프렌치 불독":{
+   "fields":{
+    "weight":{
+     "value":"7-13kg",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "height":{
+     "value":"28-33cm",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "life_span":{
+     "value":"10-12년",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "temperament":{
+     "value":"애정이 많음(Affectionate), 장난기가 많음(Playful), 주의 깊음(Alert), 적응력이 좋음(Adaptable), 똑똑함(Smart)",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "origin":{
+     "value":"프랑스(FRANCE)",
+     "source":"FCI",
+     "url":"https://www.fci.be/en/nomenclature/FRENCH-BULLDOG-101.html"
+    },
+    "fci_group":{
+     "value":"9그룹 반려견·토이견(Companion and Toy Dogs) — 소형 몰로서 타입(Small Molossian type Dogs)",
+     "source":"FCI",
+     "url":"https://www.fci.be/en/nomenclature/FRENCH-BULLDOG-101.html"
+    },
+    "fci_standard":{
+     "value":"FCI 101 FRENCH BULLDOG",
+     "source":"FCI",
+     "url":"https://www.fci.be/Nomenclature/Standards/101g09-en.pdf"
+    }
+   },
+   "similar":{
+    "size":null,
+    "weight_kg":[
+     7.0,
+     13.0
+    ],
+    "temperament":[
+     "애정이 많음",
+     "장난기가 많음",
+     "주의 깊음",
+     "적응력이 좋음",
+     "똑똑함"
+    ],
+    "source":"The Dog API"
+   }
+  },
+  "보더 콜리":{
+   "fields":{
+    "weight":{
+     "value":"14-25kg",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "height":{
+     "value":"수컷 48-56cm, 암컷 46-53cm",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "life_span":{
+     "value":"12-15년",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "temperament":{
+     "value":"영리함(Intelligent), 활력이 넘침(Energetic), 주의 깊음(Alert), 일에 집중함(Work-focused), 충성스러움(Loyal), 사람을 기쁘게 하려 함(Eager to please)",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "origin":{
+     "value":"영국(GREAT BRITAIN)",
+     "source":"FCI",
+     "url":"https://www.fci.be/en/nomenclature/BORDER-COLLIE-297.html"
+    },
+    "fci_group":{
+     "value":"1그룹 목양견·목축견(Sheepdogs and Cattledogs) — 목양견(Sheepdogs)",
+     "source":"FCI",
+     "url":"https://www.fci.be/en/nomenclature/BORDER-COLLIE-297.html"
+    },
+    "fci_standard":{
+     "value":"FCI 297 BORDER COLLIE",
+     "source":"FCI",
+     "url":"https://www.fci.be/Nomenclature/Standards/297g01-en.pdf"
+    }
+   },
+   "similar":{
+    "size":null,
+    "weight_kg":[
+     14.0,
+     25.0
+    ],
+    "temperament":[
+     "영리함",
+     "활력이 넘침",
+     "주의 깊음",
+     "일에 집중함",
+     "충성스러움",
+     "사람을 기쁘게 하려 함"
+    ],
+    "source":"The Dog API"
+   }
+  },
+  "골든 리트리버":{
+   "fields":{
+    "weight":{
+     "value":"수컷 29-34kg, 암컷 25-29kg",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "height":{
+     "value":"수컷 58-61cm, 암컷 55-57cm",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "life_span":{
+     "value":"10-12년",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "temperament":{
+     "value":"친근함(Friendly), 영리함(Intelligent), 헌신적임(Devoted), 자신감 있음(Confident), 충성스러움(Loyal), 사람을 기쁘게 하려 함(Eager to please)",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "origin":{
+     "value":"영국(GREAT BRITAIN)",
+     "source":"FCI",
+     "url":"https://www.fci.be/en/nomenclature/GOLDEN-RETRIEVER-111.html"
+    },
+    "fci_group":{
+     "value":"8그룹 리트리버·플러싱·워터독(Retrievers) — 리트리버(Retrievers)",
+     "source":"FCI",
+     "url":"https://www.fci.be/en/nomenclature/GOLDEN-RETRIEVER-111.html"
+    },
+    "fci_standard":{
+     "value":"FCI 111 GOLDEN RETRIEVER",
+     "source":"FCI",
+     "url":"https://www.fci.be/Nomenclature/Standards/111g08-en.pdf"
+    }
+   },
+   "similar":{
+    "size":"large",
+    "weight_kg":[
+     25.0,
+     34.0
+    ],
+    "temperament":[
+     "친근함",
+     "영리함",
+     "헌신적임",
+     "자신감 있음",
+     "충성스러움",
+     "사람을 기쁘게 하려 함"
+    ],
+    "source":"The Dog API"
+   }
+  },
+  "시베리안 허스키":{
+   "fields":{
+    "weight":{
+     "value":"수컷 20-27kg, 암컷 16-23kg",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "height":{
+     "value":"수컷 53-60cm, 암컷 51-56cm",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "life_span":{
+     "value":"12-14년",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "temperament":{
+     "value":"친근함(Friendly), 사교적임(Outgoing), 영리함(Intelligent), 주의 깊음(Alert), 온화함(Gentle), 독립적임(Independent), 활력이 넘침(Energetic)",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "origin":{
+     "value":"미국(UNITED STATES OF AMERICA)",
+     "source":"FCI",
+     "url":"https://www.fci.be/en/nomenclature/SIBERIAN-HUSKY-270.html"
+    },
+    "fci_group":{
+     "value":"5그룹 스피츠·원시견(Spitz and primitive types) — 북방 썰매개(Nordic Sledge Dogs)",
+     "source":"FCI",
+     "url":"https://www.fci.be/en/nomenclature/SIBERIAN-HUSKY-270.html"
+    },
+    "fci_standard":{
+     "value":"FCI 270 SIBERIAN HUSKY",
+     "source":"FCI",
+     "url":"https://www.fci.be/Nomenclature/Standards/270g05-en.pdf"
+    }
+   },
+   "similar":{
+    "size":null,
+    "weight_kg":[
+     16.0,
+     27.0
+    ],
+    "temperament":[
+     "친근함",
+     "사교적임",
+     "영리함",
+     "주의 깊음",
+     "온화함",
+     "독립적임",
+     "활력이 넘침"
+    ],
+    "source":"The Dog API"
+   }
+  },
+  "웰시 코기 펨브로크":{
+   "fields":{
+    "weight":{
+     "value":"수컷 12-14kg, 암컷 11-13kg",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "height":{
+     "value":"25-30cm",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "life_span":{
+     "value":"12-13년",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "temperament":{
+     "value":"영리함(Intelligent), 애정이 많음(Affectionate), 주의 깊음(Alert), 사교적임(Outgoing), 장난기가 많음(Playful)",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "origin":{
+     "value":"영국(GREAT BRITAIN)",
+     "source":"FCI",
+     "url":"https://www.fci.be/en/nomenclature/WELSH-CORGI-PEMBROKE-39.html"
+    },
+    "fci_group":{
+     "value":"1그룹 목양견·목축견(Sheepdogs and Cattledogs) — 목축견(스위스 목축견 제외)(Cattledogs (except Swiss Cattledogs))",
+     "source":"FCI",
+     "url":"https://www.fci.be/en/nomenclature/WELSH-CORGI-PEMBROKE-39.html"
+    },
+    "fci_standard":{
+     "value":"FCI 39 WELSH CORGI (PEMBROKE)",
+     "source":"FCI",
+     "url":"https://www.fci.be/Nomenclature/Standards/039g01-en.pdf"
+    }
+   },
+   "similar":{
+    "size":"medium",
+    "weight_kg":[
+     11.0,
+     14.0
+    ],
+    "temperament":[
+     "영리함",
+     "애정이 많음",
+     "주의 깊음",
+     "사교적임",
+     "장난기가 많음"
+    ],
+    "source":"The Dog API"
+   }
+  },
+  "시츄":{
+   "fields":{
+    "weight":{
+     "value":"4-7kg",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "height":{
+     "value":"23-27cm",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "life_span":{
+     "value":"10-18년",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "temperament":{
+     "value":"애정이 많음(Affectionate), 장난기가 많음(Playful), 사교적임(Outgoing), 충성스러움(Loyal)",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "origin":{
+     "value":"티베트(중국)(Tibet (China))",
+     "source":"FCI",
+     "url":"https://www.fci.be/en/nomenclature/SHIH-TZU-208.html"
+    },
+    "fci_group":{
+     "value":"9그룹 반려견·토이견(Companion and Toy Dogs) — 티베트 품종(Tibetan breeds)",
+     "source":"FCI",
+     "url":"https://www.fci.be/en/nomenclature/SHIH-TZU-208.html"
+    },
+    "fci_standard":{
+     "value":"FCI 208 SHIH TZU",
+     "source":"FCI",
+     "url":"https://www.fci.be/Nomenclature/Standards/208g09-en.pdf"
+    }
+   },
+   "similar":{
+    "size":"small",
+    "weight_kg":[
+     4.0,
+     7.0
+    ],
+    "temperament":[
+     "애정이 많음",
+     "장난기가 많음",
+     "사교적임",
+     "충성스러움"
+    ],
+    "source":"The Dog API"
+   }
+  },
+  "요크셔 테리어":{
+   "fields":{
+    "weight":{
+     "value":"1.8-3.2kg",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "height":{
+     "value":"18-20cm",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "life_span":{
+     "value":"12-16년",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "temperament":{
+     "value":"자신감 있음(Confident), 용감함(Courageous), 활력이 넘침(Energetic), 애정이 많음(Affectionate), 주의 깊음(Alert), 영리함(Intelligent)",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "origin":{
+     "value":"영국(GREAT BRITAIN)",
+     "source":"FCI",
+     "url":"https://www.fci.be/en/nomenclature/YORKSHIRE-TERRIER-86.html"
+    },
+    "fci_group":{
+     "value":"3그룹 테리어(Terriers) — 토이 테리어(Toy Terriers)",
+     "source":"FCI",
+     "url":"https://www.fci.be/en/nomenclature/YORKSHIRE-TERRIER-86.html"
+    },
+    "fci_standard":{
+     "value":"FCI 86 YORKSHIRE TERRIER",
+     "source":"FCI",
+     "url":"https://www.fci.be/Nomenclature/Standards/086g03-en.pdf"
+    }
+   },
+   "similar":{
+    "size":"small",
+    "weight_kg":[
+     1.8,
+     3.2
+    ],
+    "temperament":[
+     "자신감 있음",
+     "용감함",
+     "활력이 넘침",
+     "애정이 많음",
+     "주의 깊음",
+     "영리함"
+    ],
+    "source":"The Dog API"
+   }
+  },
+  "미니어쳐 핀셔":{
+   "fields":{
+    "weight":{
+     "value":"3.5-4.5kg",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "height":{
+     "value":"25-32cm",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "life_span":{
+     "value":"12-16년",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "temperament":{
+     "value":"활력이 넘침(Energetic), 주의 깊음(Alert), 자신감 있음(Confident), 영리함(Intelligent), 용감함(Courageous), 겁이 없음(Fearless)",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "origin":{
+     "value":"독일(GERMANY)",
+     "source":"FCI",
+     "url":"https://www.fci.be/en/nomenclature/MINIATURE-PINSCHER-185.html"
+    },
+    "fci_group":{
+     "value":"2그룹 핀셔·슈나우저(Pinscher and Schnauzer) — 핀셔·슈나우저 타입(Pinscher and Schnauzer type)",
+     "source":"FCI",
+     "url":"https://www.fci.be/en/nomenclature/MINIATURE-PINSCHER-185.html"
+    },
+    "fci_standard":{
+     "value":"FCI 185 MINIATURE PINSCHER",
+     "source":"FCI",
+     "url":"https://www.fci.be/Nomenclature/Standards/185g02-en.pdf"
+    }
+   },
+   "similar":{
+    "size":"small",
+    "weight_kg":[
+     3.5,
+     4.5
+    ],
+    "temperament":[
+     "활력이 넘침",
+     "주의 깊음",
+     "자신감 있음",
+     "영리함",
+     "용감함",
+     "겁이 없음"
+    ],
+    "source":"The Dog API"
+   }
+  },
+  "라이카":{
+   "fields":{
+    "weight":{
+     "value":"수컷 16-25kg, 암컷 16-23kg",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "height":{
+     "value":"수컷 53-62cm, 암컷 50-58cm",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "life_span":{
+     "value":"12-15년",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "temperament":{
+     "value":"주의 깊음(Alert), 독립적임(Independent), 충성스러움(Loyal), 활력이 넘침(Energetic), 영리함(Intelligent)",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "origin":{
+     "value":"러시아(RUSSIAN FEDERATION)",
+     "source":"FCI",
+     "url":"https://www.fci.be/en/nomenclature/WEST-SIBERIAN-LAIKA-306.html"
+    },
+    "fci_group":{
+     "value":"5그룹 스피츠·원시견(Spitz and primitive types) — 북방 사냥개(Nordic Hunting Dogs)",
+     "source":"FCI",
+     "url":"https://www.fci.be/en/nomenclature/WEST-SIBERIAN-LAIKA-306.html"
+    },
+    "fci_standard":{
+     "value":"FCI 306 WEST SIBERIAN LAIKA",
+     "source":"FCI",
+     "url":"https://www.fci.be/Nomenclature/Standards/306g05-en.pdf"
+    }
+   },
+   "similar":{
+    "size":null,
+    "weight_kg":[
+     16.0,
+     25.0
+    ],
+    "temperament":[
+     "주의 깊음",
+     "독립적임",
+     "충성스러움",
+     "활력이 넘침",
+     "영리함"
+    ],
+    "source":"The Dog API"
+   }
+  },
+  "닥스훈트":{
+   "fields":{
+    "weight":{
+     "value":"7-14.5kg",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "height":{
+     "value":"20-23cm",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "life_span":{
+     "value":"12-16년",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "temperament":{
+     "value":"용감함(Courageous), 영리함(Intelligent), 독립적임(Independent), 주의 깊음(Alert), 장난기가 많음(Playful), 헌신적임(Devoted)",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "origin":{
+     "value":"독일(GERMANY)",
+     "source":"FCI",
+     "url":"https://www.fci.be/en/nomenclature/DACHSHUND-148.html"
+    },
+    "fci_group":{
+     "value":"4그룹 닥스훈트(Dachshunds)",
+     "source":"FCI",
+     "url":"https://www.fci.be/en/nomenclature/DACHSHUND-148.html"
+    },
+    "fci_standard":{
+     "value":"FCI 148 DACHSHUND",
+     "source":"FCI",
+     "url":"https://www.fci.be/Nomenclature/Standards/148g04-en.pdf"
+    }
+   },
+   "similar":{
+    "size":null,
+    "weight_kg":[
+     7.0,
+     14.5
+    ],
+    "temperament":[
+     "용감함",
+     "영리함",
+     "독립적임",
+     "주의 깊음",
+     "장난기가 많음",
+     "헌신적임"
+    ],
+    "source":"The Dog API"
+   }
+  },
+  "사모예드":{
+   "fields":{
+    "weight":{
+     "value":"수컷 20-29kg, 암컷 16-23kg",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "height":{
+     "value":"수컷 53-60cm, 암컷 48-53cm",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "life_span":{
+     "value":"12-14년",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "temperament":{
+     "value":"친근함(Friendly), 온화함(Gentle), 적응력이 좋음(Adaptable), 주의 깊음(Alert), 영리함(Intelligent), 장난기가 많음(Playful)",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "origin":{
+     "value":"러시아 북부·시베리아(NORTHERN RUSSIA, SIBERIA)",
+     "source":"FCI",
+     "url":"https://www.fci.be/en/nomenclature/SAMOYED-212.html"
+    },
+    "fci_group":{
+     "value":"5그룹 스피츠·원시견(Spitz and primitive types) — 북방 썰매개(Nordic Sledge Dogs)",
+     "source":"FCI",
+     "url":"https://www.fci.be/en/nomenclature/SAMOYED-212.html"
+    },
+    "fci_standard":{
+     "value":"FCI 212 SAMOYED",
+     "source":"FCI",
+     "url":"https://www.fci.be/Nomenclature/Standards/212g05-en.pdf"
+    }
+   },
+   "similar":{
+    "size":null,
+    "weight_kg":[
+     16.0,
+     29.0
+    ],
+    "temperament":[
+     "친근함",
+     "온화함",
+     "적응력이 좋음",
+     "주의 깊음",
+     "영리함",
+     "장난기가 많음"
+    ],
+    "source":"The Dog API"
+   }
+  },
+  "삽살개":{
+   "fields":{
+    "weight":{
+     "value":"수컷 16-28kg, 암컷 14-25kg",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "height":{
+     "value":"수컷 48-58cm, 암컷 46-56cm",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "life_span":{
+     "value":"10-14년",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "temperament":{
+     "value":"충성스러움(Loyal), 온화함(Gentle), 친근함(Friendly), 보호 본능이 강함(Protective), 영리함(Intelligent), 참을성이 있음(Patient)",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "origin":{
+     "value":"한반도 동남부 지역에 널리 살던 우리나라 토종개",
+     "source":"국가유산청",
+     "url":"https://www.heritage.go.kr"
+    },
+    "heritage":{
+     "value":"천연기념물 '경산의 삽살개' (지정번호 368)",
+     "source":"국가유산청",
+     "url":"https://www.heritage.go.kr"
+    },
+    "heritage_height":{
+     "value":"수컷 51cm, 암컷 49cm",
+     "source":"국가유산청",
+     "url":"https://www.heritage.go.kr"
+    },
+    "heritage_temperament":{
+     "value":"대담하고 용맹하며 주인에게 충성스러움",
+     "source":"국가유산청",
+     "url":"https://www.heritage.go.kr"
+    },
+    "heritage_coat":{
+     "value":"온몸이 긴 털로 덮여 눈이 털에 가려 보이지 않음",
+     "source":"국가유산청",
+     "url":"https://www.heritage.go.kr"
+    }
+   },
+   "similar":{
+    "size":null,
+    "weight_kg":[
+     14.0,
+     28.0
+    ],
+    "temperament":[
+     "충성스러움",
+     "온화함",
+     "친근함",
+     "보호 본능이 강함",
+     "영리함",
+     "참을성이 있음"
+    ],
+    "source":"The Dog API"
+   }
+  },
+  "웰시 코기 카디건":{
+   "fields":{
+    "weight":{
+     "value":"수컷 14-17kg, 암컷 11-15kg",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "height":{
+     "value":"27-32cm",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "life_span":{
+     "value":"12-15년",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "temperament":{
+     "value":"애정이 많음(Affectionate), 충성스러움(Loyal), 영리함(Intelligent), 주의 깊음(Alert), 적응력이 좋음(Adaptable)",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "origin":{
+     "value":"영국(GREAT BRITAIN)",
+     "source":"FCI",
+     "url":"https://www.fci.be/en/nomenclature/WELSH-CORGI-CARDIGAN-38.html"
+    },
+    "fci_group":{
+     "value":"1그룹 목양견·목축견(Sheepdogs and Cattledogs) — 목축견(스위스 목축견 제외)(Cattledogs (except Swiss Cattledogs))",
+     "source":"FCI",
+     "url":"https://www.fci.be/en/nomenclature/WELSH-CORGI-CARDIGAN-38.html"
+    },
+    "fci_standard":{
+     "value":"FCI 38 WELSH CORGI (CARDIGAN)",
+     "source":"FCI",
+     "url":"https://www.fci.be/Nomenclature/Standards/038g01-en.pdf"
+    }
+   },
+   "similar":{
+    "size":"medium",
+    "weight_kg":[
+     11.0,
+     17.0
+    ],
+    "temperament":[
+     "애정이 많음",
+     "충성스러움",
+     "영리함",
+     "주의 깊음",
+     "적응력이 좋음"
+    ],
+    "source":"The Dog API"
+   }
+  },
+  "슈나우져":{
+   "fields":{
+    "weight":{
+     "value":"미니어처 슈나우저 5-9kg / 스탠다드 슈나우저 수컷 16-23kg, 암컷 14-20kg / 자이언트 슈나우저 수컷 27-39kg, 암컷 25-34kg",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "height":{
+     "value":"미니어처 슈나우저 수컷 30-36cm, 암컷 28-36cm / 스탠다드 슈나우저 수컷 47-50cm, 암컷 44-47cm / 자이언트 슈나우저 수컷 65-70cm, 암컷 60-65cm",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "life_span":{
+     "value":"미니어처 슈나우저 12-15년 / 자이언트 슈나우저 12-15년",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "temperament":{
+     "value":"친근함(Friendly), 영리함(Intelligent), 주의 깊음(Alert), 사교적임(Outgoing), 활력이 넘침(Energetic)",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "origin":{
+     "value":"독일(GERMANY)",
+     "source":"FCI",
+     "url":"https://www.fci.be/en/nomenclature/MINIATURE-SCHNAUZER-183.html"
+    },
+    "fci_group":{
+     "value":"2그룹 핀셔·슈나우저(Pinscher and Schnauzer) — 핀셔·슈나우저 타입(Pinscher and Schnauzer type)",
+     "source":"FCI",
+     "url":"https://www.fci.be/en/nomenclature/MINIATURE-SCHNAUZER-183.html"
+    },
+    "fci_standard":{
+     "value":"FCI 183 MINIATURE SCHNAUZER / FCI 182 SCHNAUZER / FCI 181 GIANT SCHNAUZER",
+     "source":"FCI",
+     "url":"https://www.fci.be/Nomenclature/Standards/183g02-en.pdf"
+    }
+   },
+   "similar":{
+    "size":null,
+    "weight_kg":[
+     5.0,
+     39.0
+    ],
+    "temperament":[
+     "친근함",
+     "영리함",
+     "주의 깊음",
+     "사교적임",
+     "활력이 넘침"
+    ],
+    "source":"The Dog API"
+   }
+  },
+  "노퍽 테리어":{
+   "fields":{
+    "weight":{
+     "value":"5-5.5kg",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "height":{
+     "value":"23-25cm",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "life_span":{
+     "value":"12-16년",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "temperament":{
+     "value":"주의 깊음(Alert), 용감함(Courageous), 애정이 많음(Affectionate), 활력이 넘침(Energetic), 장난기가 많음(Playful)",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "origin":{
+     "value":"영국(GREAT BRITAIN)",
+     "source":"FCI",
+     "url":"https://www.fci.be/en/nomenclature/NORFOLK-TERRIER-272.html"
+    },
+    "fci_group":{
+     "value":"3그룹 테리어(Terriers) — 소형 테리어(Small sized Terriers)",
+     "source":"FCI",
+     "url":"https://www.fci.be/en/nomenclature/NORFOLK-TERRIER-272.html"
+    },
+    "fci_standard":{
+     "value":"FCI 272 NORFOLK TERRIER",
+     "source":"FCI",
+     "url":"https://www.fci.be/Nomenclature/Standards/272g03-en.pdf"
+    }
+   },
+   "similar":{
+    "size":"small",
+    "weight_kg":[
+     5.0,
+     5.5
+    ],
+    "temperament":[
+     "주의 깊음",
+     "용감함",
+     "애정이 많음",
+     "활력이 넘침",
+     "장난기가 많음"
+    ],
+    "source":"The Dog API"
+   }
+  },
+  "포인터":{
+   "fields":{
+    "weight":{
+     "value":"수컷 25-34kg, 암컷 20-30kg",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "height":{
+     "value":"수컷 64-71cm, 암컷 58-66cm",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "life_span":{
+     "value":"12-17년",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "temperament":{
+     "value":"영리함(Intelligent), 충성스러움(Loyal), 활력이 넘침(Energetic), 애정이 많음(Affectionate), 성격 기복이 적음(Even-tempered), 적응력이 좋음(Adaptable)",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "origin":{
+     "value":"영국(GREAT BRITAIN)",
+     "source":"FCI",
+     "url":"https://www.fci.be/en/nomenclature/ENGLISH-POINTER-1.html"
+    },
+    "fci_group":{
+     "value":"7그룹 포인팅 독(Pointing Dogs) — 영국·아일랜드 포인터·세터(British and Irish Pointers and Setters)",
+     "source":"FCI",
+     "url":"https://www.fci.be/en/nomenclature/ENGLISH-POINTER-1.html"
+    },
+    "fci_standard":{
+     "value":"FCI 1 ENGLISH POINTER",
+     "source":"FCI",
+     "url":"https://www.fci.be/Nomenclature/Standards/001g07-en.pdf"
+    }
+   },
+   "similar":{
+    "size":null,
+    "weight_kg":[
+     20.0,
+     34.0
+    ],
+    "temperament":[
+     "영리함",
+     "충성스러움",
+     "활력이 넘침",
+     "애정이 많음",
+     "성격 기복이 적음",
+     "적응력이 좋음"
+    ],
+    "source":"The Dog API"
+   }
+  },
+  "셰퍼드":{
+   "fields":{
+    "weight":{
+     "value":"수컷 29-41kg, 암컷 23-32kg",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "height":{
+     "value":"수컷 61-66cm, 암컷 56-61cm",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "life_span":{
+     "value":"9-13년",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "temperament":{
+     "value":"자신감 있음(Confident), 용감함(Courageous), 영리함(Intelligent), 충성스러움(Loyal), 보호 본능이 강함(Protective)",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "origin":{
+     "value":"독일(GERMANY)",
+     "source":"FCI",
+     "url":"https://www.fci.be/en/nomenclature/GERMAN-SHEPHERD-DOG-166.html"
+    },
+    "fci_group":{
+     "value":"1그룹 목양견·목축견(Sheepdogs and Cattledogs) — 목양견(Sheepdogs)",
+     "source":"FCI",
+     "url":"https://www.fci.be/en/nomenclature/GERMAN-SHEPHERD-DOG-166.html"
+    },
+    "fci_standard":{
+     "value":"FCI 166 GERMAN SHEPHERD DOG",
+     "source":"FCI",
+     "url":"https://www.fci.be/Nomenclature/Standards/166g01-en.pdf"
+    }
+   },
+   "similar":{
+    "size":null,
+    "weight_kg":[
+     23.0,
+     41.0
+    ],
+    "temperament":[
+     "자신감 있음",
+     "용감함",
+     "영리함",
+     "충성스러움",
+     "보호 본능이 강함"
+    ],
+    "source":"The Dog API"
+   }
+  },
+  "이탈리안 그레이 하운드":{
+   "fields":{
+    "weight":{
+     "value":"3-6.5kg",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "height":{
+     "value":"33-38cm",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "temperament":{
+     "value":"애정이 많음(Affectionate), 온화함(Gentle), 장난기가 많음(Playful), 주의 깊음(Alert), 영리함(Intelligent)",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "origin":{
+     "value":"이탈리아(ITALY)",
+     "source":"FCI",
+     "url":"https://www.fci.be/en/nomenclature/ITALIAN-SIGHTHOUND-200.html"
+    },
+    "fci_group":{
+     "value":"10그룹 시각 하운드(Sighthounds) — 단모 시각 하운드(Short-haired Sighthounds)",
+     "source":"FCI",
+     "url":"https://www.fci.be/en/nomenclature/ITALIAN-SIGHTHOUND-200.html"
+    },
+    "fci_standard":{
+     "value":"FCI 200 ITALIAN SIGHTHOUND",
+     "source":"FCI",
+     "url":"https://www.fci.be/Nomenclature/Standards/200g10-en.pdf"
+    }
+   },
+   "similar":{
+    "size":"small",
+    "weight_kg":[
+     3.0,
+     6.5
+    ],
+    "temperament":[
+     "애정이 많음",
+     "온화함",
+     "장난기가 많음",
+     "주의 깊음",
+     "영리함"
+    ],
+    "source":"The Dog API"
+   }
+  },
+  "풍산견":{
+   "fields":{
+    "weight":{
+     "value":"수컷 25-36kg, 암컷 20-30kg",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "height":{
+     "value":"수컷 55-62cm, 암컷 51-57cm",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "life_span":{
+     "value":"12-15년",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "temperament":{
+     "value":"충성스러움(Loyal), 용감함(Courageous), 영리함(Intelligent), 주의 깊음(Alert), 독립적임(Independent)",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "origin":{
+     "value":"북한 풍산군, 개마고원 일대(Pungsan County, North Korea (Kaema Plateau region))",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    }
+   },
+   "similar":{
+    "size":null,
+    "weight_kg":[
+     20.0,
+     36.0
+    ],
+    "temperament":[
+     "충성스러움",
+     "용감함",
+     "영리함",
+     "주의 깊음",
+     "독립적임"
+    ],
+    "source":"The Dog API"
+   }
+  },
+  "브리타니 스파니엘":{
+   "fields":{
+    "weight":{
+     "value":"14-18kg",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "height":{
+     "value":"44-52cm",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "life_span":{
+     "value":"12-15년",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "temperament":{
+     "value":"영리함(Intelligent), 활력이 넘침(Energetic), 사람을 기쁘게 하려 함(Eager to please), 친근함(Friendly), 운동 능력이 좋음(Athletic), 명랑함(Happy)",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "origin":{
+     "value":"프랑스(FRANCE)",
+     "source":"FCI",
+     "url":"https://www.fci.be/en/nomenclature/BRITTANY-SPANIEL-95.html"
+    },
+    "fci_group":{
+     "value":"7그룹 포인팅 독(Pointing Dogs) — 대륙 포인팅 독(Continental Pointing Dogs)",
+     "source":"FCI",
+     "url":"https://www.fci.be/en/nomenclature/BRITTANY-SPANIEL-95.html"
+    },
+    "fci_standard":{
+     "value":"FCI 95 BRITTANY SPANIEL",
+     "source":"FCI",
+     "url":"https://www.fci.be/Nomenclature/Standards/095g07-en.pdf"
+    }
+   },
+   "similar":{
+    "size":"medium",
+    "weight_kg":[
+     14.0,
+     18.0
+    ],
+    "temperament":[
+     "영리함",
+     "활력이 넘침",
+     "사람을 기쁘게 하려 함",
+     "친근함",
+     "운동 능력이 좋음",
+     "명랑함"
+    ],
+    "source":"The Dog API"
+   }
+  },
+  "동경견":{
+   "fields":{
+    "weight":{
+     "value":"수컷 16-18kg, 암컷 14-16kg",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "height":{
+     "value":"수컷 47-51cm, 암컷 45-49cm",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "life_span":{
+     "value":"12-15년",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "temperament":{
+     "value":"친근함(Friendly), 온화함(Gentle), 주의 깊음(Alert), 영리함(Intelligent), 충성스러움(Loyal), 용감함(Courageous), 적응력이 좋음(Adaptable)",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "origin":{
+     "value":"경주 지역에서 길러 온 한국 토종개",
+     "source":"국가유산청",
+     "url":"https://www.heritage.go.kr"
+    },
+    "heritage":{
+     "value":"천연기념물 '경주개 동경이' (지정번호 540)",
+     "source":"국가유산청",
+     "url":"https://www.heritage.go.kr"
+    },
+    "heritage_coat":{
+     "value":"꼬리가 짧거나 없는 것(단미·무미)이 특징",
+     "source":"국가유산청",
+     "url":"https://www.heritage.go.kr"
+    }
+   },
+   "similar":{
+    "size":"medium",
+    "weight_kg":[
+     14.0,
+     18.0
+    ],
+    "temperament":[
+     "친근함",
+     "온화함",
+     "주의 깊음",
+     "영리함",
+     "충성스러움",
+     "용감함",
+     "적응력이 좋음"
+    ],
+    "source":"The Dog API"
+   }
+  },
+  "베들링턴 테리어":{
+   "fields":{
+    "weight":{
+     "value":"8-10kg",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "height":{
+     "value":"수컷 41-44cm, 암컷 38-42cm",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "life_span":{
+     "value":"11-16년",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "temperament":{
+     "value":"영리함(Intelligent), 애정이 많음(Affectionate), 활력이 넘침(Energetic), 장난기가 많음(Playful), 용감함(Courageous), 주의 깊음(Alert)",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "origin":{
+     "value":"영국(GREAT BRITAIN)",
+     "source":"FCI",
+     "url":"https://www.fci.be/en/nomenclature/BEDLINGTON-TERRIER-9.html"
+    },
+    "fci_group":{
+     "value":"3그룹 테리어(Terriers) — 대·중형 테리어(Large and medium sized Terriers)",
+     "source":"FCI",
+     "url":"https://www.fci.be/en/nomenclature/BEDLINGTON-TERRIER-9.html"
+    },
+    "fci_standard":{
+     "value":"FCI 9 BEDLINGTON TERRIER",
+     "source":"FCI",
+     "url":"https://www.fci.be/Nomenclature/Standards/009g03-en.pdf"
+    }
+   },
+   "similar":{
+    "size":null,
+    "weight_kg":[
+     8.0,
+     10.0
+    ],
+    "temperament":[
+     "영리함",
+     "애정이 많음",
+     "활력이 넘침",
+     "장난기가 많음",
+     "용감함",
+     "주의 깊음"
+    ],
+    "source":"The Dog API"
+   }
+  },
+  "비글":{
+   "fields":{
+    "weight":{
+     "value":"9-14kg",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "height":{
+     "value":"수컷 33-41cm, 암컷 33-38cm",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "life_span":{
+     "value":"10-15년",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "temperament":{
+     "value":"친근함(Friendly), 온화함(Gentle), 주의 깊음(Alert), 사교적임(Outgoing), 호기심이 많음(Curious), 활력이 넘침(Energetic)",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "origin":{
+     "value":"영국(GREAT BRITAIN)",
+     "source":"FCI",
+     "url":"https://www.fci.be/en/nomenclature/BEAGLE-161.html"
+    },
+    "fci_group":{
+     "value":"6그룹 후각 하운드(Scent hounds and related breeds) — 후각 하운드(Scent hounds)",
+     "source":"FCI",
+     "url":"https://www.fci.be/en/nomenclature/BEAGLE-161.html"
+    },
+    "fci_standard":{
+     "value":"FCI 161 BEAGLE",
+     "source":"FCI",
+     "url":"https://www.fci.be/Nomenclature/Standards/161g06-en.pdf"
+    }
+   },
+   "similar":{
+    "size":null,
+    "weight_kg":[
+     9.0,
+     14.0
+    ],
+    "temperament":[
+     "친근함",
+     "온화함",
+     "주의 깊음",
+     "사교적임",
+     "호기심이 많음",
+     "활력이 넘침"
+    ],
+    "source":"The Dog API"
+   }
+  },
+  "마리노이즈":{
+   "fields":{
+    "weight":{
+     "value":"수컷 27-36kg, 암컷 18-27kg",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "height":{
+     "value":"수컷 61-66cm, 암컷 56-61cm",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "temperament":{
+     "value":"영리함(Intelligent), 자신감 있음(Confident), 활력이 넘침(Energetic), 충성스러움(Loyal), 주의 깊음(Alert), 일에 집중함(Work-focused), 보호 본능이 강함(Protective)",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "origin":{
+     "value":"벨기에(BELGIUM)",
+     "source":"FCI",
+     "url":"https://www.fci.be/en/nomenclature/BELGIAN-SHEPHERD-DOG-15.html"
+    },
+    "fci_group":{
+     "value":"1그룹 목양견·목축견(Sheepdogs and Cattledogs) — 목양견(Sheepdogs)",
+     "source":"FCI",
+     "url":"https://www.fci.be/en/nomenclature/BELGIAN-SHEPHERD-DOG-15.html"
+    },
+    "fci_standard":{
+     "value":"FCI 15 BELGIAN SHEPHERD DOG",
+     "source":"FCI",
+     "url":"https://www.fci.be/Nomenclature/Standards/015g01-en.pdf"
+    }
+   },
+   "similar":{
+    "size":null,
+    "weight_kg":[
+     18.0,
+     36.0
+    ],
+    "temperament":[
+     "영리함",
+     "자신감 있음",
+     "활력이 넘침",
+     "충성스러움",
+     "주의 깊음",
+     "일에 집중함",
+     "보호 본능이 강함"
+    ],
+    "source":"The Dog API"
+   }
+  },
+  "잭 러셀 테리어":{
+   "fields":{
+    "weight":{
+     "value":"6-8kg",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "height":{
+     "value":"25-30cm",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "life_span":{
+     "value":"12-14년",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "temperament":{
+     "value":"활력이 넘침(Energetic), 영리함(Intelligent), 주의 깊음(Alert), 용감함(Courageous), 자신감 있음(Confident), 장난기가 많음(Playful)",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "origin":{
+     "value":"영국(GREAT BRITAIN)",
+     "source":"FCI",
+     "url":"https://www.fci.be/en/nomenclature/JACK-RUSSELL-TERRIER-345.html"
+    },
+    "fci_group":{
+     "value":"3그룹 테리어(Terriers) — 소형 테리어(Small sized Terriers)",
+     "source":"FCI",
+     "url":"https://www.fci.be/en/nomenclature/JACK-RUSSELL-TERRIER-345.html"
+    },
+    "fci_standard":{
+     "value":"FCI 345 JACK RUSSELL TERRIER",
+     "source":"FCI",
+     "url":"https://www.fci.be/Nomenclature/Standards/345g03-en.pdf"
+    }
+   },
+   "similar":{
+    "size":"small",
+    "weight_kg":[
+     6.0,
+     8.0
+    ],
+    "temperament":[
+     "활력이 넘침",
+     "영리함",
+     "주의 깊음",
+     "용감함",
+     "자신감 있음",
+     "장난기가 많음"
+    ],
+    "source":"The Dog API"
+   }
+  },
+  "차우차우":{
+   "fields":{
+    "weight":{
+     "value":"20-32kg",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "height":{
+     "value":"43-51cm",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "life_span":{
+     "value":"8-12년",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "temperament":{
+     "value":"충성스러움(Loyal), 독립적임(Independent), 낯을 가림(Aloof), 주의 깊음(Alert), 차분함(Calm), 보호 본능이 강함(Protective)",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "origin":{
+     "value":"중국(CHINA)",
+     "source":"FCI",
+     "url":"https://www.fci.be/en/nomenclature/CHOW-CHOW-205.html"
+    },
+    "fci_group":{
+     "value":"5그룹 스피츠·원시견(Spitz and primitive types) — 아시아 스피츠 계열(Asian Spitz and related breeds)",
+     "source":"FCI",
+     "url":"https://www.fci.be/en/nomenclature/CHOW-CHOW-205.html"
+    },
+    "fci_standard":{
+     "value":"FCI 205 CHOW CHOW",
+     "source":"FCI",
+     "url":"https://www.fci.be/Nomenclature/Standards/205g05-en.pdf"
+    }
+   },
+   "similar":{
+    "size":null,
+    "weight_kg":[
+     20.0,
+     32.0
+    ],
+    "temperament":[
+     "충성스러움",
+     "독립적임",
+     "낯을 가림",
+     "주의 깊음",
+     "차분함",
+     "보호 본능이 강함"
+    ],
+    "source":"The Dog API"
+   }
+  },
+  "말라뮤트":{
+   "fields":{
+    "weight":{
+     "value":"수컷 36-41kg, 암컷 32-36kg",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "height":{
+     "value":"수컷 61-66cm, 암컷 56-61cm",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "life_span":{
+     "value":"10-14년",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "temperament":{
+     "value":"애정이 많음(Affectionate), 친근함(Friendly), 충성스러움(Loyal), 장난기가 많음(Playful), 영리함(Intelligent), 활력이 넘침(Energetic), 사교적임(Outgoing)",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "origin":{
+     "value":"미국(UNITED STATES OF AMERICA)",
+     "source":"FCI",
+     "url":"https://www.fci.be/en/nomenclature/ALASKAN-MALAMUTE-243.html"
+    },
+    "fci_group":{
+     "value":"5그룹 스피츠·원시견(Spitz and primitive types) — 북방 썰매개(Nordic Sledge Dogs)",
+     "source":"FCI",
+     "url":"https://www.fci.be/en/nomenclature/ALASKAN-MALAMUTE-243.html"
+    },
+    "fci_standard":{
+     "value":"FCI 243 ALASKAN MALAMUTE",
+     "source":"FCI",
+     "url":"https://www.fci.be/Nomenclature/Standards/243g05-en.pdf"
+    }
+   },
+   "similar":{
+    "size":"large",
+    "weight_kg":[
+     32.0,
+     41.0
+    ],
+    "temperament":[
+     "애정이 많음",
+     "친근함",
+     "충성스러움",
+     "장난기가 많음",
+     "영리함",
+     "활력이 넘침",
+     "사교적임"
+    ],
+    "source":"The Dog API"
+   }
+  },
+  "코카 스파니엘":{
+   "fields":{
+    "weight":{
+     "value":"수컷 13-15.5kg, 암컷 12-14.5kg",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "height":{
+     "value":"수컷 41-43cm, 암컷 38-41cm",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "life_span":{
+     "value":"12-14년",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "temperament":{
+     "value":"쾌활함(Merry), 애정이 많음(Affectionate), 영리함(Intelligent), 활력이 넘침(Energetic), 장난기가 많음(Playful), 온화함(Gentle), 사람을 기쁘게 하려 함(Eager to please)",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "origin":{
+     "value":"영국(GREAT BRITAIN)",
+     "source":"FCI",
+     "url":"https://www.fci.be/en/nomenclature/ENGLISH-COCKER-SPANIEL-5.html"
+    },
+    "fci_group":{
+     "value":"8그룹 리트리버·플러싱·워터독(Retrievers) — 플러싱 독(Flushing Dogs)",
+     "source":"FCI",
+     "url":"https://www.fci.be/en/nomenclature/ENGLISH-COCKER-SPANIEL-5.html"
+    },
+    "fci_standard":{
+     "value":"FCI 5 ENGLISH COCKER SPANIEL",
+     "source":"FCI",
+     "url":"https://www.fci.be/Nomenclature/Standards/005g08-en.pdf"
+    }
+   },
+   "similar":{
+    "size":"medium",
+    "weight_kg":[
+     12.0,
+     15.5
+    ],
+    "temperament":[
+     "쾌활함",
+     "애정이 많음",
+     "영리함",
+     "활력이 넘침",
+     "장난기가 많음",
+     "온화함",
+     "사람을 기쁘게 하려 함"
+    ],
+    "source":"The Dog API"
+   }
+  },
+  "빠삐용(콘티넨탈 토이 스파니엘)":{
+   "fields":{
+    "weight":{
+     "value":"2-4.5kg",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "height":{
+     "value":"20-28cm",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "temperament":{
+     "value":"친근함(Friendly), 영리함(Intelligent), 주의 깊음(Alert), 활력이 넘침(Energetic), 명랑함(Happy)",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "origin":{
+     "value":"벨기에·프랑스(BELGIUM, FRANCE)",
+     "source":"FCI",
+     "url":"https://www.fci.be/en/nomenclature/CONTINENTAL-TOY-SPANIEL-77.html"
+    },
+    "fci_group":{
+     "value":"9그룹 반려견·토이견(Companion and Toy Dogs) — 콘티넨탈 토이 스패니얼 등(Continental Toy Spaniel and others)",
+     "source":"FCI",
+     "url":"https://www.fci.be/en/nomenclature/CONTINENTAL-TOY-SPANIEL-77.html"
+    },
+    "fci_standard":{
+     "value":"FCI 77 CONTINENTAL TOY SPANIEL",
+     "source":"FCI",
+     "url":"https://www.fci.be/Nomenclature/Standards/077g09-en.pdf"
+    }
+   },
+   "similar":{
+    "size":"small",
+    "weight_kg":[
+     2.0,
+     4.5
+    ],
+    "temperament":[
+     "친근함",
+     "영리함",
+     "주의 깊음",
+     "활력이 넘침",
+     "명랑함"
+    ],
+    "source":"The Dog API"
+   }
+  },
+  "샤페이":{
+   "fields":{
+    "weight":{
+     "value":"20-27kg",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "height":{
+     "value":"46-51cm",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "life_span":{
+     "value":"8-12년",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "temperament":{
+     "value":"충성스러움(Loyal), 독립적임(Independent), 차분함(Calm), 주의 깊음(Alert), 보호 본능이 강함(Protective), 영리함(Intelligent)",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "origin":{
+     "value":"중국(CHINA)",
+     "source":"FCI",
+     "url":"https://www.fci.be/en/nomenclature/SHAR-PEI-309.html"
+    },
+    "fci_group":{
+     "value":"2그룹 핀셔·슈나우저(Pinscher and Schnauzer) — 몰로서 타입(Molossian type)",
+     "source":"FCI",
+     "url":"https://www.fci.be/en/nomenclature/SHAR-PEI-309.html"
+    },
+    "fci_standard":{
+     "value":"FCI 309 SHAR PEI",
+     "source":"FCI",
+     "url":"https://www.fci.be/Nomenclature/Standards/309g02-en.pdf"
+    }
+   },
+   "similar":{
+    "size":null,
+    "weight_kg":[
+     20.0,
+     27.0
+    ],
+    "temperament":[
+     "충성스러움",
+     "독립적임",
+     "차분함",
+     "주의 깊음",
+     "보호 본능이 강함",
+     "영리함"
+    ],
+    "source":"The Dog API"
+   }
+  },
+  "노리치 테리어":{
+   "fields":{
+    "weight":{
+     "value":"5-5.5kg",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "height":{
+     "value":"23-25cm",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "life_span":{
+     "value":"12-15년",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "temperament":{
+     "value":"주의 깊음(Alert), 활력이 넘침(Energetic), 애정이 많음(Affectionate), 용감함(Courageous), 사교적임(Outgoing)",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "origin":{
+     "value":"영국(GREAT BRITAIN)",
+     "source":"FCI",
+     "url":"https://www.fci.be/en/nomenclature/NORWICH-TERRIER-72.html"
+    },
+    "fci_group":{
+     "value":"3그룹 테리어(Terriers) — 소형 테리어(Small sized Terriers)",
+     "source":"FCI",
+     "url":"https://www.fci.be/en/nomenclature/NORWICH-TERRIER-72.html"
+    },
+    "fci_standard":{
+     "value":"FCI 72 NORWICH TERRIER",
+     "source":"FCI",
+     "url":"https://www.fci.be/Nomenclature/Standards/072g03-en.pdf"
+    }
+   },
+   "similar":{
+    "size":"small",
+    "weight_kg":[
+     5.0,
+     5.5
+    ],
+    "temperament":[
+     "주의 깊음",
+     "활력이 넘침",
+     "애정이 많음",
+     "용감함",
+     "사교적임"
+    ],
+    "source":"The Dog API"
+   }
+  },
+  "보스턴 테리어":{
+   "fields":{
+    "weight":{
+     "value":"5-11kg",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "height":{
+     "value":"38-43cm",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "life_span":{
+     "value":"11-13년",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "temperament":{
+     "value":"친근함(Friendly), 영리함(Intelligent), 사교적임(Outgoing), 장난기가 많음(Playful)",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "origin":{
+     "value":"미국(UNITED STATES OF AMERICA)",
+     "source":"FCI",
+     "url":"https://www.fci.be/en/nomenclature/BOSTON-TERRIER-140.html"
+    },
+    "fci_group":{
+     "value":"9그룹 반려견·토이견(Companion and Toy Dogs) — 소형 몰로서 타입(Small Molossian type Dogs)",
+     "source":"FCI",
+     "url":"https://www.fci.be/en/nomenclature/BOSTON-TERRIER-140.html"
+    },
+    "fci_standard":{
+     "value":"FCI 140 BOSTON TERRIER",
+     "source":"FCI",
+     "url":"https://www.fci.be/Nomenclature/Standards/140g09-en.pdf"
+    }
+   },
+   "similar":{
+    "size":null,
+    "weight_kg":[
+     5.0,
+     11.0
+    ],
+    "temperament":[
+     "친근함",
+     "영리함",
+     "사교적임",
+     "장난기가 많음"
+    ],
+    "source":"The Dog API"
+   }
+  },
+  "휘펫":{
+   "fields":{
+    "weight":{
+     "value":"11-18kg",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "height":{
+     "value":"수컷 48-56cm, 암컷 46-53cm",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "life_span":{
+     "value":"12-15년",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "temperament":{
+     "value":"온화함(Gentle), 애정이 많음(Affectionate), 차분함(Calm), 영리함(Intelligent), 장난기가 많음(Playful)",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "origin":{
+     "value":"영국(GREAT BRITAIN)",
+     "source":"FCI",
+     "url":"https://www.fci.be/en/nomenclature/WHIPPET-162.html"
+    },
+    "fci_group":{
+     "value":"10그룹 시각 하운드(Sighthounds) — 단모 시각 하운드(Short-haired Sighthounds)",
+     "source":"FCI",
+     "url":"https://www.fci.be/en/nomenclature/WHIPPET-162.html"
+    },
+    "fci_standard":{
+     "value":"FCI 162 WHIPPET",
+     "source":"FCI",
+     "url":"https://www.fci.be/Nomenclature/Standards/162g10-en.pdf"
+    }
+   },
+   "similar":{
+    "size":"medium",
+    "weight_kg":[
+     11.0,
+     18.0
+    ],
+    "temperament":[
+     "온화함",
+     "애정이 많음",
+     "차분함",
+     "영리함",
+     "장난기가 많음"
+    ],
+    "source":"The Dog API"
+   }
+  },
+  "그레이트 피레니즈":{
+   "fields":{
+    "weight":{
+     "value":"수컷 45-73kg, 암컷 39-52kg",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "height":{
+     "value":"수컷 69-81cm, 암컷 63-74cm",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "life_span":{
+     "value":"10-12년",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "temperament":{
+     "value":"온화함(Gentle), 자신감 있음(Confident), 보호 본능이 강함(Protective), 독립적임(Independent), 차분함(Calm), 충성스러움(Loyal)",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "origin":{
+     "value":"프랑스(FRANCE)",
+     "source":"FCI",
+     "url":"https://www.fci.be/en/nomenclature/PYRENEAN-MOUNTAIN-DOG-137.html"
+    },
+    "fci_group":{
+     "value":"2그룹 핀셔·슈나우저(Pinscher and Schnauzer) — 몰로서 타입(Molossian type)",
+     "source":"FCI",
+     "url":"https://www.fci.be/en/nomenclature/PYRENEAN-MOUNTAIN-DOG-137.html"
+    },
+    "fci_standard":{
+     "value":"FCI 137 PYRENEAN MOUNTAIN DOG",
+     "source":"FCI",
+     "url":"https://www.fci.be/Nomenclature/Standards/137g02-en.pdf"
+    }
+   },
+   "similar":{
+    "size":"large",
+    "weight_kg":[
+     39.0,
+     73.0
+    ],
+    "temperament":[
+     "온화함",
+     "자신감 있음",
+     "보호 본능이 강함",
+     "독립적임",
+     "차분함",
+     "충성스러움"
+    ],
+    "source":"The Dog API"
+   }
+  },
+  "아메리칸 코카 스파니엘":{
+   "fields":{
+    "weight":{
+     "value":"수컷 11-14kg, 암컷 9-11kg",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "height":{
+     "value":"수컷 37-39cm, 암컷 34-37cm",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "life_span":{
+     "value":"10-14년",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "temperament":{
+     "value":"온화함(Gentle), 똑똑함(Smart), 명랑함(Happy), 사교적임(Outgoing), 애정이 많음(Affectionate)",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "origin":{
+     "value":"미국(UNITED STATES OF AMERICA)",
+     "source":"FCI",
+     "url":"https://www.fci.be/en/nomenclature/AMERICAN-COCKER-SPANIEL-167.html"
+    },
+    "fci_group":{
+     "value":"8그룹 리트리버·플러싱·워터독(Retrievers) — 플러싱 독(Flushing Dogs)",
+     "source":"FCI",
+     "url":"https://www.fci.be/en/nomenclature/AMERICAN-COCKER-SPANIEL-167.html"
+    },
+    "fci_standard":{
+     "value":"FCI 167 AMERICAN COCKER SPANIEL",
+     "source":"FCI",
+     "url":"https://www.fci.be/Nomenclature/Standards/167g08-en.pdf"
+    }
+   },
+   "similar":{
+    "size":null,
+    "weight_kg":[
+     9.0,
+     14.0
+    ],
+    "temperament":[
+     "온화함",
+     "똑똑함",
+     "명랑함",
+     "사교적임",
+     "애정이 많음"
+    ],
+    "source":"The Dog API"
+   }
+  },
+  "핏불테리어":{
+   "fields":{
+    "weight":{
+     "value":"수컷 16-27kg, 암컷 14-23kg",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "height":{
+     "value":"수컷 46-53cm, 암컷 43-51cm",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "life_span":{
+     "value":"12-16년",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "temperament":{
+     "value":"자신감 있음(Confident), 영리함(Intelligent), 충성스러움(Loyal), 애정이 많음(Affectionate), 사람을 기쁘게 하려 함(Eager to please), 활력이 넘침(Energetic)",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "origin":{
+     "value":"미국(United States)",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    }
+   },
+   "similar":{
+    "size":null,
+    "weight_kg":[
+     14.0,
+     27.0
+    ],
+    "temperament":[
+     "자신감 있음",
+     "영리함",
+     "충성스러움",
+     "애정이 많음",
+     "사람을 기쁘게 하려 함",
+     "활력이 넘침"
+    ],
+    "source":"The Dog API"
+   }
+  },
+  "페키니즈":{
+   "fields":{
+    "weight":{
+     "value":"3.2-6.4kg",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "height":{
+     "value":"15-23cm",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "life_span":{
+     "value":"12-14년",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "temperament":{
+     "value":"충성스러움(Loyal), 독립적임(Independent), 자신감 있음(Confident), 용감함(Courageous), 애정이 많음(Affectionate), 주의 깊음(Alert)",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "origin":{
+     "value":"중국(CHINA)",
+     "source":"FCI",
+     "url":"https://www.fci.be/en/nomenclature/PEKINGESE-207.html"
+    },
+    "fci_group":{
+     "value":"9그룹 반려견·토이견(Companion and Toy Dogs) — 재패니즈 친·페키니즈(Japan Chin and Pekingese)",
+     "source":"FCI",
+     "url":"https://www.fci.be/en/nomenclature/PEKINGESE-207.html"
+    },
+    "fci_standard":{
+     "value":"FCI 207 PEKINGESE",
+     "source":"FCI",
+     "url":"https://www.fci.be/Nomenclature/Standards/207g09-en.pdf"
+    }
+   },
+   "similar":{
+    "size":"small",
+    "weight_kg":[
+     3.2,
+     6.4
+    ],
+    "temperament":[
+     "충성스러움",
+     "독립적임",
+     "자신감 있음",
+     "용감함",
+     "애정이 많음",
+     "주의 깊음"
+    ],
+    "source":"The Dog API"
+   }
+  },
+  "그레이 하운드":{
+   "fields":{
+    "weight":{
+     "value":"수컷 29-32kg, 암컷 27-29kg",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "height":{
+     "value":"수컷 71-76cm, 암컷 68-71cm",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "life_span":{
+     "value":"10-13년",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "temperament":{
+     "value":"온화함(Gentle), 차분함(Calm), 영리함(Intelligent), 애정이 많음(Affectionate), 독립적임(Independent)",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "origin":{
+     "value":"영국(GREAT BRITAIN)",
+     "source":"FCI",
+     "url":"https://www.fci.be/en/nomenclature/GREYHOUND-158.html"
+    },
+    "fci_group":{
+     "value":"10그룹 시각 하운드(Sighthounds) — 단모 시각 하운드(Short-haired Sighthounds)",
+     "source":"FCI",
+     "url":"https://www.fci.be/en/nomenclature/GREYHOUND-158.html"
+    },
+    "fci_standard":{
+     "value":"FCI 158 GREYHOUND",
+     "source":"FCI",
+     "url":"https://www.fci.be/Nomenclature/Standards/158g10-en.pdf"
+    }
+   },
+   "similar":{
+    "size":"large",
+    "weight_kg":[
+     27.0,
+     32.0
+    ],
+    "temperament":[
+     "온화함",
+     "차분함",
+     "영리함",
+     "애정이 많음",
+     "독립적임"
+    ],
+    "source":"The Dog API"
+   }
+  },
+  "오스트레일리안 켈피":{
+   "fields":{
+    "weight":{
+     "value":"수컷 14-21kg, 암컷 12-18kg",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "height":{
+     "value":"수컷 43-51cm, 암컷 41-48cm",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "life_span":{
+     "value":"12-16년",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "temperament":{
+     "value":"영리함(Intelligent), 활력이 넘침(Energetic), 충성스러움(Loyal), 일에 집중함(Work-focused), 주의 깊음(Alert)",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "origin":{
+     "value":"호주(AUSTRALIA)",
+     "source":"FCI",
+     "url":"https://www.fci.be/en/nomenclature/AUSTRALIAN-KELPIE-293.html"
+    },
+    "fci_group":{
+     "value":"1그룹 목양견·목축견(Sheepdogs and Cattledogs) — 목양견(Sheepdogs)",
+     "source":"FCI",
+     "url":"https://www.fci.be/en/nomenclature/AUSTRALIAN-KELPIE-293.html"
+    },
+    "fci_standard":{
+     "value":"FCI 293 AUSTRALIAN KELPIE",
+     "source":"FCI",
+     "url":"https://www.fci.be/Nomenclature/Standards/293g01-en.pdf"
+    }
+   },
+   "similar":{
+    "size":"medium",
+    "weight_kg":[
+     12.0,
+     21.0
+    ],
+    "temperament":[
+     "영리함",
+     "활력이 넘침",
+     "충성스러움",
+     "일에 집중함",
+     "주의 깊음"
+    ],
+    "source":"The Dog API"
+   }
+  },
+  "저먼 쇼트헤어드 포인터":{
+   "fields":{
+    "weight":{
+     "value":"수컷 25-32kg, 암컷 20-27kg",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "height":{
+     "value":"수컷 58-64cm, 암컷 53-58cm",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "life_span":{
+     "value":"10-12년",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "temperament":{
+     "value":"친근함(Friendly), 영리함(Intelligent), 활력이 넘침(Energetic), 사람을 기쁘게 하려 함(Eager to please), 운동 능력이 좋음(Athletic)",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "origin":{
+     "value":"독일(GERMANY)",
+     "source":"FCI",
+     "url":"https://www.fci.be/en/nomenclature/GERMAN-SHORT-HAIRED-POINTING-DOG-119.html"
+    },
+    "fci_group":{
+     "value":"7그룹 포인팅 독(Pointing Dogs) — 대륙 포인팅 독(Continental Pointing Dogs)",
+     "source":"FCI",
+     "url":"https://www.fci.be/en/nomenclature/GERMAN-SHORT-HAIRED-POINTING-DOG-119.html"
+    },
+    "fci_standard":{
+     "value":"FCI 119 GERMAN SHORT- HAIRED POINTING DOG",
+     "source":"FCI",
+     "url":"https://www.fci.be/Nomenclature/Standards/119g07-en.pdf"
+    }
+   },
+   "similar":{
+    "size":null,
+    "weight_kg":[
+     20.0,
+     32.0
+    ],
+    "temperament":[
+     "친근함",
+     "영리함",
+     "활력이 넘침",
+     "사람을 기쁘게 하려 함",
+     "운동 능력이 좋음"
+    ],
+    "source":"The Dog API"
+   }
+  },
+  "도베르만":{
+   "fields":{
+    "weight":{
+     "value":"수컷 34-45kg, 암컷 27-41kg",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "height":{
+     "value":"수컷 66-71cm, 암컷 61-66cm",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "life_span":{
+     "value":"10-12년",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "temperament":{
+     "value":"영리함(Intelligent), 주의 깊음(Alert), 충성스러움(Loyal), 활력이 넘침(Energetic), 자신감 있음(Confident)",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "origin":{
+     "value":"독일(GERMANY)",
+     "source":"FCI",
+     "url":"https://www.fci.be/en/nomenclature/DOBERMANN-143.html"
+    },
+    "fci_group":{
+     "value":"2그룹 핀셔·슈나우저(Pinscher and Schnauzer) — 핀셔·슈나우저 타입(Pinscher and Schnauzer type)",
+     "source":"FCI",
+     "url":"https://www.fci.be/en/nomenclature/DOBERMANN-143.html"
+    },
+    "fci_standard":{
+     "value":"FCI 143 DOBERMANN",
+     "source":"FCI",
+     "url":"https://www.fci.be/Nomenclature/Standards/143g02-en.pdf"
+    }
+   },
+   "similar":{
+    "size":"large",
+    "weight_kg":[
+     27.0,
+     45.0
+    ],
+    "temperament":[
+     "영리함",
+     "주의 깊음",
+     "충성스러움",
+     "활력이 넘침",
+     "자신감 있음"
+    ],
+    "source":"The Dog API"
+   }
+  },
+  "그레이트 덴":{
+   "fields":{
+    "weight":{
+     "value":"수컷 64-79kg, 암컷 50-64kg",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "height":{
+     "value":"수컷 76-81cm, 암컷 71-76cm",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "life_span":{
+     "value":"7-10년",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "temperament":{
+     "value":"친근함(Friendly), 온화함(Gentle), 자신감 있음(Confident), 충성스러움(Loyal), 애정이 많음(Affectionate)",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "origin":{
+     "value":"독일(GERMANY)",
+     "source":"FCI",
+     "url":"https://www.fci.be/en/nomenclature/GREAT-DANE-235.html"
+    },
+    "fci_group":{
+     "value":"2그룹 핀셔·슈나우저(Pinscher and Schnauzer) — 몰로서 타입(Molossian type)",
+     "source":"FCI",
+     "url":"https://www.fci.be/en/nomenclature/GREAT-DANE-235.html"
+    },
+    "fci_standard":{
+     "value":"FCI 235 GREAT DANE",
+     "source":"FCI",
+     "url":"https://www.fci.be/Nomenclature/Standards/235g02-en.pdf"
+    }
+   },
+   "similar":{
+    "size":"large",
+    "weight_kg":[
+     50.0,
+     79.0
+    ],
+    "temperament":[
+     "친근함",
+     "온화함",
+     "자신감 있음",
+     "충성스러움",
+     "애정이 많음"
+    ],
+    "source":"The Dog API"
+   }
+  },
+  "벨지안 셰퍼드 독(테르뷰렌)":{
+   "fields":{
+    "weight":{
+     "value":"수컷 25-34kg, 암컷 20-27kg",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "height":{
+     "value":"수컷 61-66cm, 암컷 56-61cm",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "life_span":{
+     "value":"12-14년",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "temperament":{
+     "value":"영리함(Intelligent), 용감함(Courageous), 주의 깊음(Alert), 충성스러움(Loyal), 활력이 넘침(Energetic)",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "origin":{
+     "value":"벨기에(BELGIUM)",
+     "source":"FCI",
+     "url":"https://www.fci.be/en/nomenclature/BELGIAN-SHEPHERD-DOG-15.html"
+    },
+    "fci_group":{
+     "value":"1그룹 목양견·목축견(Sheepdogs and Cattledogs) — 목양견(Sheepdogs)",
+     "source":"FCI",
+     "url":"https://www.fci.be/en/nomenclature/BELGIAN-SHEPHERD-DOG-15.html"
+    },
+    "fci_standard":{
+     "value":"FCI 15 BELGIAN SHEPHERD DOG",
+     "source":"FCI",
+     "url":"https://www.fci.be/Nomenclature/Standards/015g01-en.pdf"
+    }
+   },
+   "similar":{
+    "size":null,
+    "weight_kg":[
+     20.0,
+     34.0
+    ],
+    "temperament":[
+     "영리함",
+     "용감함",
+     "주의 깊음",
+     "충성스러움",
+     "활력이 넘침"
+    ],
+    "source":"The Dog API"
+   }
+  },
+  "퍼그":{
+   "fields":{
+    "weight":{
+     "value":"6-8kg",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "height":{
+     "value":"25-33cm",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "temperament":{
+     "value":"애정이 많음(Affectionate), 장난기가 많음(Playful), 친근함(Friendly), 매력적임(Charming), 적응력이 좋음(Adaptable)",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "origin":{
+     "value":"중국(CHINA)",
+     "source":"FCI",
+     "url":"https://www.fci.be/en/nomenclature/PUG-253.html"
+    },
+    "fci_group":{
+     "value":"9그룹 반려견·토이견(Companion and Toy Dogs) — 소형 몰로서 타입(Small Molossian type Dogs)",
+     "source":"FCI",
+     "url":"https://www.fci.be/en/nomenclature/PUG-253.html"
+    },
+    "fci_standard":{
+     "value":"FCI 253 PUG",
+     "source":"FCI",
+     "url":"https://www.fci.be/Nomenclature/Standards/253g09-en.pdf"
+    }
+   },
+   "similar":{
+    "size":"small",
+    "weight_kg":[
+     6.0,
+     8.0
+    ],
+    "temperament":[
+     "애정이 많음",
+     "장난기가 많음",
+     "친근함",
+     "매력적임",
+     "적응력이 좋음"
+    ],
+    "source":"The Dog API"
+   }
+  },
+  "비즐라":{
+   "fields":{
+    "weight":{
+     "value":"수컷 25-27kg, 암컷 20-25kg",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "height":{
+     "value":"수컷 56-61cm, 암컷 53-58cm",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "life_span":{
+     "value":"12-14년",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "temperament":{
+     "value":"활력이 넘침(Energetic), 애정이 많음(Affectionate), 온화함(Gentle), 영리함(Intelligent), 운동 능력이 좋음(Athletic)",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "origin":{
+     "value":"헝가리(HUNGARY)",
+     "source":"FCI",
+     "url":"https://www.fci.be/en/nomenclature/HUNGARIAN-SHORT-HAIRED-POINTER-VIZSLA-57.html"
+    },
+    "fci_group":{
+     "value":"7그룹 포인팅 독(Pointing Dogs) — 대륙 포인팅 독(Continental Pointing Dogs)",
+     "source":"FCI",
+     "url":"https://www.fci.be/en/nomenclature/HUNGARIAN-SHORT-HAIRED-POINTER-VIZSLA-57.html"
+    },
+    "fci_standard":{
+     "value":"FCI 57 HUNGARIAN SHORT-HAIRED POINTER (VIZSLA)",
+     "source":"FCI",
+     "url":"https://www.fci.be/Nomenclature/Standards/057g07-en.pdf"
+    }
+   },
+   "similar":{
+    "size":null,
+    "weight_kg":[
+     20.0,
+     27.0
+    ],
+    "temperament":[
+     "활력이 넘침",
+     "애정이 많음",
+     "온화함",
+     "영리함",
+     "운동 능력이 좋음"
+    ],
+    "source":"The Dog API"
+   }
+  },
+  "불독":{
+   "fields":{
+    "weight":{
+     "value":"수컷 23-25kg, 암컷 18-23kg",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "height":{
+     "value":"36-38cm",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "life_span":{
+     "value":"8-10년",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "temperament":{
+     "value":"친근함(Friendly), 용감함(Courageous), 차분함(Calm), 순종적임(Docile), 충성스러움(Loyal)",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "origin":{
+     "value":"영국(GREAT BRITAIN)",
+     "source":"FCI",
+     "url":"https://www.fci.be/en/nomenclature/BULLDOG-149.html"
+    },
+    "fci_group":{
+     "value":"2그룹 핀셔·슈나우저(Pinscher and Schnauzer) — 몰로서 타입(Molossian type)",
+     "source":"FCI",
+     "url":"https://www.fci.be/en/nomenclature/BULLDOG-149.html"
+    },
+    "fci_standard":{
+     "value":"FCI 149 BULLDOG",
+     "source":"FCI",
+     "url":"https://www.fci.be/Nomenclature/Standards/149g02-en.pdf"
+    }
+   },
+   "similar":{
+    "size":null,
+    "weight_kg":[
+     18.0,
+     25.0
+    ],
+    "temperament":[
+     "친근함",
+     "용감함",
+     "차분함",
+     "순종적임",
+     "충성스러움"
+    ],
+    "source":"The Dog API"
+   }
+  },
+  "미텔 스피츠":{
+   "fields":{
+    "weight":{
+     "value":"수컷 3.6-12kg, 암컷 3.6-11kg",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "height":{
+     "value":"23-38cm",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "temperament":{
+     "value":"주의 깊음(Alert), 영리함(Intelligent), 자신감 있음(Confident), 활발함(Lively), 헌신적임(Devoted)",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "origin":{
+     "value":"독일(GERMANY)",
+     "source":"FCI",
+     "url":"https://www.fci.be/en/nomenclature/GERMAN-SPITZ-97.html"
+    },
+    "fci_group":{
+     "value":"5그룹 스피츠·원시견(Spitz and primitive types) — 유럽 스피츠(European Spitz)",
+     "source":"FCI",
+     "url":"https://www.fci.be/en/nomenclature/GERMAN-SPITZ-97.html"
+    },
+    "fci_standard":{
+     "value":"FCI 97 GERMAN SPITZ",
+     "source":"FCI",
+     "url":"https://www.fci.be/Nomenclature/Standards/097g05-en.pdf"
+    }
+   },
+   "similar":{
+    "size":null,
+    "weight_kg":[
+     3.6,
+     12.0
+    ],
+    "temperament":[
+     "주의 깊음",
+     "영리함",
+     "자신감 있음",
+     "활발함",
+     "헌신적임"
+    ],
+    "source":"The Dog API"
+   }
+  },
+  "세인트 버나드":{
+   "fields":{
+    "weight":{
+     "value":"수컷 64-82kg, 암컷 54-64kg",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "height":{
+     "value":"수컷 71-76cm, 암컷 66-71cm",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "life_span":{
+     "value":"8-10년",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "temperament":{
+     "value":"온화함(Gentle), 친근함(Friendly), 차분함(Calm), 참을성이 있음(Patient), 충성스러움(Loyal), 보호 본능이 강함(Protective)",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "origin":{
+     "value":"스위스(SWITZERLAND)",
+     "source":"FCI",
+     "url":"https://www.fci.be/en/nomenclature/ST-BERNARD-61.html"
+    },
+    "fci_group":{
+     "value":"2그룹 핀셔·슈나우저(Pinscher and Schnauzer) — 몰로서 타입(Molossian type)",
+     "source":"FCI",
+     "url":"https://www.fci.be/en/nomenclature/ST-BERNARD-61.html"
+    },
+    "fci_standard":{
+     "value":"FCI 61 ST. BERNARD",
+     "source":"FCI",
+     "url":"https://www.fci.be/Nomenclature/Standards/061g02-en.pdf"
+    }
+   },
+   "similar":{
+    "size":"large",
+    "weight_kg":[
+     54.0,
+     82.0
+    ],
+    "temperament":[
+     "온화함",
+     "친근함",
+     "차분함",
+     "참을성이 있음",
+     "충성스러움",
+     "보호 본능이 강함"
+    ],
+    "source":"The Dog API"
+   }
+  },
+  "코카시안 오브차카(코카시안 셰퍼드 독)":{
+   "fields":{
+    "weight":{
+     "value":"수컷 50-77kg, 암컷 45-68kg",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "height":{
+     "value":"수컷 68-76cm, 암컷 64-71cm",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "life_span":{
+     "value":"10-12년",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "temperament":{
+     "value":"보호 본능이 강함(Protective), 독립적임(Independent), 용감함(Courageous), 충성스러움(Loyal), 자신감 있음(Confident)",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "origin":{
+     "value":"러시아(RUSSIAN FEDERATION)",
+     "source":"FCI",
+     "url":"https://www.fci.be/en/nomenclature/CAUCASIAN-SHEPHERD-DOG-328.html"
+    },
+    "fci_group":{
+     "value":"2그룹 핀셔·슈나우저(Pinscher and Schnauzer) — 몰로서 타입(Molossian type)",
+     "source":"FCI",
+     "url":"https://www.fci.be/en/nomenclature/CAUCASIAN-SHEPHERD-DOG-328.html"
+    },
+    "fci_standard":{
+     "value":"FCI 328 CAUCASIAN SHEPHERD DOG",
+     "source":"FCI",
+     "url":"https://www.fci.be/Nomenclature/Standards/328g02-en.pdf"
+    }
+   },
+   "similar":{
+    "size":"large",
+    "weight_kg":[
+     45.0,
+     77.0
+    ],
+    "temperament":[
+     "보호 본능이 강함",
+     "독립적임",
+     "용감함",
+     "충성스러움",
+     "자신감 있음"
+    ],
+    "source":"The Dog API"
+   }
+  },
+  "도사":{
+   "fields":{
+    "weight":{
+     "value":"수컷 45-91kg, 암컷 36-73kg",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "height":{
+     "value":"수컷 60-66cm, 암컷 55-61cm",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "life_span":{
+     "value":"10-12년",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "temperament":{
+     "value":"차분함(Calm), 용감함(Courageous), 충성스러움(Loyal), 보호 본능이 강함(Protective), 자신감 있음(Confident)",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "origin":{
+     "value":"일본(JAPAN)",
+     "source":"FCI",
+     "url":"https://www.fci.be/en/nomenclature/TOSA-260.html"
+    },
+    "fci_group":{
+     "value":"2그룹 핀셔·슈나우저(Pinscher and Schnauzer) — 몰로서 타입(Molossian type)",
+     "source":"FCI",
+     "url":"https://www.fci.be/en/nomenclature/TOSA-260.html"
+    },
+    "fci_standard":{
+     "value":"FCI 260 TOSA",
+     "source":"FCI",
+     "url":"https://www.fci.be/Nomenclature/Standards/260g02-en.pdf"
+    }
+   },
+   "similar":{
+    "size":"large",
+    "weight_kg":[
+     36.0,
+     91.0
+    ],
+    "temperament":[
+     "차분함",
+     "용감함",
+     "충성스러움",
+     "보호 본능이 강함",
+     "자신감 있음"
+    ],
+    "source":"The Dog API"
+   }
+  },
+  "실키테리어":{
+   "fields":{
+    "weight":{
+     "value":"3.5-5kg",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "height":{
+     "value":"23-25cm",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "temperament":{
+     "value":"친근함(Friendly), 영리함(Intelligent), 주의 깊음(Alert), 활력이 넘침(Energetic), 자신감 있음(Confident)",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "origin":{
+     "value":"호주(AUSTRALIA)",
+     "source":"FCI",
+     "url":"https://www.fci.be/en/nomenclature/AUSTRALIAN-SILKY-TERRIER-236.html"
+    },
+    "fci_group":{
+     "value":"3그룹 테리어(Terriers) — 토이 테리어(Toy Terriers)",
+     "source":"FCI",
+     "url":"https://www.fci.be/en/nomenclature/AUSTRALIAN-SILKY-TERRIER-236.html"
+    },
+    "fci_standard":{
+     "value":"FCI 236 AUSTRALIAN SILKY TERRIER",
+     "source":"FCI",
+     "url":"https://www.fci.be/Nomenclature/Standards/236g03-en.pdf"
+    }
+   },
+   "similar":{
+    "size":"small",
+    "weight_kg":[
+     3.5,
+     5.0
+    ],
+    "temperament":[
+     "친근함",
+     "영리함",
+     "주의 깊음",
+     "활력이 넘침",
+     "자신감 있음"
+    ],
+    "source":"The Dog API"
+   }
+  },
+  "달마시안":{
+   "fields":{
+    "weight":{
+     "value":"수컷 25-32kg, 암컷 20-27kg",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "height":{
+     "value":"수컷 58-61cm, 암컷 56-58cm",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "life_span":{
+     "value":"11-13년",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "temperament":{
+     "value":"활력이 넘침(Energetic), 사교적임(Outgoing), 영리함(Intelligent), 주의 깊음(Alert), 운동 능력이 좋음(Athletic)",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "origin":{
+     "value":"크로아티아(CROATIA)",
+     "source":"FCI",
+     "url":"https://www.fci.be/en/nomenclature/DALMATIAN-153.html"
+    },
+    "fci_group":{
+     "value":"6그룹 후각 하운드(Scent hounds and related breeds) — 관련 품종(Related breeds)",
+     "source":"FCI",
+     "url":"https://www.fci.be/en/nomenclature/DALMATIAN-153.html"
+    },
+    "fci_standard":{
+     "value":"FCI 153 DALMATIAN",
+     "source":"FCI",
+     "url":"https://www.fci.be/Nomenclature/Standards/153g06-en.pdf"
+    }
+   },
+   "similar":{
+    "size":null,
+    "weight_kg":[
+     20.0,
+     32.0
+    ],
+    "temperament":[
+     "활력이 넘침",
+     "사교적임",
+     "영리함",
+     "주의 깊음",
+     "운동 능력이 좋음"
+    ],
+    "source":"The Dog API"
+   }
+  },
+  "아메리칸불리":{
+   "fields":{
+    "weight":{
+     "value":"수컷 29-54kg, 암컷 25-45kg",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "height":{
+     "value":"수컷 43-51cm, 암컷 41-48cm",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "life_span":{
+     "value":"8-13년",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "temperament":{
+     "value":"자신감 있음(Confident), 온화함(Gentle), 충성스러움(Loyal), 애정이 많음(Affectionate), 사교적임(Outgoing), 사람을 기쁘게 하려 함(Eager to please)",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    },
+    "origin":{
+     "value":"미국(United States)",
+     "source":"The Dog API",
+     "url":"https://thedogapi.com"
+    }
+   },
+   "similar":{
+    "size":"large",
+    "weight_kg":[
+     25.0,
+     54.0
+    ],
+    "temperament":[
+     "자신감 있음",
+     "온화함",
+     "충성스러움",
+     "애정이 많음",
+     "사교적임",
+     "사람을 기쁘게 하려 함"
+    ],
+    "source":"The Dog API"
+   }
+  }
+ }
+}

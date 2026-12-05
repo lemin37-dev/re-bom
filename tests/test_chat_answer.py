@@ -61,7 +61,7 @@ def test_answer_keeps_raw_and_llm_record():
     chat = fake(raw)
     out = an.Answerer(chat).answer("notice", "성별이 뭐예요?", EV)
     assert out.fallback is None and out.raw == raw and out.dropped == 0 and out.suggestion_ids == ("notice.health",)
-    assert out.llm.step == "answer" and out.llm.prompt_version == "chat-answer-v2" and out.llm.prompt_tokens == 100
+    assert out.llm.step == "answer" and out.llm.prompt_version == "chat-answer-v3" and out.llm.prompt_tokens == 100
     prompt = chat.calls[0].prompt
     assert "사용자 말: 성별이 뭐예요?" in prompt and "tag.ear.drop [AI 판단]: 늘어진 귀" in prompt
     assert chat.calls[0].body()["response_format"]["json_schema"]["strict"] is True
@@ -93,8 +93,8 @@ def test_suggestions_need_screen_state():
     assert [p.id for p in suggest.pick(["notice.health", "search.similar"], focus=False, shown=True)] == ["search.similar"]
     assert suggest.pick(None, focus=False, shown=False) == ()
     assert [p.id for p in suggest.pick(None, focus=False, shown=True)] == ["search.similar", "search.relax", "explain.why"]
-    assert set(suggest.REGISTRY) == {"notice.health", "notice.personality", "notice.shelter", "search.similar",
-                                     "search.relax", "explain.why"}
+    assert set(suggest.REGISTRY) == {"notice.health", "notice.personality", "notice.shelter", "breed.info",
+                                     "search.similar", "search.relax", "explain.why"}
     assert an.SCHEMA["properties"]["suggestion_ids"]["items"]["enum"] == list(suggest.REGISTRY)
 
 

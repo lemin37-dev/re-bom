@@ -3,15 +3,17 @@ import type { SearchSpecies } from './filters'
 import type { RewriteConditions } from './rewrite'
 
 /** 챗봇 API `POST /chat` (src/rebom/serving/chat/api.py) */
-export type ChatIntent = 'search' | 'explain' | 'notice' | 'out_of_scope'
-/** 문장의 근거 종류. 코드가 근거 ID 로 정한다(AI 판단 > 검색 유사도 > 공고) */
-export type ChatLabel = '공고' | 'AI 판단' | '검색 유사도'
-export type ChatFallback = 'route_error' | 'answer_error' | 'no_evidence' | 'out_of_scope' | 'no_focus' | 'turn_limit'
+export type ChatIntent = 'search' | 'explain' | 'notice' | 'breed' | 'out_of_scope'
+/** 문장의 근거 종류. 코드가 근거 ID 로 정한다(AI 판단 > 품종 자료 > 검색 유사도 > 공고) */
+export type ChatLabel = '공고' | 'AI 판단' | '품종 자료' | '검색 유사도'
+export type ChatFallback = 'route_error' | 'answer_error' | 'no_evidence' | 'out_of_scope' | 'no_focus' | 'no_breed' | 'turn_limit'
 /** 세션을 처음 연 곳: 검색 화면의 패널 버튼 / 상세 화면 */
 export type ChatEntry = 'panel' | 'detail'
 export type ChatEventName = 'card_open' | 'suggestion_click' | 'tel_click' | 'panel_close'
 
 export type ChatSentence = { text: string; evidence: string[]; label: ChatLabel }
+/** 답에 쓴 품종 자료의 출처 (FCI 품종 표준 · The Dog API · 국가유산청) */
+export type ChatReference = { label: string; url: string | null }
 /** 선택 카드. 누르면 message 를 suggestionId 와 함께 보낸다 */
 export type ChatSuggestion = { id: string; label: string; message: string }
 
@@ -31,6 +33,8 @@ export type ChatReply = {
   turn: number
   intent: ChatIntent
   sentences: ChatSentence[]
+  /** 품종 자료를 쓴 답이면 출처. 없으면 빈 목록 */
+  references: ChatReference[]
   /** 대화로 찾기(search)일 때 최대 5마리. 근거 접두어 a1..a5 순서 */
   animals: Animal[]
   /** 지금 적용 중인 조건 전체(누적). 왼쪽 목록에 그대로 적용한다 */
