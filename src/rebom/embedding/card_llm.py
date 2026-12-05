@@ -24,6 +24,7 @@ import json
 import re
 import sys
 from collections.abc import Iterable, Mapping
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
 
@@ -100,6 +101,19 @@ SYSTEM = """유기견 입양 공고의 자유 글(특징·사회성·건강)을 
 
 출력은 JSON 하나. 모든 말은 한국어, 원문 표현을 최대한 살린다.
 """
+
+
+@dataclass(frozen=True)
+class Prompt:
+    """LLM 정리 프롬프트 한 벌. 개(A4)와 고양이(C1, embedding/cat_card.py)가 따로 갖고, 등록 버전(text_card@N)도 따로다."""
+
+    label: str
+    system: str
+    input_rule: str
+    schema_name: str
+
+
+DOG = Prompt(PROMPT_LABEL, SYSTEM, INPUT_RULE, "card_a4")
 
 
 # ---- 카드 조립 (12-02 팀 확정: 나이 없음 · 태그와 같은 뜻의 LLM 말 제거 · 끝에 '크기: …') -----------------------------
@@ -198,10 +212,10 @@ def input_hash(payload: Mapping[str, str]) -> str:
     return _sha(json.dumps(payload, ensure_ascii=False, sort_keys=True))
 
 
-def config() -> dict[str, Any]:
+def config(prompt: Prompt = DOG) -> dict[str, Any]:
     """gold_version_registry 에 text_card@N 으로 등록할 설정. 프롬프트·스키마·입력 규칙이 바뀌면 지문이 바뀐다 → 새 버전."""
-    return {"model_id": MODEL, "provider": PROVIDER, "prompt_label": PROMPT_LABEL, "prompt_sha256": _sha(SYSTEM),
-            "schema_sha256": _sha(json.dumps(SCHEMA, ensure_ascii=False, sort_keys=True)), "input_rule": INPUT_RULE}
+    return {"model_id": MODEL, "provider": PROVIDER, "prompt_label": prompt.label, "prompt_sha256": _sha(prompt.system),
+            "schema_sha256": _sha(json.dumps(SCHEMA, ensure_ascii=False, sort_keys=True)), "input_rule": prompt.input_rule}
 
 
 def plan(inputs: Mapping[str, Mapping[str, str]], done: set[tuple[str, str]]) -> list[str]:
@@ -209,9 +223,9 @@ def plan(inputs: Mapping[str, Mapping[str, str]], done: set[tuple[str, str]]) ->
     return [no for no, payload in inputs.items() if payload and (no, input_hash(payload)) not in done]
 
 
-def check_record(rec: Mapping[str, Any]) -> str | None:
+def check_record(rec: Mapping[str, Any], prompt: Prompt = DOG) -> str | None:
     """옮기기 전 확인. 문제가 있으면 이유."""
-    if rec.get("prompt_version") != PROMPT_LABEL:
+    if rec.get("prompt_version") != prompt.label:
         return "prompt_label_mismatch"
     payload = rec.get("input") or {}
     if input_hash(payload) != rec.get("input_sha256"):
@@ -324,9 +338,10 @@ def ensure_key(key_env: str = KEY_ENV) -> None:
 class Writer:
     """LLM 호출 하나(스레드마다 하나). Haiku 5.5 는 temperature 를 보내면 거절하므로 보내지 않는다."""
 
-    def __init__(self, key_env: str = KEY_ENV):
+    def __init__(self, key_env: str = KEY_ENV, prompt: Prompt = DOG):
         from rebom.common.openrouter import OpenRouterClient
 
+        self.prompt = prompt
         ensure_key(key_env)
         self._chat = OpenRouterClient(key_env, app_name="rebom-text-card", timeout=30.0, max_retries=2).chat
 
@@ -334,17 +349,17 @@ class Writer:
         from rebom.common.openrouter import ChatRequest
 
         at = datetime.now(UTC)
-        r = self._chat(ChatRequest(model=MODEL, provider=PROVIDER, system=SYSTEM,
-                                   prompt=json.dumps(payload, ensure_ascii=False), schema=SCHEMA, schema_name="card_a4",
-                                   reasoning_effort=None))
-        return {"no": no, "input_sha256": input_hash(payload), "prompt_version": PROMPT_LABEL, "model": r.response_model,
+        r = self._chat(ChatRequest(model=MODEL, provider=PROVIDER, system=self.prompt.system,
+                                   prompt=json.dumps(payload, ensure_ascii=False), schema=SCHEMA,
+                                   schema_name=self.prompt.schema_name, reasoning_effort=None))
+        return {"no": no, "input_sha256": input_hash(payload), "prompt_version": self.prompt.label, "model": r.response_model,
                 "input": dict(payload), "output": r.json(), "cost": r.cost_usd,
                 "tokens": [r.prompt_tokens, r.completion_tokens], "ms": r.latency_ms, "request_id": r.request_id,
                 "requested_at": at.isoformat()}
 
 
 def generate(payloads: Mapping[str, Mapping[str, str]], *, workers: int = 8, key_env: str = KEY_ENV,
-             ) -> tuple[list[dict], dict[str, str]]:
+             prompt: Prompt = DOG) -> tuple[list[dict], dict[str, str]]:
     """공고 → 입력 중 부를 것만 넘긴다(plan). (기록, 실패 공고 → 오류 이름). 한 건 실패는 다음 실행이 다시 부른다."""
     import threading
     from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -353,9 +368,9 @@ def generate(payloads: Mapping[str, Mapping[str, str]], *, workers: int = 8, key
 
     def one(no):
         if not hasattr(local, "w"):
-            local.w = Writer(key_env)
+            local.w = Writer(key_env, prompt)
         rec = local.w.write(no, payloads[no])
-        why = check_record(rec)
+        why = check_record(rec, prompt)
         if why:
             raise ValueError(why)
         return rec
@@ -438,23 +453,26 @@ def cmd_generate(args) -> int:
     from rebom.storage.silver.aws_catalog import get_aws_catalog
     from rebom.storage.silver.environment_config import get_silver_environment
 
+    from rebom.embedding import cat_card
+
+    prompt = cat_card.CAT if args.species == "cat" else DOG
     catalog = get_aws_catalog(profile=args.profile)
     gold = gc.get_gold_environment(args.env)
-    verify_runtime_config(catalog, gold, TASK, args.version, config())
+    verify_runtime_config(catalog, gold, TASK, args.version, config(prompt))
     notices = catalog.load_table(get_silver_environment(args.env).notice_table).scan(
         row_filter=EqualTo("status_group", "PROTECTING"),
         selected_fields=("desertion_no", "status_group", "species_name", "special_mark", "sfe_soci", "sfe_health",
                          "info_text"),
     ).to_arrow().to_pylist()
-    if args.species == "dog":  # 12-02: 이번 단계는 개만(고양이 카드는 다음 작업)
-        notices = [n for n in notices if str(n.get("species_name") or "").startswith("개")]
+    if args.species in ("dog", "cat"):  # 개 A4(text_card@1) · 고양이 C1(text_card@2) 은 프롬프트·등록 버전이 다르다
+        notices = [n for n in notices if text_batch.card_species(n, args.species) and n.get("species_name")]
     versions = {"text_personality": args.tag_version}
     tags = catalog.load_table(gold.table(gc.TAG_TABLE)).scan(
         row_filter=In("task", sorted(versions)),
         selected_fields=("subject_type", "subject_key", "source_hash", "task", "source", "tag_code", "searchable",
                          "prompt_version", "version"),
     ).to_arrow().to_pylist()
-    inputs = text_batch.card_inputs(notices, tags, versions)
+    inputs = text_batch.card_inputs(notices, tags, versions, "cat" if args.species == "cat" else "dog")
     done = load_done(catalog, gold, args.version)
     todo = plan(inputs, done)
     print(f"보호중 {len(inputs)} · Gold 에 있음 {len(inputs) - len(todo)} · 부를 것 {len(todo)}"
@@ -466,7 +484,7 @@ def cmd_generate(args) -> int:
     run_id = f"text-card-{datetime.now(UTC):%Y%m%dT%H%M%S}"
     total, cost, failed_all = 0, 0.0, {}
     for i in range(0, len(todo), 500):  # 500건씩 부르고 바로 Gold 에 써서, 중간에 멈춰도 다음 실행이 이어 간다
-        records, failed = generate({no: inputs[no] for no in todo[i:i + 500]}, workers=args.workers)
+        records, failed = generate({no: inputs[no] for no in todo[i:i + 500]}, workers=args.workers, prompt=prompt)
         write_gold(catalog, gold, args.version, records, run_id)
         total += len(records)
         cost += sum(r.get("cost") or 0 for r in records)
@@ -480,7 +498,7 @@ def main(argv: list[str] | None = None) -> int:
     sys.stdout.reconfigure(encoding="utf-8")
     ap = argparse.ArgumentParser(prog="python -m rebom.embedding.card_llm")
     sub = ap.add_subparsers(dest="cmd", required=True)
-    sub.add_parser("config")
+    sub.add_parser("config").add_argument("--species", choices=["dog", "cat"], default="dog")
     p = sub.add_parser("import")
     p.add_argument("--file", required=True)
     p.add_argument("--env", choices=["test", "prod"], required=True)
@@ -494,13 +512,15 @@ def main(argv: list[str] | None = None) -> int:
     g.add_argument("--profile", default="rebom")
     g.add_argument("--limit", type=int, default=0)
     g.add_argument("--workers", type=int, default=8)
-    g.add_argument("--species", choices=["dog", "all"], default="dog")
+    g.add_argument("--species", choices=["dog", "cat"], default="dog")
     g.add_argument("--write", action="store_true")
     args = ap.parse_args(argv)
     if args.cmd == "config":
         from rebom.common.gold_version_registry import canonical_config
 
-        canonical, h = canonical_config(config())
+        from rebom.embedding import cat_card
+
+        canonical, h = canonical_config(config(cat_card.CAT if args.species == "cat" else DOG))
         print(canonical)
         print("config_hash", h)
         return 0
