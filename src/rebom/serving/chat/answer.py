@@ -1,9 +1,14 @@
-"""LLM 2 — 답변 생성 (chat-answer-v1) 과 근거 검증 (지시서 6절).
+"""LLM 2 — 답변 생성 (chat-answer-v6) 과 근거 검증 (지시서 6절).
 
 모델 지식은 어떤 경우에도 쓰지 않는다. 그래서 모델 답을 그대로 내보내지 않고 코드가 다시 거른다(verify):
 - 근거 ID 가 비었거나, 하나라도 이번 근거 목록에 없으면 그 문장을 버린다.
-- label 은 모델이 아니라 근거 ID 로 코드가 정한다(AI 판단 > 검색 유사도 > 공고). 모델이 고지를 빠뜨려도 배지는 남는다.
+- label 은 모델이 아니라 근거 ID 로 코드가 정한다(AI 판단 > 품종 자료 > 검색 유사도 > 공고). 모델이 고지를 빠뜨려도 배지는 남는다.
 - 선택 카드는 표(suggest.REGISTRY) 안의 ID 만 남긴다.
+- AI 판단 값(사진·공고 글 태그, 닮은 품종)은 모델에 주지 않는다. 화면이 챗봇 답과 떼어 'AI 판단' 칸에 값 그대로
+  보인다(12-04 결정: 챗봇의 말과 태깅 AI 의 판단을 섞으면 헷갈린다). 품종 답의 '닮은 품종 자료'·'찾은 기준'처럼
+  AI 판단을 설명하는 맥락 근거(breedinfo.resembled·similar.basis)는 AI 판단(사진) 배지를 단 채 준다.
+- 출처(AI·사진)는 배지로만 알린다. 문장이 배지와 다른 출처를 말하면('사진'인데 배지에 사진이 없음, 'AI'인데 공고 배지)
+  그 문장을 버린다. 질문지로 막아도 모델이 출처를 바꿔 말한 적이 있어 코드가 막는다.
 """
 from __future__ import annotations
 
@@ -11,16 +16,19 @@ import logging
 from dataclasses import dataclass
 from typing import Literal
 
-from rebom.common.openrouter import ChatRequest, OpenRouterError
+from rebom.common.openrouter import OpenRouterError
 from rebom.serving.chat import suggest
-from rebom.serving.chat.evidence import EvidenceSet, Label, label_of, lines
-from rebom.serving.chat.router import EFFORT, MODEL, PROVIDER, Chat, Intent, LazyChat, LlmCall, llm_call
+from rebom.serving.chat.evidence import EvidenceSet, Label, is_note, label_of, lines
+from rebom.serving.chat.router import (
+    EFFORT, MODEL, PROVIDER, CachedRequest, Chat, Intent, LazyChat, LlmCall, llm_call,
+)
 
 log = logging.getLogger(__name__)
 
-# v2: AI 판단 근거에 사진·공고 글 중 무엇을 보고 판단했는지 붙임
-# v3: 품종 질문(breed) — [품종 자료] 근거만, 출처를 밝히고, 자료 없음은 '알 수 없음'으로
-PROMPT_VERSION = "chat-answer-v3"
+# v5(이 갈래): AI 판단 값은 빼고, 적용 조건·뺀 말을 주고, 사용자 말을 끝에(입력 캐시)
+# v3(develop 갈래): 품종 질문(breed) — [품종 자료] 근거만, 출처를 밝히고, 자료 없음은 '알 수 없음'으로
+# v6: 둘을 합침. 품종 자료 규칙은 그대로, AI 판단 값은 화면 칸으로만
+PROMPT_VERSION = "chat-answer-v6"
 Fallback = Literal["route_error", "answer_error", "no_evidence", "out_of_scope", "no_focus", "no_breed", "turn_limit"]
 
 
@@ -59,12 +67,14 @@ INTENT_WORD = {"search": "조건으로 찾기", "explain": "추천 이유 묻기
 SYSTEM = """유기동물 입양 상담 챗봇의 답을 쓴다. 아래 '근거 목록'에 있는 사실만 쓴다.
 - 근거 목록에 없는 내용은 말하지 않는다. 일반 상식, 추측, 알고 있는 지식을 쓰지 않는다.
   품종 특성도 [품종 자료] 근거에 적힌 것만 말한다. 근거가 없는 질문이면 sentences 를 빈 목록으로 낸다.
+- 사진이나 AI 가 판단한 값(털·귀·눈매·닮은 품종·성격 태그)은 화면이 답 아래에 따로 보인다. 문장에 그 값을
+  짐작해 쓰지 않는다. 'AI', '사진' 이라는 말은 [AI 판단(사진)] 근거를 단 문장에서만 쓴다.
+  공고 원문은 '공고에 적혀 있다'고 말해도 된다.
+- '적용한 검색 조건'은 실제로 찾은 조건이다. 사용자 말을 조건처럼 말하지 않는다(예: 조건에 없는 말을 넣어
+  '털이 안 날리는 조건에 맞는 아이'라고 하지 않는다).
+- '검색에서 뺀 말'은 공고에 없는 특성이다. 화면이 따로 알리므로 그 말에 대한 문장은 쓰지 않는다.
+- 물은 특성과 같은 근거만 쓴다. 다른 특성으로 대신하지 않는다(예: 털 빠짐을 물었는데 털 길이·털 모양으로 답하지 않는다).
 - 문장마다 evidence 에 근거 ID 를 1개 이상 단다. ID 는 근거 목록에 적힌 그대로 쓴다.
-- [AI 판단] 근거를 쓴 문장은 문장 안에서도 AI 판단임을 밝힌다. 값 끝 괄호에 적힌 대로 말한다:
-  '(사진을 보고 AI 가 판단)'이면 '사진을 보고 AI 가 판단한 것으로는', '(공고 글을 보고 AI 가 판단)'이면
-  '공고 글을 보고 AI 가 정리한 것으로는'. 괄호가 사진이 아니면 '사진'이라고 말하지 않는다.
-  공고 글을 보고 AI 가 판단한 근거와 같은 내용이 [공고] 근거에도 있으면 [공고] 근거를 쓴다.
-- 닮은 품종(breed_like)은 'OO 를 닮았다(AI 판단)'까지만 말한다. 그 품종의 성격·특성은 [품종 자료] 근거가 있을 때만 말한다.
 - [품종 자료] 근거를 쓴 문장은 값 끝 '(출처 …)'의 출처 이름(FCI, The Dog API, 국가유산청)을 문장 안에 밝힌다.
   출처는 그 문장이 단 근거 값 끝 괄호에 적힌 이름만 쓴다. 다른 출처를 덧붙이거나 섞지 않는다.
   값 끝에 '(출처 …)'가 없는 근거(breedinfo.scope, breedinfo.other, '공개 자료에 없음')만 쓴 문장에는 출처를 붙이지 않는다.
@@ -84,8 +94,21 @@ SYSTEM = """유기동물 입양 상담 챗봇의 답을 쓴다. 아래 '근거 �
 """ + "\n".join(f"  - {s.id}: {s.label}" for s in suggest.REGISTRY.values())
 
 
-def prompt_of(intent: Intent, message: str, evidence: EvidenceSet) -> str:
-    return f"의도: {INTENT_WORD.get(intent, intent)}\n사용자 말: {message.strip()}\n\n근거 목록:\n{lines(evidence)}"
+def prompt_of(intent: Intent, message: str, evidence: EvidenceSet, applied: str = "",
+              dropped: tuple[str, ...] = ()) -> str:
+    """잘 안 바뀌는 것부터 쓰고 사용자 말을 끝에 둔다(입력 캐시가 앞부분에서 맞도록)."""
+    out = ["근거 목록:", lines(evidence), ""]
+    if applied:
+        out.append(f"적용한 검색 조건: {applied}")
+    if dropped:
+        out.append("검색에서 뺀 말: " + ", ".join(dropped))
+    out += [f"의도: {INTENT_WORD.get(intent, intent)}", f"사용자 말: {message.strip()}"]
+    return "\n".join(out)
+
+
+def contradicts(text: str, label: Label) -> bool:
+    """문장이 배지와 다른 출처를 말하는지."""
+    return ("사진" in text and "사진" not in label) or ("AI" in text and not label.startswith("AI"))
 
 
 def _id(cited: str) -> str:
@@ -104,7 +127,9 @@ def verify(raw: dict, evidence: EvidenceSet) -> tuple[tuple[Sentence, ...], int]
         text = " ".join(str(s.get("text") or "").split()) if isinstance(s, dict) else ""
         ids = tuple(dict.fromkeys(_id(i) for i in (s.get("evidence") or ()) if isinstance(i, str))) if text else ()
         if ids and all(i in evidence for i in ids):
-            kept.append(Sentence(text, ids, label_of(ids, evidence)))
+            label = label_of(ids, evidence)
+            if not contradicts(text, label):
+                kept.append(Sentence(text, ids, label))
     return tuple(kept), len(items) - len(kept)
 
 
@@ -116,15 +141,20 @@ class Answerer:
     def __init__(self, chat: Chat | None = None):
         self._chat = LazyChat(chat)
 
-    def answer(self, intent: Intent, message: str, evidence: EvidenceSet) -> Answer:
-        """근거가 없으면 모델을 부르지 않는다(no_evidence). 남은 문장이 없어도 no_evidence."""
+    def answer(self, intent: Intent, message: str, evidence: EvidenceSet, applied: str = "",
+               dropped: tuple[str, ...] = ()) -> Answer:
+        """AI 판단 값은 빼고 묻는다. 근거가 없으면 모델을 부르지 않는다(no_evidence). 남은 문장이 없어도 no_evidence."""
+        evidence = {k: e for k, e in evidence.items() if not is_note(e)}
         if not evidence:
             return failed("no_evidence")
         chat = self._chat.get()
         if chat is None:
             return failed("answer_error")
-        req = ChatRequest(model=MODEL, provider=PROVIDER, system=SYSTEM, prompt=prompt_of(intent, message, evidence),
-                          schema=SCHEMA, schema_name="chat_answer", reasoning_effort=EFFORT)
+        prompt = prompt_of(intent, message, evidence, applied, dropped)
+        # 같은 공고에 이어 묻는 턴은 근거 목록이 같다. 검색 턴은 매번 근거가 달라 캐시를 쓰면 쓰기 값만 더 낸다
+        prefix = prompt.index("\n\n") + 2 if intent == "notice" else 0
+        req = CachedRequest(model=MODEL, provider=PROVIDER, system=SYSTEM, prompt=prompt, schema=SCHEMA,
+                            schema_name="chat_answer", reasoning_effort=EFFORT, cache_prefix=prefix)
         try:
             result = chat(req)
         except OpenRouterError as exc:

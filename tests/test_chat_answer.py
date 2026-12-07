@@ -11,7 +11,7 @@ from rebom.serving.chat.evidence import Evidence
 EV = {e.id: e for e in (
     Evidence("notice.sex", "수컷", "공고"),
     Evidence("notice.shelter_name", "마포 보호소", "공고"),
-    Evidence("tag.ear.drop", "늘어진 귀", "AI 판단"),
+    Evidence("tag.ear.drop", "늘어진 귀", "AI 판단(사진)"),
     Evidence("a1.rank.similarity", "직전 검색 결과 1번째", "검색 유사도"),
 )}
 
@@ -45,7 +45,7 @@ def test_verify_drops_unknown_and_empty_evidence_and_sets_label_by_code():
     sentences, dropped = an.verify(raw, EV)
     assert [(s.text, s.label) for s in sentences] == [
         ("수컷이에요.", "공고"),
-        ("사진을 보고 AI 가 판단한 것으로는 귀가 늘어졌어요.", "AI 판단"),
+        ("사진을 보고 AI 가 판단한 것으로는 귀가 늘어졌어요.", "AI 판단(사진)"),
         ("검색 결과 첫 번째예요.", "검색 유사도"),
     ]
     assert dropped == 4
@@ -53,7 +53,7 @@ def test_verify_drops_unknown_and_empty_evidence_and_sets_label_by_code():
 
 def test_model_label_is_ignored():
     sentences, _ = an.verify({"sentences": [{"text": "귀가 늘어졌어요.", "evidence": ["tag.ear.drop"], "label": "공고"}]}, EV)
-    assert sentences[0].label == "AI 판단"
+    assert sentences[0].label == "AI 판단(사진)"
 
 
 def test_answer_keeps_raw_and_llm_record():
@@ -61,9 +61,9 @@ def test_answer_keeps_raw_and_llm_record():
     chat = fake(raw)
     out = an.Answerer(chat).answer("notice", "성별이 뭐예요?", EV)
     assert out.fallback is None and out.raw == raw and out.dropped == 0 and out.suggestion_ids == ("notice.health",)
-    assert out.llm.step == "answer" and out.llm.prompt_version == "chat-answer-v3" and out.llm.prompt_tokens == 100
+    assert out.llm.step == "answer" and out.llm.prompt_version == "chat-answer-v6" and out.llm.prompt_tokens == 100
     prompt = chat.calls[0].prompt
-    assert "사용자 말: 성별이 뭐예요?" in prompt and "tag.ear.drop [AI 판단]: 늘어진 귀" in prompt
+    assert prompt.endswith("사용자 말: 성별이 뭐예요?") and "notice.sex [공고]: 수컷" in prompt and "tag.ear.drop" not in prompt
     assert chat.calls[0].body()["response_format"]["json_schema"]["strict"] is True
 
 
@@ -101,3 +101,19 @@ def test_suggestions_need_screen_state():
 def test_zero_results_always_offer_relax_first():
     picks = suggest.pick(["explain.why", "notice.health", "search.relax"], focus=True, shown=False, empty=True)
     assert [p.id for p in picks] == ["search.relax", "notice.health"]
+
+
+def test_ai_evidence_is_kept_out_of_the_answer():
+    """AI 판단 값은 화면이 챗봇 답과 떼어 보인다. 모델은 공고·검색 근거로만 말하고, 출처를 말한 문장은 버린다."""
+    ev = {**EV, "tag.personality.gentle": Evidence("tag.personality.gentle", "순함", "AI 판단(공고 글)")}
+    raw = {"suggestion_ids": [], "sentences": [
+        {"text": "순한 편이에요.", "evidence": ["tag.personality.gentle"]},  # 모델이 받지 못한 ID
+        {"text": "AI 가 정리한 것으로는 수컷이에요.", "evidence": ["notice.sex"]},
+        {"text": "공고에 수컷이라고 적혀 있어요.", "evidence": ["notice.sex"]}]}
+    chat = fake(raw)
+    out = an.Answerer(chat).answer("notice", "성격 어때?", ev, dropped=("털이 안 날리는",))
+    assert [(s.text, s.label) for s in out.sentences] == [("공고에 수컷이라고 적혀 있어요.", "공고")]
+    assert out.dropped == 2
+    prompt = chat.calls[-1].prompt
+    assert "AI 판단" not in prompt and "검색에서 뺀 말: 털이 안 날리는" in prompt
+    assert prompt.index("근거 목록:") < prompt.index("사용자 말:") and prompt.endswith("사용자 말: 성격 어때?")

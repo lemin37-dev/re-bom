@@ -75,13 +75,13 @@ def test_mix_uses_resembled_breeds_and_says_it_is_ai_judgement():
     picked = breed_info.focus_breeds("믹스견", True, [("진도견", 93), ("없는개", 90), ("시바", 91), ("푸들", 90)])
     assert picked == [("진도견", True, 93), ("시바", True, 91)]
     scope = breed_info.scope_evidence("진도견", resembled=True, similarity=93)
-    assert scope["breedinfo.resembled"][1] == "AI 판단" and "93/100" in scope["breedinfo.resembled"][0]
+    assert scope["breedinfo.resembled"][1] == "AI 판단(사진)" and "93/100" in scope["breedinfo.resembled"][0]
     assert scope["breedinfo.scope"][1] == "품종 자료"
 
 
 def test_label_priority_puts_breed_data_after_ai():
-    ev = {"a": Evidence("a", "x", "공고"), "b": Evidence("b", "x", "품종 자료"), "c": Evidence("c", "x", "AI 판단")}
-    assert label_of(["a", "b"], ev) == "품종 자료" and label_of(["b", "c"], ev) == "AI 판단"
+    ev = {"a": Evidence("a", "x", "공고"), "b": Evidence("b", "x", "품종 자료"), "c": Evidence("c", "x", "AI 판단(사진)")}
+    assert label_of(["a", "b"], ev) == "품종 자료" and label_of(["b", "c"], ev) == "AI 판단(사진)"
 
 
 def test_verify_drops_breed_claims_without_evidence():
@@ -134,8 +134,9 @@ def test_focus_mix_dog_uses_photo_resembled_breed(app):  # noqa: F811
     client = wire(app, RouteFake(route_answer(intent="breed")), answer)
     out = client.post("/chat", json=body(uuid.uuid4(), "이 아이 품종 특징은?", focusDesertionNo=focus)).json()
     ev = answer.evidence()
-    assert ev["breed_like.1"] == "1위 진도견 (사진을 보고 AI 가 판단)"
-    assert "94/100" in ev["breedinfo.resembled"] and out["sentences"][0]["label"] == "AI 판단"
+    assert "breed_like.1" not in ev  # 닮은 품종 값은 답변 모델에 주지 않고 화면 AI 판단 칸에 보인다
+    assert out["aiNotes"] == [{"animal": None, "basis": "사진", "items": ["1위 진도견"]}]
+    assert "94/100" in ev["breedinfo.resembled"] and out["sentences"][0]["label"] == "AI 판단(사진)"
     assert out["references"] == []  # AI 판단 근거는 품종 자료 출처가 아니다
 
 
@@ -226,7 +227,7 @@ def test_similar_with_resembling_mixes_uses_breed_similar_mode(app):  # noqa: F8
     assert route.requests == [] and out["intent"] == "search"
     c = out["conditions"]
     assert c["breeds"] == ["진도견"] and c["breedMode"] == "similar" and out["restText"] == ""
-    assert "믹스견 77마리" in answer.evidence()["similar.basis"] and out["sentences"][0]["label"] == "AI 판단"
+    assert "믹스견 77마리" in answer.evidence()["similar.basis"] and out["sentences"][0]["label"] == "AI 판단(사진)"
 
 
 def test_similar_without_mixes_uses_breed_size_and_temperament(app):  # noqa: F811

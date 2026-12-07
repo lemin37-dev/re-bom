@@ -17,6 +17,7 @@ from functools import lru_cache
 from importlib import resources
 
 from rebom.serving import breeds
+from rebom.serving.chat.evidence import AI_PHOTO
 
 # 근거로 넣는 칸과 순서. 이름은 프롬프트·근거 값에 쓰는 말
 FIELDS: dict[str, str] = {
@@ -116,7 +117,7 @@ def scope_evidence(name: str, prefix: str = "", *, resembled: bool = False,
         sim = f", 닮은 정도 {similarity}/100" if similarity is not None else ""
         out[f"{prefix}breedinfo.resembled"] = (
             f"이 아이는 공고 품종이 믹스견이고, 사진을 보고 AI 가 {name}을(를) 닮았다고 판단함{sim}. "
-            f"{name} 자료가 이 아이에게 그대로 맞지 않을 수 있음", "AI 판단", None, None)
+            f"{name} 자료가 이 아이에게 그대로 맞지 않을 수 있음", AI_PHOTO, None, None)
     return out
 
 

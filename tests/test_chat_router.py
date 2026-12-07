@@ -34,7 +34,7 @@ class Fake:
 
 
 def answer(intent="search", reset=False, **kw):
-    base = {"intent": intent, "reset": reset, "species": None, "regions": [], "sex": None, "neuter": None, "size": None,
+    base = {"intent": intent, "reset": reset, "unsupported": [], "species": None, "regions": [], "sex": None, "neuter": None, "size": None,
             "breeds": [], "breed_mode": None, "colors": [], "tags": [], "exclude": [], "changes": [], "rest_text": ""}
     return base | kw
 
@@ -46,7 +46,7 @@ def test_v5_system_prompt_is_byte_identical():
 
 
 def test_schema_is_rewrite_schema_plus_intent_and_reset():
-    assert set(rt.SCHEMA["properties"]) == set(qr.SCHEMA["properties"]) | {"intent", "reset", "about_breeds"}
+    assert set(rt.SCHEMA["properties"]) == set(qr.SCHEMA["properties"]) | {"intent", "reset", "unsupported", "about_breeds"}
     assert set(rt.SCHEMA["required"]) == set(rt.SCHEMA["properties"])
     assert rt.SCHEMA["properties"]["intent"]["enum"] == ["search", "explain", "notice", "breed", "out_of_scope"]
     assert "intent" not in qr.SCHEMA["properties"]  # v5 스키마는 그대로
@@ -76,7 +76,7 @@ def test_merged_conditions_come_from_model_and_are_normalized():
     c = route.rewrite.conditions
     assert (c.species, c.regions, c.size, c.sex) == ("dog", ("서울",), "medium", "M")
     assert c.tags == ("ear.drop",)  # 목록 밖(뉴욕·cute)과 다른 축종 태그는 버림
-    assert route.llm.step == "route" and route.llm.prompt_version == "chat-route-v2" and route.llm.cost_usd == 0.001
+    assert route.llm.step == "route" and route.llm.prompt_version == "chat-route-v3" and route.llm.cost_usd == 0.001
 
 
 def test_reset_replaces_previous_conditions():
@@ -122,3 +122,28 @@ def test_conditions_round_trip_through_stored_json():
     stored = json.loads(json.dumps(rt.asdict(c)))
     assert rt.conditions_from(stored) == c
     assert rt.conditions_from(None) == Conditions() and rt.conditions_from({"unknown": 1}) == Conditions()
+
+
+def test_unsupported_phrases_are_kept_out_of_rest_text():
+    # 실제 모델은 v1 에서 '털이 적게 빠지는' 을 남은 문장에 붙였다. 모델이 지우지 않아도 코드가 뺀다
+    fake = Fake(answer(unsupported=["털이 적게 빠지는", " ", "털이 적게 빠지는"], rest_text="순하고 얌전한, 털이 적게 빠지는"))
+    route = rt.ChatRouter(fake).route("털이 안날리는 아이였으면 해", tab="dog", previous=PREV)
+    assert route.unsupported == ("털이 적게 빠지는",) and route.rewrite.rest_text == "순하고 얌전한"
+    assert "사람을 잘 따름" in rt.SYSTEM and "unsupported" in rt.SYSTEM
+
+
+def test_unsupported_is_ignored_outside_search():
+    route = rt.ChatRouter(Fake(answer("notice", unsupported=["털 빠짐"]))).route("털 많이 빠져?", tab="dog", previous=PREV)
+    assert route.unsupported == ()
+
+
+def test_cached_request_marks_system_and_prompt_head():
+    req = rt.CachedRequest(model="m", provider="p", system="규칙", prompt="근거 목록:\nx\n\n사용자 말: 안녕", schema={},
+                           schema_name="s", reasoning_effort=None, cache_prefix=len("근거 목록:\nx\n\n"))
+    system, user = req.body()["messages"]
+    assert system["content"] == [{"type": "text", "text": "규칙", "cache_control": {"type": "ephemeral"}}]
+    assert user["content"] == [{"type": "text", "text": "근거 목록:\nx\n\n", "cache_control": {"type": "ephemeral"}},
+                               {"type": "text", "text": "사용자 말: 안녕"}]
+    plain = rt.CachedRequest(model="m", provider="p", system="규칙", prompt="말", schema={}, schema_name="s",
+                             reasoning_effort=None).body()["messages"][1]
+    assert plain["content"] == [{"type": "text", "text": "말"}]

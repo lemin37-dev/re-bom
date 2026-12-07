@@ -3,7 +3,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { Icon } from '@/components/icons/Icon'
 import { BreedSelect } from '@/components/search/BreedSelect'
-import { allFilters, filterKeys, filterLabels, filterOptions } from '@/data/filters'
+import { SidoSelect } from '@/components/search/SidoSelect'
+import { allFilters, COLOR_GROUPS, colorLabel, filterKeys, filterLabels, filterOptions } from '@/data/filters'
 import { PHOTO_COVERED_FILTERS } from '@/lib/search'
 import { useSearch } from '@/providers/SearchProvider'
 import type { Filters } from '@/types/filters'
@@ -31,7 +32,19 @@ export function FilterDialog({ sheet }: { sheet: boolean }) {
     {filterKeys[species].map(key => <fieldset key={key} disabled={covered(key)}><legend>{filterLabels[key]}{covered(key) && <span className="dialog-description"> · 사진으로 찾는 동안은 사진이 대신 봐요</span>}</legend>{key === 'breed'
       ? <BreedSelect species={species} breed={draft.breed} withSimilar={draft.withSimilar === 'Y'}
           onChange={(breed, withSimilar) => setDraft({ ...draft, breed, withSimilar: withSimilar ? 'Y' : '' })} />
+      : key === 'region' ? <SidoSelect species={species} value={draft.region} onChange={region => setDraft({ ...draft, region })} />
+      : key === 'color' ? <ColorSelect value={draft.color} onChange={color => setDraft({ ...draft, color })} />
       : <div className="option-buttons">{filterOptions[key].map(option => <button className={draft[key] === option ? 'selected' : ''} key={option} onClick={() => setDraft({ ...draft, [key]: option })}>{option}{draft[key] === option && <Icon name="check" size={13} />}</button>)}</div>}</fieldset>)}
     <div className="dialog-actions"><button className="reset-button" onClick={() => setDraft(allFilters)}>조건 초기화</button><button className="primary-button" onClick={() => applyFilters(draft)}>선택한 조건 적용<Icon name="check" size={17} /></button></div>
   </dialog>
+}
+
+/** 털색계열 여러 개 고르기. '무관'은 모두 지웁니다 */
+function ColorSelect({ value, onChange }: { value: string[]; onChange: (value: string[]) => void }) {
+  const button = (label: string, on: boolean, onClick: () => void) =>
+    <button key={label} type="button" className={on ? 'selected' : ''} aria-pressed={on} onClick={onClick}>{label}{on && <Icon name="check" size={13} />}</button>
+  return <div className="option-buttons">
+    {button('무관', !value.length, () => onChange([]))}
+    {COLOR_GROUPS.map(g => button(colorLabel(g), value.includes(g), () => onChange(value.includes(g) ? value.filter(v => v !== g) : [...value, g])))}
+  </div>
 }
