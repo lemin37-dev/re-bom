@@ -1,6 +1,7 @@
 """근거 모으기 (지시서 5절). 코드만, LLM 없음.
 
-근거는 지금 RDS 에 있는 공고 칸과 태그 행뿐이다. 글 카드(card_text)·품종 특징표·모델 지식은 넣지 않는다(11절 Q1).
+근거는 지금 RDS 에 있는 공고 칸과 태그 행, 그리고 품종 질문(의도 breed)일 때만 품종 자료(breed_info.py, FCI·
+The Dog API·국가유산청, 출처 칸 포함)다. 글 카드(card_text)·모델 지식은 넣지 않는다(11절 Q1).
 공고 칸은 schemas.to_detail 이 만든 AnimalDetail 에서 읽는다. 화면과 같은 허용 목록이라 보호자 실명(careOwnerNm)·
 동물등록번호(rfidCd)가 들어올 길이 없고, 나이·크기도 화면과 같은 규칙으로 나온다.
 값이 빈 칸은 근거를 만들지 않는다(빈 근거를 인용하지 못하게).
@@ -18,9 +19,9 @@ from rebom.serving.repository import TagRow
 from rebom.serving.schemas import AnimalDetail
 from rebom.tagging import breed_tags, tag_codes
 
-Label = Literal["공고", "AI 판단", "검색 유사도"]
-# 문장 label 은 근거 중 가장 앞선 것: AI 판단 > 검색 유사도 > 공고
-LABEL_PRIORITY: tuple[Label, ...] = ("AI 판단", "검색 유사도", "공고")
+Label = Literal["공고", "AI 판단", "품종 자료", "검색 유사도"]
+# 문장 label 은 근거 중 가장 앞선 것: AI 판단 > 품종 자료 > 검색 유사도 > 공고
+LABEL_PRIORITY: tuple[Label, ...] = ("AI 판단", "품종 자료", "검색 유사도", "공고")
 AI_SOURCES = ("photo", "text")
 # AI 판단 근거가 무엇을 보고 나왔는지. 모델이 성격(공고 글에서 뽑음)까지 '사진을 보고'라고 말하던 것을 막는다
 BASIS = {"photo": "사진을 보고 AI 가 판단", "text": "공고 글을 보고 AI 가 판단"}
@@ -28,9 +29,11 @@ BASIS = {"photo": "사진을 보고 AI 가 판단", "text": "공고 글을 보�
 
 @dataclass(frozen=True)
 class Evidence:
-    id: str  # notice.sex, a1.notice.sex, tag.ear.drop, a2.breed_like.1, match.region, rank.similarity
+    id: str  # notice.sex, a1.notice.sex, tag.ear.drop, a2.breed_like.1, match.region, rank.similarity, breedinfo.weight
     value: str
     label: Label
+    source: str | None = None  # 품종 자료의 출처 이름 (FCI·The Dog API·국가유산청). 화면 '출처' 줄에 쓴다
+    url: str | None = None
 
 
 EvidenceSet = dict[str, Evidence]

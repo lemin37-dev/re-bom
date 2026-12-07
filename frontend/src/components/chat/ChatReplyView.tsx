@@ -4,9 +4,9 @@ import { cardMeta, isAvailable, statusLabel } from '@/lib/animal'
 import type { Animal } from '@/types/animal'
 import type { ChatLabel, ChatReply, ChatSuggestion } from '@/types/chat'
 
-const LABEL_CLASS: Record<ChatLabel, string> = { '공고': 'notice', 'AI 판단': 'ai', '검색 유사도': 'similar' }
+const LABEL_CLASS: Record<ChatLabel, string> = { '공고': 'notice', 'AI 판단': 'ai', '품종 자료': 'breed', '검색 유사도': 'similar' }
 
-/** 챗봇 답 한 턴: 근거 배지가 붙은 문장, 번호 카드(1..N), 선택 카드 버튼 */
+/** 챗봇 답 한 턴: 근거 배지가 붙은 문장, 품종 자료 출처, 번호 카드(1..N), 선택 카드 버튼 */
 export function ChatReplyView({ reply, latest, disabled, onOpen, onSuggest }: {
   reply: ChatReply
   /** 마지막 답에만 선택 카드를 보인다 */
@@ -19,6 +19,12 @@ export function ChatReplyView({ reply, latest, disabled, onOpen, onSuggest }: {
     {reply.sentences.map((s, i) => <p className="chat-sentence" key={i}>
       {s.evidence.length > 0 && <span className={`chat-label ${LABEL_CLASS[s.label]}`}>{s.label}</span>}{s.text}
     </p>)}
+    {(reply.references?.length ?? 0) > 0 && <p className="chat-references">
+      <span>출처</span>
+      {reply.references.map((r, i) => <span key={i}>{r.url
+        ? <a href={r.url} target="_blank" rel="noopener noreferrer">{r.label}</a>
+        : r.label}</span>)}
+    </p>}
     {reply.animals.length > 0 && <ol className="chat-animals" aria-label="추천한 아이들">
       {reply.animals.map((a, i) => <li key={a.id}><ChatAnimalCard animal={a} no={i + 1} onOpen={onOpen} /></li>)}
     </ol>}

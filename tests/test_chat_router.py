@@ -1,4 +1,4 @@
-"""챗봇 LLM 1 (chat-route-v1): 가짜 모델 답으로 조건 합치기·reset·목록 밖 값·실패 시 fallback 을 시험한다.
+"""챗봇 LLM 1 (chat-route-v2): 가짜 모델 답으로 조건 합치기·reset·목록 밖 값·실패 시 fallback 을 시험한다.
 OpenRouter 는 부르지 않는다."""
 from __future__ import annotations
 
@@ -46,9 +46,9 @@ def test_v5_system_prompt_is_byte_identical():
 
 
 def test_schema_is_rewrite_schema_plus_intent_and_reset():
-    assert set(rt.SCHEMA["properties"]) == set(qr.SCHEMA["properties"]) | {"intent", "reset"}
+    assert set(rt.SCHEMA["properties"]) == set(qr.SCHEMA["properties"]) | {"intent", "reset", "about_breeds"}
     assert set(rt.SCHEMA["required"]) == set(rt.SCHEMA["properties"])
-    assert rt.SCHEMA["properties"]["intent"]["enum"] == ["search", "explain", "notice", "out_of_scope"]
+    assert rt.SCHEMA["properties"]["intent"]["enum"] == ["search", "explain", "notice", "breed", "out_of_scope"]
     assert "intent" not in qr.SCHEMA["properties"]  # v5 스키마는 그대로
 
 
@@ -76,7 +76,7 @@ def test_merged_conditions_come_from_model_and_are_normalized():
     c = route.rewrite.conditions
     assert (c.species, c.regions, c.size, c.sex) == ("dog", ("서울",), "medium", "M")
     assert c.tags == ("ear.drop",)  # 목록 밖(뉴욕·cute)과 다른 축종 태그는 버림
-    assert route.llm.step == "route" and route.llm.prompt_version == "chat-route-v1" and route.llm.cost_usd == 0.001
+    assert route.llm.step == "route" and route.llm.prompt_version == "chat-route-v2" and route.llm.cost_usd == 0.001
 
 
 def test_reset_replaces_previous_conditions():

@@ -2,7 +2,7 @@
 // 2026-11-25 · 기준: 노션 "Gold 스키마 · 확정 규칙과 사진 임베딩 설계안"(11/22~) RDS 절, develop eb4e317
 // 쓰는 법: dbdiagram.io 편집 창에 통째로 붙여 넣기. 표 설명 = Table [note], 칼럼 설명·예시 = 칼럼 note('예:' 줄), 값 목록 = Enum.
 // 관리: 이 파일 = 표·칼럼 설명과 값 목록의 원본(그림은 dbdiagram.io 에 붙여 넣어 봄). 실제 DB = db/migrations/*.sql (dbdiagram export SQL 은 쓰지 않음)
-// 버전: 스키마 v0.7 = 마이그레이션 001~014. develop 머지 때 Actions(schema-version.yml)가 태그 schema-vX.Y 를 담(v0.1 = 001~007, v0.2 = 001~008, v0.3 = 001~009, v0.4 = 001~010, v0.5 = 001~011 은 이미 있음). 새 마이그레이션이면 번호를 고치고 태그가 이미 있으면 버전을 올림. RDS 적용 상태는 schema_migrations 표
+// 버전: 스키마 v0.8 = 마이그레이션 001~015. develop 머지 때 Actions(schema-version.yml)가 태그 schema-vX.Y 를 담(v0.1 = 001~007, v0.2 = 001~008, v0.3 = 001~009, v0.4 = 001~010, v0.5 = 001~011, v0.6 = 001~012, v0.7 = 001~014 는 이미 있음). 새 마이그레이션이면 번호를 고치고 태그가 이미 있으면 버전을 올림. RDS 적용 상태는 schema_migrations 표
 // 실제 DB 타입: enum 으로 표시한 칼럼은 실제로는 text/varchar + CHECK. 칼럼 이름이 마이그레이션과 같은지 tests/test_rds_schema_doc.py 가 확인함
 // 벡터 표 2개(image_embedding·text_embedding)는 004 에서 지우고 이 모양으로 다시 만듦(11/25: RDS 데이터 비우고 S3 동기화 처음부터, HNSW 없음)
 
@@ -267,11 +267,12 @@ Enum chat_tab {
   "cat" [note: '고양이 탭']
 }
 
-// 의도 (chat_turn.intent). LLM 1(chat-route-v1)이 고른다
+// 의도 (chat_turn.intent). LLM 1(chat-route-v2)이 고른다
 Enum chat_intent {
   "search" [note: 'A. 대화로 조건을 좁혀 아이 찾기 (카드 최대 5)']
   "explain" [note: 'B. 왜 추천됐는지']
   "notice" [note: 'C. 지금 왼쪽에 보이는 공고에 대해']
+  "breed" [note: '(015) 강아지 품종의 일반 정보 (FCI·The Dog API·국가유산청 자료, 출처 표시)']
   "out_of_scope" [note: '범위 밖. 근거·LLM 2 없이 고정 문구']
 }
 
@@ -282,6 +283,7 @@ Enum chat_fallback {
   "no_evidence" [note: '근거가 없거나 근거 검증에서 문장이 모두 버려짐']
   "out_of_scope" [note: '범위 밖 질문']
   "no_focus" [note: 'notice 의도인데 왼쪽에 고른 공고가 없음 ("아이를 골라 주세요")']
+  "no_breed" [note: '(015) breed 의도인데 품종 이름도 고른 공고의 품종도 자료에 없음 ("어느 품종인지 알려 주세요")']
   "turn_limit" [note: '세션당 30턴을 넘음. LLM 을 부르지 않음']
 }
 
