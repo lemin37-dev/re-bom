@@ -15,7 +15,7 @@
 """
 from __future__ import annotations
 
-from collections import defaultdict
+from collections import Counter, defaultdict
 from datetime import date
 from typing import Any, Callable, Sequence
 
@@ -23,7 +23,7 @@ from rebom.serving.repository import (
     MATCH_RANK, SPECIES_CODES, STATS_NTH, AnimalQuery, count_places, shelter_list, QueryVector, SearchPage, TagRow,
     VectorKind, VectorSpec, VectorStats, VectorUnavailable, _words,
 )
-from rebom.serving import breeds, ranking
+from rebom.serving import breeds, ranking, regions
 from rebom.serving.db_pool import DEFAULT_SIZE, ConnectionPool
 from rebom.serving.tags import tag_match
 
@@ -120,7 +120,6 @@ def to_raw(row: dict[str, Any], photos: Sequence[dict[str, Any]], image_base: st
     return raw
 
 
-from rebom.storage.cleaning.region import region_search_token
 
 
 def where(query: AnimalQuery, today: date) -> tuple[str, list[Any]]:
@@ -150,21 +149,10 @@ def where(query: AnimalQuery, today: date) -> tuple[str, list[Any]]:
         cond.append("n.care_reg_no = ANY(%s)")
         args.append(list(shelter_list(query.shelter)))
     if query.regions:
-        ors = []
-        for token in query.regions:
-            search_token = region_search_token(token)
-            aliases = [search_token]
-
-            if search_token == "\uac15\uc6d0":
-                aliases.append("\uac15\uc6d0\ub3c4")
-            elif search_token == "\uc804\ubd81":
-                aliases.append("\uc804\ub77c\ubd81\ub3c4")
-
-            for alias in aliases:
-                ors.append("(strpos(split_part(coalesce(n.care_address, ''), ' ', 1), %s) > 0 "
-                           "OR strpos(split_part(coalesce(n.org_name, ''), ' ', 1), %s) > 0)")
-                args += [alias, alias]
-        cond.append("(" + " OR ".join(ors) + ")")
+        words = regions.names_of(query.regions)
+        cond.append("(split_part(coalesce(n.care_address, ''), ' ', 1) = ANY(%s) "
+                    "OR split_part(coalesce(n.org_name, ''), ' ', 1) = ANY(%s))")
+        args += [words, words]
     if query.age_min is not None or query.age_max is not None:
         age = "greatest(0, %s - n.birth_year)"
         cond.append("n.birth_year IS NOT NULL")
@@ -494,6 +482,17 @@ class DbRepository:
                              "AND n.status_group = 'PROTECTING' AND n.species_code = %s AND t.tag_code LIKE 'breed.%%' "
                              "GROUP BY t.tag_code", [code])
         return {r["name"]: r["n"] for r in kinds}, {r["tag_code"]: r["n"] for r in similar}
+
+    def region_counts(self, species: str) -> dict[str, int]:
+        rows = self._rows("SELECT split_part(coalesce(care_address, ''), ' ', 1) AS care, "
+                          "split_part(coalesce(org_name, ''), ' ', 1) AS org, count(*) AS n FROM service_notice "
+                          "WHERE status_group = 'PROTECTING' AND species_code = %s GROUP BY 1, 2",
+                          [SPECIES_CODES[species]])
+        counts: Counter[str] = Counter()
+        for r in rows:
+            for s in regions.sido_of_notice(r["care"], r["org"]):
+                counts[s] += r["n"]
+        return dict(counts)
 
     def tag_counts(self) -> dict[str, int]:
         """태그별 보호중 동물 수."""

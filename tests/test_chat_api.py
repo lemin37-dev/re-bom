@@ -54,7 +54,7 @@ class AnswerFake:
                        "suggestion_ids": ["explain.why", "nope", "search.similar"]})
 
     def evidence(self, n: int = -1) -> dict[str, str]:
-        text = self.requests[n].prompt.split("근거 목록:\n", 1)[1]
+        text = self.requests[n].prompt.split("근거 목록:\n", 1)[1].split("\n\n", 1)[0]
         return {line.split(" [", 1)[0]: line.split("]: ", 1)[1] for line in text.splitlines()}
 
 
@@ -93,6 +93,13 @@ def test_search_returns_five_cards_in_evidence_order(app):
         assert ev[f"a{i}.notice.shelter_name"] == a["shelter"]["name"]
         assert a["species"] == "개"
     assert not any(k.startswith("a6.") for k in ev)
+    # 여러 마리를 견줄 때는 연락처·주소·발견 장소를 빼고, AI 판단 값은 답변 모델에 주지 않고 따로 보낸다
+    assert not any(k.endswith((".shelter_tel", ".shelter_address", ".happen_place", ".notice_end")) for k in ev)
+    assert not any(".tag." in k or ".breed_like." in k for k in ev)
+    assert out["aiNotes"] and {n["animal"] for n in out["aiNotes"]} <= {1, 2, 3, 4, 5}
+    assert all(n["basis"] in ("사진", "공고 글") and n["items"] for n in out["aiNotes"])
+    assert '"species": "dog"' in answer.requests[-1].prompt.split("적용한 검색 조건: ", 1)[1]
+    assert answer.requests[-1].prompt.rstrip().endswith("사용자 말: " + body(uuid.uuid4())["message"])
     # 없는 ID 를 단 문장은 버리고, label 은 코드가 정한다
     assert out["sentences"] == [{"text": "근거 있는 문장이에요.", "evidence": ["search.total"], "label": "공고"}]
     assert [s["id"] for s in out["suggestions"]] == ["explain.why", "search.similar"]
@@ -156,7 +163,9 @@ def test_no_evidence_names_the_shelter(app):
     out = wire(app, RouteFake(route_answer(intent="notice")), AnswerFake(cite="notice.walk")).post(
         "/chat", json=body(uuid.uuid4(), "산책 잘해?", focusDesertionNo=FOCUS)).json()
     assert out["fallback"] == "no_evidence"
-    assert out["sentences"] == [{"text": "공고에 그 내용이 없어요. 경동동물병원(032-765-9988)에 확인해 보세요.",
+    # 아래 AI 판단 칸이 함께 보이므로, 공고 원문에 없다는 말과 헷갈리지 않게 한 문장 붙인다
+    assert out["aiNotes"] and all(n["animal"] is None for n in out["aiNotes"])
+    assert out["sentences"] == [{"text": "공고에 그 내용이 없어요. 경동동물병원(032-765-9988)에 확인해 보세요." + api.SEE_AI,
                                  "evidence": ["notice.shelter_name", "notice.shelter_tel"], "label": "공고"}]
     assert [s["id"] for s in out["suggestions"]] == ["notice.health", "notice.personality", "notice.shelter"]
 
@@ -248,3 +257,27 @@ def test_ungrounded_answer_still_applies_changed_filters(app):
     client = wire(app, route, AnswerFake(cite="notice.made_up"))
     out = client.post("/chat", json=body(uuid.uuid4(), "인천으로")).json()
     assert out["fallback"] == "no_evidence" and out["conditions"]["regions"] == ["인천"] and out["animals"]
+
+
+def test_only_unsupported_skips_search_and_answer(app):
+    left = {"species": None, "regions": [], "sex": None, "neuter": None, "size": None, "breed": None,
+            "breeds": [], "breedMode": None, "exclude": [], "colors": [], "tags": []}
+    # species 가 직전(null)과 달라도 검색 결과는 같으므로 같은 조건으로 본다
+    route = RouteFake(route_answer(species="dog", rest_text="순하고 얌전한", unsupported=["털이 안 날리는"]))
+    answer = AnswerFake()
+    client = wire(app, route, answer)
+    out = client.post("/chat", json=body(uuid.uuid4(), "털이 안날리는 아이였으면 해", conditions=left,
+                                         restText="순하고 얌전한")).json()
+    assert answer.requests == [] and out["animals"] == [] and out["restText"] == "순하고 얌전한"
+    assert out["fallback"] == "no_evidence"
+    assert out["sentences"] == [{"text": "'털이 안 날리는' 같은 내용은 공고에 없어서 검색 조건은 그대로 두었어요. "
+                                         "보호소에 확인해 보세요.", "evidence": [], "label": "공고"}]
+
+
+def test_unsupported_with_new_filter_searches_and_says_what_was_dropped(app):
+    route = RouteFake(route_answer(regions=["인천"], unsupported=["털이 안 날리는"]))
+    client = wire(app, route, AnswerFake())
+    out = client.post("/chat", json=body(uuid.uuid4(), "인천에 털 안 날리는 애")).json()
+    assert out["conditions"]["regions"] == ["인천"] and out["animals"]
+    assert out["sentences"][0]["text"] == "'털이 안 날리는' 같은 내용은 공고에 없어서 검색에서 빼고 찾았어요."
+    assert out["sentences"][1]["evidence"]

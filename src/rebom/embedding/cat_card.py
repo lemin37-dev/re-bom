@@ -69,6 +69,21 @@ def config() -> dict[str, Any]:
     return card_llm.config(CAT)
 
 
+# 성격 태그 → 같은 뜻으로 시작하는 LLM 말의 앞부분. '경계' 태그가 있으면 '경계심 있음'·'경계 심함'을 빼고,
+# '겁많음' 태그가 있으면 '겁이 많음'·'겁 많음'을 뺀다 (12-07 표본: '경계, 경계심 있음'). 뜻이 다른 말(사람을 좋아함)은 남긴다
+TAG_PREFIXES: dict[str, tuple[str, ...]] = {
+    "순함": ("순함", "순한", "순하", "온순"), "친화적": ("친화",), "겁많음": ("겁",), "경계": ("경계",),
+    "활발": ("활발",), "사나움": ("사나", "공격"), "예민": ("예민",), "호기심": ("호기심",),
+}
+
+
+def dedupe_personality(tags: Iterable[str], phrases: Iterable[str]) -> list[str]:
+    """개와 같은 중복 제거(card_llm.dedupe_personality) + 태그와 같은 뜻으로 시작하는 말 제거. 고양이 카드만 쓴다."""
+    prefixes = tuple(p for t in tags for p in TAG_PREFIXES.get(t, ()))
+    kept = card_llm.dedupe_personality(tags, phrases)
+    return [p for p in kept if not "".join(str(p).split()).startswith(prefixes)]
+
+
 def card_text(row: Mapping[str, Any], personality_labels: Iterable[str], output: Mapping[str, Any]) -> str:
     """Silver 공고 행 + 성격 태그 이름 + LLM 출력 → C1 카드 글. 털색과 성격만(성격이 없으면 털색만, 12-06 사용자 확정).
     예: '털색: 치즈(노란색·흰색). 성격: 순함, 사람을 잘 따름, 개냥이.'"""
@@ -77,7 +92,7 @@ def card_text(row: Mapping[str, Any], personality_labels: Iterable[str], output:
     color = cat_color.phrase(row.get("color_raw"), row.get("color_pattern"))
     if color:
         parts.append(f"털색: {color}")
-    personality = list(dict.fromkeys(tags + card_llm.dedupe_personality(tags, output.get("personality") or [])))
+    personality = list(dict.fromkeys(tags + dedupe_personality(tags, output.get("personality") or [])))
     if personality:
         parts.append("성격: " + ", ".join(personality))
     return ". ".join(parts) + "." if parts else ""

@@ -1,19 +1,31 @@
-/* 챗봇 버튼·패널 (components/chat). 웹은 오른쪽 패널, 앱은 아래 시트 */
+/* 챗봇 버튼·패널 (components/chat). 웹은 오른쪽 아래 팝업 창, 앱은 아래 시트 */
 .chat-fab { position: fixed; right: 24px; bottom: 24px; z-index: 40; display: inline-flex; align-items: center; gap: 8px; padding: 13px 18px; border-radius: 999px; background: var(--color-forest); color: white; font-size: 13px; font-weight: 650; box-shadow: 0 10px 30px #3f523b33; }
 .chat-fab:hover { background: #34452f; transform: translateY(-2px); }
 .chat-fab.sheet { right: 16px; bottom: calc(92px + env(safe-area-inset-bottom)); padding: 12px; }
 .chat-fab.sheet>span { display: none; }
 
 .chat-panel { position: fixed; z-index: 50; display: flex; flex-direction: column; background: var(--color-cream); color: var(--color-ink); }
-.chat-panel.side { top: 0; right: 0; bottom: 0; width: min(400px, 100vw); border-left: 1px solid var(--color-line); box-shadow: -12px 0 40px #3f523b14; }
+/* 팝업: 버튼 자리에서 떠서 화면 높이의 60%쯤만 차지한다(12-05 절반에서 20% 키움). 본문을 밀지 않고 위에 뜬다 */
+.chat-panel.popup { right: 24px; bottom: 24px; width: min(400px, calc(100vw - 32px)); height: clamp(456px, 62dvh, 672px); border: 1px solid var(--color-line); border-radius: 22px; overflow: hidden; box-shadow: 0 18px 50px #3f523b2e; animation: chat-pop .18s ease-out; transform-origin: bottom right; }
+@keyframes chat-pop { from { opacity: 0; transform: translateY(8px) scale(.98); } to { opacity: 1; transform: none; } }
+@media(prefers-reduced-motion:reduce) { .chat-panel.popup { animation: none; } }
 .chat-panel.sheet { left: 0; right: 0; bottom: 0; height: min(78dvh, 680px); border-radius: 25px 25px 0 0; border-top: 1px solid var(--color-line); box-shadow: 0 -12px 40px #3f523b1f; padding-bottom: env(safe-area-inset-bottom); }
 .chat-backdrop { position: fixed; inset: 0; z-index: 45; background: #2e3a2b40; }
-/* 넓은 화면은 패널만큼 본문을 밀어 왼쪽 목록·상세가 가려지지 않게 한다 */
-@media(min-width:1100px) { .web-preview-mode:has(.chat-panel.side) .web-experience { margin-right: 400px; } }
 
-.chat-header { display: flex; align-items: flex-start; justify-content: space-between; padding: 22px 20px 14px; border-bottom: 1px solid var(--color-line); }
+.chat-header { display: flex; align-items: center; gap: 10px; padding: 14px 14px 10px 16px; }
+.chat-title { flex: 1; min-width: 0; }
+/* 멍이(리멍이)·냥이(봄냥이) 얼굴 */
+.chat-avatar { flex-shrink: 0; width: 46px; height: 46px; border-radius: 50%; overflow: hidden; display: grid; place-items: center; background: #f6efe4; border: 1px solid var(--color-line); }
+.chat-avatar.bomnyang { background: #f3ecf6; }
+.chat-avatar>.mascot-art { width: 118%; height: 118%; object-fit: contain; }
+/* 축종 탭: 검색창의 강아지·고양이 탭과 같은 축종. 대화는 탭마다 따로 */
+.chat-tabs { display: flex; gap: 6px; padding: 0 14px 10px; border-bottom: 1px solid var(--color-line); }
+.chat-tabs button { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 34px; border-radius: 999px; border: 1px solid var(--color-line); background: white; color: var(--color-muted); font-size: 12px; font-weight: 650; }
+.chat-tabs button.active { background: var(--color-forest); border-color: var(--color-forest); color: white; }
+.chat-tabs button:disabled { opacity: .5; cursor: default; }
+.chat-tab-face { width: 22px; height: 22px; object-fit: contain; }
 .chat-header .eyebrow { margin-bottom: 4px; }
-.chat-header h2 { font-size: 18px; font-weight: 750; letter-spacing: -.6px; }
+.chat-header h2 { font-size: 17px; font-weight: 750; letter-spacing: -.6px; }
 .chat-header .icon-button { min-width: 40px; min-height: 40px; }
 
 .chat-log { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 18px 16px; display: flex; flex-direction: column; gap: 12px; scrollbar-width: thin; scrollbar-color: #d5deca transparent; }
@@ -27,8 +39,22 @@
 .chat-label.notice { background: #eaf0e1; color: #5e7750; }
 .chat-label.ai { background: #fde9dc; color: #b8643a; }
 .chat-label.similar { background: #e6eef2; color: #48697a; }
+.chat-label.breed { background: #efe8f6; color: #6a4f8a; }
+.chat-references { margin: 2px 0 0; display: flex; flex-wrap: wrap; gap: 4px 8px; font-size: 11px; color: var(--color-muted); line-height: 1.5; }
+.chat-references>span:first-child { font-weight: 700; }
+.chat-references a { color: var(--color-forest); text-decoration: underline; text-underline-offset: 2px; }
 
-.chat-animals { list-style: none; margin: 4px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.chat-answer { display: flex; flex-direction: column; gap: 6px; }
+.chat-results, .chat-ai { display: flex; flex-direction: column; gap: 6px; padding-top: 10px; border-top: 1px dashed var(--color-line); }
+.chat-section-title { margin: 0; font-size: 11px; font-weight: 750; color: var(--color-muted); letter-spacing: -.2px; }
+.chat-section-title span { margin-left: 4px; font-weight: 500; }
+.chat-ai { margin: 2px -6px 0; padding: 10px 10px 8px; border: 1px solid #f3d7c4; border-radius: 12px; background: #fffaf6; }
+.chat-ai ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 5px; }
+.chat-ai li { display: flex; align-items: flex-start; gap: 6px; font-size: 12px; line-height: 1.6; }
+.chat-ai .chat-animal-no { width: 18px; height: 18px; margin-top: 1px; font-size: 10px; }
+.chat-ai .chat-label { margin-right: 0; }
+.chat-ai-items { min-width: 0; color: var(--color-ink); }
+.chat-animals { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
 .chat-animal { width: 100%; display: flex; align-items: center; gap: 10px; padding: 8px; border-radius: 12px; border: 1px solid var(--color-line); background: var(--color-cream); text-align: left; }
 .chat-animal:hover { border-color: var(--color-sage); background: #f5f7ef; }
 .chat-animal-no { flex-shrink: 0; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; background: var(--color-forest); color: white; font-size: 11px; font-weight: 750; }
@@ -49,7 +75,7 @@
 @keyframes chat-typing { 0%,60%,100% { opacity: .35; transform: translateY(0); } 30% { opacity: 1; transform: translateY(-3px); } }
 @media(prefers-reduced-motion:reduce) { .chat-typing span { animation: none; } }
 
-.chat-form { display: flex; gap: 8px; padding: 12px 14px 16px; border-top: 1px solid var(--color-line); background: #fffefa; }
+.chat-form { display: flex; gap: 8px; padding: 10px 12px 12px; border-top: 1px solid var(--color-line); background: #fffefa; }
 .chat-form input { flex: 1; min-width: 0; height: 44px; padding: 0 14px; border-radius: 14px; border: 1px solid var(--color-line); background: white; font-size: 13px; color: var(--color-ink); }
 .chat-form input:focus-visible { outline-offset: 1px; }
 .chat-send { flex-shrink: 0; width: 44px; height: 44px; border-radius: 14px; display: grid; place-items: center; background: var(--color-forest); color: white; }

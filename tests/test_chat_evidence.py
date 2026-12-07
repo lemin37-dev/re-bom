@@ -26,8 +26,8 @@ def test_sample_notice_ids_labels_and_masked_phone():
     assert out["notice.shelter_name"].value == "경동동물병원" and out["notice.shelter_tel"].value == "032-765-9988"
     assert out["notice.special_mark"].value == "오른쪽 눈 백내장증상, 인천반려동물복지센터([번호]) 이관 및 문의"
     assert "032-458-7086" not in " ".join(e.value for e in out.values())
-    assert out["tag.ear.drop"] == ev.Evidence("tag.ear.drop", "늘어진 귀 (사진을 보고 AI 가 판단)", "AI 판단")
-    assert out["tag.fur.fluffy"].label == "AI 판단"
+    assert out["tag.ear.drop"] == ev.Evidence("tag.ear.drop", "늘어진 귀", "AI 판단(사진)")
+    assert out["tag.fur.fluffy"].label == "AI 판단(사진)"
 
 
 def test_empty_fields_are_skipped():
@@ -62,13 +62,13 @@ def test_prefix_and_tag_sources_and_breed_like():
             TagRow("breed.진도견", "진도견", "photo", "photo_breed", rank=1, similarity=72),
             TagRow("breed.시바", "시바", "photo", "photo_breed", rank=2, similarity=40)]
     out = ev.animal_evidence(detail(PHONE_NO), rows, ev.card_prefix(2))
-    assert out["a2.tag.ear.prick"].label == "AI 판단" and out["a2.tag.personality.gentle"].label == "AI 판단"
+    assert out["a2.tag.ear.prick"].label == "AI 판단(사진)" and out["a2.tag.personality.gentle"].label == "AI 판단(공고 글)"
     assert out["a2.tag.health.vaccinated"].label == "공고"
-    # 성격은 공고 글에서 뽑은 태그다. 모델이 '사진을 보고'라고 말하지 않도록 근거 값에 출처를 붙인다
-    assert out["a2.tag.personality.gentle"].value == "순함 (공고 글을 보고 AI 가 판단)"
-    assert out["a2.tag.ear.prick"].value == "선 귀 (사진을 보고 AI 가 판단)"
+    # 성격은 공고 글에서 뽑은 태그라 배지가 사진이 아니라 공고 글이다
+    assert out["a2.tag.personality.gentle"].value == "순함"
+    assert out["a2.tag.ear.prick"].value == "선 귀"
     assert out["a2.tag.health.vaccinated"].value == "접종함"
-    assert out["a2.breed_like.1"] == ev.Evidence("a2.breed_like.1", "1위 진도견 (닮은 정도 72/100) (사진을 보고 AI 가 판단)", "AI 판단")
+    assert out["a2.breed_like.1"] == ev.Evidence("a2.breed_like.1", "1위 진도견 (닮은 정도 72/100)", "AI 판단(사진)")
     assert out["a2.breed_like.2"].value.startswith("2위 시바")
     assert "a2.tag.breed.진도견" not in out and all(k.startswith("a2.") for k in out)
 
@@ -82,8 +82,8 @@ def test_match_evidence_against_conditions():
     assert out["a1.match.region"].value.endswith("맞음") and out["a1.match.region"].label == "공고"
     assert out["a1.match.sex"].value == "조건 암컷 / 이 아이 수컷: 다름"
     assert out["a1.match.size"].value.endswith("맞음")
-    assert out["a1.match.tags"].label == "AI 판단" and out["a1.match.tags"].value.endswith("맞음")
-    assert out["a1.match.breed"].label == "AI 판단" and "푸들 닮음" in out["a1.match.breed"].value
+    assert out["a1.match.tags"].label == "AI 판단(사진)" and out["a1.match.tags"].value.endswith("맞음")
+    assert out["a1.match.breed"].label == "AI 판단(사진)" and "푸들 닮음" in out["a1.match.breed"].value
     assert "a1.match.neuter" not in out  # 조건에 없는 항목은 만들지 않는다
     assert ev.match_evidence(detail(PHONE_NO), rows, Conditions(regions=("충북",)))["match.region"].value.endswith("다름")
 
@@ -92,10 +92,10 @@ def test_rank_evidence_and_sentence_label_priority():
     rank = ev.rank_evidence(3, 0.8123, "a3.")
     assert rank["a3.rank.similarity"] == ev.Evidence("a3.rank.similarity", "직전 검색 결과 3번째, 유사도 0.812", "검색 유사도")
     s = {**rank, "notice.sex": ev.Evidence("notice.sex", "수컷", "공고"),
-         "tag.ear.drop": ev.Evidence("tag.ear.drop", "늘어진 귀", "AI 판단")}
+         "tag.ear.drop": ev.Evidence("tag.ear.drop", "늘어진 귀", "AI 판단(사진)")}
     assert ev.label_of(["notice.sex"], s) == "공고"
     assert ev.label_of(["notice.sex", "a3.rank.similarity"], s) == "검색 유사도"
-    assert ev.label_of(["a3.rank.similarity", "tag.ear.drop", "notice.sex"], s) == "AI 판단"
+    assert ev.label_of(["a3.rank.similarity", "tag.ear.drop", "notice.sex"], s) == "AI 판단(사진)"
     assert ev.lines(s).splitlines()[0] == "a3.rank.similarity [검색 유사도]: 직전 검색 결과 3번째, 유사도 0.812"
 
 
@@ -119,3 +119,10 @@ def test_db_tag_rows_reads_all_active_rows_in_rank_order():
     assert "searchable" not in sql and "displayable" not in sql  # 화면용 거르기 없이 활성 행 전부
     assert args == [["1", "2"]] and "rank NULLS LAST" in sql
     assert Repo().tag_rows([]) == {} and len(seen) == 1
+
+
+def test_sentence_badge_says_what_ai_looked_at():
+    s = {"p": ev.Evidence("p", "선 귀", "AI 판단(사진)"), "t": ev.Evidence("t", "순함", "AI 판단(공고 글)"),
+         "n": ev.Evidence("n", "수컷", "공고"), "r": ev.Evidence("r", "1번째", "검색 유사도")}
+    assert ev.label_of(["n", "t"], s) == "AI 판단(공고 글)" and ev.label_of(["n", "p"], s) == "AI 판단(사진)"
+    assert ev.label_of(["p", "t"], s) == "AI 판단(사진·공고 글)" and ev.label_of(["n", "r"], s) == "검색 유사도"

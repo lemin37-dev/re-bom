@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { usePathname } from 'next/navigation'
 import { Icon } from '@/components/icons/Icon'
+import { MascotArt } from '@/components/mascot/MascotArt'
 import { isAnimalDetail } from '@/constants/routes'
 import { ApiError } from '@/lib/api'
 import { chatSession, postChat, postChatEvent, rememberChatTurn, type ChatSession } from '@/lib/chat-api'
@@ -10,9 +11,26 @@ import { useExperience } from '@/providers/ExperienceProvider'
 import { useSearch } from '@/providers/SearchProvider'
 import type { Animal } from '@/types/animal'
 import type { ChatMessage, ChatReply, ChatSuggestion } from '@/types/chat'
+import type { SearchSpecies } from '@/types/filters'
 import { ChatReplyView } from './ChatReplyView'
 
 const MAX_MESSAGE = 300
+/** 품종 답 뒤의 '친구들 만나기'(search.breed.)·'비슷한 친구들 보기'(search.breedlike.) 카드 ID 접두어 (serving/chat/suggest.py) */
+const BREED_FRIENDS = 'search.breed'
+
+/** 축종별 챗봇: 강아지는 리멍이(멍이), 고양이는 봄냥이(냥이). 검색창의 강아지·고양이 탭과 같은 축종이다 */
+const BOTS: Record<SearchSpecies, { mascot: 'remeong' | 'bomnyang'; title: string; tab: string; hello: string; example: string; focusHint: string }> = {
+  dog: { mascot: 'remeong', title: '멍이에게 물어보기', tab: '강아지 · 멍이',
+    hello: '어떤 강아지를 찾고 있는지 말로 알려 주세요. 조건이 바뀌면 왼쪽 목록도 같이 바뀌어요.',
+    example: '예: 서울에 사는 얌전한 소형견 보여 줘 · 말티즈는 어떤 성격이야?',
+    focusHint: '지금 열린 아이의 건강·성격·보호소와 품종 정보도 물어볼 수 있어요.' },
+  cat: { mascot: 'bomnyang', title: '냥이에게 물어보기', tab: '고양이 · 냥이',
+    hello: '어떤 고양이를 찾고 있는지 말로 알려 주세요. 조건이 바뀌면 왼쪽 목록도 같이 바뀌어요.',
+    example: '예: 경기도에 있는 순한 아기 고양이 보여 줘',
+    focusHint: '지금 열린 아이의 건강·성격·보호소를 물어볼 수 있어요.' },
+}
+const SPECIES: SearchSpecies[] = ['dog', 'cat']
+const EMPTY: Record<SearchSpecies, ChatMessage[]> = { dog: [], cat: [] }
 
 /** 지금 왼쪽에 열린 공고 번호. 목록이면 null */
 function focusOf(pathname: string) {
@@ -20,7 +38,7 @@ function focusOf(pathname: string) {
 }
 
 /**
- * 챗봇 버튼과 패널. 웹은 오른쪽 패널, 앱(sheet)은 아래에서 올라오는 시트.
+ * 챗봇 버튼과 패널. 웹은 오른쪽 아래에 뜨는 팝업 창(화면 높이의 60%쯤), 앱(sheet)은 아래에서 올라오는 시트.
  * 틀(ExperienceShell)에 있어 검색 ↔ 상세를 오가도 대화가 이어집니다.
  */
 export function ChatDock({ sheet }: { sheet: boolean }) {
@@ -29,11 +47,15 @@ export function ChatDock({ sheet }: { sheet: boolean }) {
   const openedFocus = useRef<string | null>(null)
   useEffect(() => { openedFocus.current = null }, [pathname])
   const focus = focusOf(pathname)
-  const { species, applyChat, chatContext } = useSearch()
-  const { openAnimal } = useExperience()
+  const { species, chooseSpecies, applyChat, chatContext } = useSearch()
+  const { openAnimal, backToResults } = useExperience()
   const [open, setOpen] = useState(false)
-  const [session, setSession] = useState<ChatSession | null>(null)
-  const [messages, setMessages] = useState<ChatMessage[]>([])
+  // 대화는 축종(검색 탭)마다 따로 이어 간다. 탭을 바꾸면 그 축종의 대화가 보인다
+  const [sessions, setSessions] = useState<Record<SearchSpecies, ChatSession | null>>({ dog: null, cat: null })
+  const [byTab, setByTab] = useState<Record<SearchSpecies, ChatMessage[]>>(EMPTY)
+  const session = sessions[species]
+  const messages = byTab[species]
+  const bot = BOTS[species]
   const [draft, setDraft] = useState('')
   const [waiting, setWaiting] = useState(false)
   // state 는 다시 그린 뒤에야 바뀌어 같은 틱의 두 번째 입력(Enter 연타)을 못 막는다. 응답이 올 때까지 ref 로 막는다
@@ -55,13 +77,24 @@ export function ChatDock({ sheet }: { sheet: boolean }) {
     if (log) log.scrollTop = log.scrollHeight
   }, [messages, waiting])
 
-  function push(message: ChatMessage) {
-    setMessages(prev => [...prev, message])
+  function push(tab: SearchSpecies, message: ChatMessage) {
+    setByTab(prev => ({ ...prev, [tab]: [...prev[tab], message] }))
+  }
+
+  function ensureSession(tab: SearchSpecies) {
+    setSessions(prev => prev[tab] ? prev : { ...prev, [tab]: chatSession(focus ? 'detail' : 'panel', tab) })
   }
 
   function openPanel() {
-    setSession(prev => prev ?? chatSession(focus ? 'detail' : 'panel'))
+    ensureSession(species)
     setOpen(true)
+  }
+
+  /** 멍이·냥이 탭: 검색창의 축종도 같이 바꾼다(왼쪽 목록과 챗봇이 같은 축종을 보게) */
+  function switchTab(next: SearchSpecies) {
+    if (next === species || sending.current) return
+    ensureSession(next)
+    chooseSpecies(next)
   }
 
   function closePanel() {
@@ -74,16 +107,21 @@ export function ChatDock({ sheet }: { sheet: boolean }) {
     const message = text.trim().slice(0, MAX_MESSAGE)
     if (!session || !message || sending.current || ended) return
     sending.current = true
-    push({ kind: 'user', text: message })
+    const tab = species
+    push(tab, { kind: 'user', text: message })
     setDraft('')
     setWaiting(true)
-    postChat({ sessionId: session.id, message, entry: session.entry, tab: species, focusDesertionNo: openedFocus.current ?? focus, suggestionId, ...chatContext() })
+    postChat({ sessionId: session.id, message, entry: session.entry, tab, focusDesertionNo: openedFocus.current ?? focus, suggestionId, ...chatContext() })
       .then((reply: ChatReply) => {
-        push({ kind: 'bot', reply })
-        rememberChatTurn(reply.turn)
-        if (reply.intent === 'search' && reply.fallback !== 'turn_limit') applyChat(reply.conditions, reply.restText)
+        push(tab, { kind: 'bot', reply })
+        rememberChatTurn(session, tab, reply.turn)
+        if (reply.intent === 'search' && reply.fallback !== 'turn_limit') {
+          applyChat(reply.conditions, reply.restText)
+          // 품종 카드('친구들 만나기'·'비슷한 친구들 보기'): 조건을 채운 목록을 보여 주려고 상세에서 목록으로 돌아간다
+          if (suggestionId?.startsWith(BREED_FRIENDS) && focusOf(pathname)) backToResults()
+        }
       })
-      .catch(e => push({ kind: 'error', text: e instanceof ApiError && e.status === 0
+      .catch(e => push(tab, { kind: 'error', text: e instanceof ApiError && e.status === 0
         ? '챗봇 서버에 연결하지 못했어요. 잠시 뒤에 다시 물어봐 주세요.'
         : '답을 만들지 못했어요. 다시 한 번 물어봐 주세요.' }))
       .finally(() => { sending.current = false; setWaiting(false) })
@@ -112,16 +150,23 @@ export function ChatDock({ sheet }: { sheet: boolean }) {
       <Icon name="chat" size={22} /><span>물어보기</span>
     </button>}
     {open && sheet && <div className="chat-backdrop" onClick={closePanel} aria-hidden="true" />}
-    {open && <section className={`chat-panel ${sheet ? 'sheet' : 'side'}`} role="dialog" aria-modal={sheet} aria-labelledby="chat-panel-title"
+    {open && <section className={`chat-panel ${sheet ? 'sheet' : 'popup'}`} role="dialog" aria-modal={sheet} aria-labelledby="chat-panel-title"
       onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); closePanel() } }}>
       <header className="chat-header">
-        <div><span className="eyebrow">대화로 찾기</span><h2 id="chat-panel-title">봄이에게 물어보기</h2></div>
+        <span className={`chat-avatar ${bot.mascot}`}><MascotArt mascot={bot.mascot} pose="portrait" /></span>
+        <div className="chat-title"><span className="eyebrow">대화로 찾기</span><h2 id="chat-panel-title">{bot.title}</h2></div>
         <button type="button" className="icon-button" onClick={closePanel} aria-label="챗봇 닫기"><Icon name="close" /></button>
       </header>
+      <div className="chat-tabs" role="tablist" aria-label="축종 고르기">
+        {SPECIES.map(s => <button key={s} type="button" role="tab" aria-selected={s === species} disabled={waiting && s !== species}
+          className={s === species ? 'active' : ''} onClick={() => switchTab(s)}>
+          <MascotArt mascot={BOTS[s].mascot} pose="portrait" className="chat-tab-face" />{BOTS[s].tab}
+        </button>)}
+      </div>
       <div className="chat-log" ref={logRef} role="log" aria-live="polite" aria-busy={waiting}>
         {messages.length === 0 && <div className="chat-bot chat-hello">
-          <p>어떤 아이를 찾고 있는지 말로 알려 주세요. 조건이 바뀌면 왼쪽 목록도 같이 바뀌어요.</p>
-          <p className="chat-hint">{focus ? '지금 열린 아이의 건강·성격·보호소도 물어볼 수 있어요.' : '예: 서울에 사는 얌전한 소형견 보여 줘'}</p>
+          <p>{bot.hello}</p>
+          <p className="chat-hint">{focus ? bot.focusHint : bot.example}</p>
         </div>}
         {messages.map((m, i) => m.kind === 'user'
           ? <p key={i} className="chat-user">{m.text}</p>

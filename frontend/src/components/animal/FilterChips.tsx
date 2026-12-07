@@ -1,6 +1,6 @@
 'use client'
 
-import { filterChips } from '@/lib/animal'
+import { filterChips, type FilterChip } from '@/lib/animal'
 import { useSearch } from '@/providers/SearchProvider'
 import { hashtag } from './PhotoTagChips'
 import type { Animal } from '@/types/animal'
@@ -13,10 +13,8 @@ export function FilterChips({ animal }: { animal: Animal }) {
   const { filters } = useSearch()
   const chips = filterChips(animal)
   if (!chips.length) return null
-  const picked = (key: string, value: string) => {
-    const v = filters[key as keyof typeof filters]
-    return key === 'size' ? v.startsWith(value) : v === value
-  }
+  const picked = (key: FilterChip['key'], value: string) =>
+    key === 'color' ? filters.color.includes(value) : key === 'size' ? filters.size.startsWith(value) : filters[key] === value
   return <span className="filter-tags" aria-label="조건">
     {chips.map(c => {
       const matched = picked(c.key, c.value)

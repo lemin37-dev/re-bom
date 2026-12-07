@@ -611,7 +611,7 @@ python -m rebom.tagging.run_text_tags select --profile <프로필> --run-id <id>
 - 검색 벡터: `image_embedding`, `text_embedding` — `004_vector_tables_v01.sql` 에서 지우고 v0.1 모양으로 다시 만듦(키에 `version`, 서비스 표로 외래키). `006` 에서 version 으로 정해지는 칼럼(`model`, `model_key`, `template_version`, `tag_versions`)을 뺌, `007` 에서 사진 벡터의 `photo_run_id` 도 뺌, `010`(11/30 결정)에서 검색에 안 쓰는 추적 칸(사진 `s3_key`·`photo_version`·`gold_run_id`, 글 `text_kind`·`gold_run_id`)을 뺌, `011`(12/3)에서 글 카드 본문 `card_text` 를 더함(한 줄 소개): 실행 설정은 Gold 레지스트리의 `task@N` 설정에만 두고, 행에는 키·`version`·입력 해시(사진 `sha256`, 글 `text_sha256`)·벡터만 둡니다. 모델 실행은 입력 해시·`version` 으로 Gold 결과 행을 찾아 그 `gold_run_id` 로, 원천 실행은 `service_notice_photo.silver_publish_seq` → 발행 기록으로 추적합니다. 글 벡터 키는 `(desertion_no, version)`. Gold `prompt_version`(글 임베딩에서는 카드 템플릿)은 RDS 로 옮기지 않습니다. **[결정, 11/25]** RDS 기존 데이터는 비우고 S3 동기화를 처음부터 하며, 사진 HNSW `image_embedding_hnsw_cos` 도 지움. v0.1 은 인덱스 없이 전체 비교, 실측 뒤 v0.2 에서 HNSW 도입 검토
 - 운영: `active_version`(작업별 활성 버전, 전환은 사람), `sync_state`(동기화 경로별 마지막 반영 완료본) — `003_service_tables.sql`, `schema_migrations`(마이그레이션 적용 기록) — `005_schema_migrations.sql`
 - 운영 기록: `ops_run_summary`(실행·단계별 요약), `ops_failure`(실패 대상 1건 = 1행), `ops_schema_snapshot`(Silver·Gold 표 구조 지문) — `008_ops_records.sql`, 원인 코드 추가 `009_ops_reason_codes.sql`, 16.3
-- 챗봇 대화 기록: `chat_session`·`chat_turn`·`chat_event` — `012_chat_log.sql`(스키마 v0.6 = 001~012), 17절
+- 챗봇 대화 기록: `chat_session`·`chat_turn`·`chat_event` — `012_chat_log.sql`(스키마 v0.6 = 001~012), 품종 질문 의도 `015_chat_breed_intent.sql`(스키마 v0.8 = 001~015), 17절
 
 ### 16.1 S3 → RDS 동기화 [v0.1, 2026-11-25]
 
@@ -739,13 +739,15 @@ python -m rebom.serving.sync activate --version text_embedding@4 --by <이름> -
 - **화면**: `frontend/` 의 `/ops` (`src/screens/ops/`). 서비스 화면 틀 없이 그리고 메뉴에 넣지 않는다. 탭1 수집·처리 현황(수집 상태, 카드, 단계 띠, 실패 원인 → 건별 → 증거, 공고 하나 추적, 최근 실행 추이), 탭2 테이블 흐름(`/ops/erd`)·스키마 비교·마이그레이션. 원인 코드·단계 설명은 DBML Enum(`ops_reason_code`) note 를 그대로 쓴다. 로그인 쿠키를 보내려고 요청마다 `credentials: 'include'`, 로컬 개발(웹 3000 → API 8000)을 위해 API CORS 는 `allow_credentials` 를 켠다(허용 주소는 `REBOM_CORS_ORIGINS` 목록만).
 - **아직 안 하는 것**: Gold 건별 실패·모델 추적(작업·버전·비용, API 이미지에 Iceberg 읽기 없음).
 
-### 16.5 검색 API 품종·중성화 필터 [2026-12-01, 11/30 작업 지시서 작업 1]
+### 16.5 검색 API 품종·중성화·지역 필터 [2026-12-01, 11/30 작업 지시서 작업 1]
 
 메인 필터라 조건에 안 맞는 아이는 결과에서 뺀다(`serving/breeds.py`).
 
 - **품종** `GET /animals?breed=푸들,말티즈`: 공고 품종(`service_notice.breed_name_raw`)이 그 계열인 아이. 강아지는 사진 품종 후보와 같은 62종이고, 한 종이 여러 원문을 묶는다(예: 푸들 = 푸들·토이 푸들·미니어쳐 푸들…, `tagging/data/breed_candidates_3y.json` 의 `kindNm`). 62종에 없는 이름(고양이 품종)은 원문과 그대로 맞춘다.
 - **닮은 믹스견도 함께** `&with_similar=true`: 고른 강아지 62종마다 믹스견(`is_mix`)이고 사진 품종 태그 `breed.<품종>`(닮은 품종 강 신호, `searchable`)이 붙은 아이도 남긴다. 유사품종을 따로 고르는 목록은 없다. 필터 창은 품종을 고른 뒤 체크로 켜고(기본 끔), 자연어 검색(Query Rewrite)은 '같은·처럼·닮은'이 붙은 품종(breed_mode similar)일 때 켠다[2026-12-01 결정, v2]. 고양이는 사진 품종 태그가 없어 영향이 없다.
 - **중성화** `GET /animals?neuter=Y|N`: `service_notice.neuter_code`. 모름(`U`)은 고를 수 없다.
+- **지역** `GET /animals?region=서울,충남` [2026-12-07]: 짧은 시·도 이름 17개(`serving/regions.py` `SIDO`, 챗봇·질의 리라이트와 같은 목록)만 받고 밖이면 422. 보호소 주소(`care_address`)나 관할 기관(`org_name`)의 첫 단어가 그 시·도의 이름(`SIDO_WORDS`, 예: 충남 = 충청남도·충남, 전북 = 전라북도·전북특별자치도·전북)과 **똑같으면** 남긴다. 전남광주통합특별시는 전남·광주 둘 다다. 전에는 첫 단어에 글자가 들어 있는지로 맞춰서 '충남'이 '충청남도'에 걸리지 않았다(챗봇의 충남·전북·경남 등이 0건). 새 주소 표기는 `tests/test_regions.py` 가 샘플로 잡는다.
+- **지역 목록** `GET /regions?species=dog|cat`: 17개 시·도를 위 순서대로, 시·도마다 그 축종의 보호중 아이 수 `count`(한 공고가 두 시·도면 둘 다 센다). 검색 화면의 지역 선택이 이 목록을 쓴다.
 - **목록** `GET /breeds?species=dog|cat`: 품종마다 보호중인 아이 수 `count` 와 닮은 보호중 믹스견 수 `similarCount`. 강아지는 62종 빈도순, 고양이는 보호중 공고 품종 원문을 많은 순(`similarCount` 0).
 - 닮은 품종은 필터 안에서만 쓰고 상세 화면에는 보이지 않는다(지시서 7-4).
 
@@ -790,7 +792,8 @@ python -m rebom.serving.sync activate --version text_embedding@4 --by <이름> -
 | `chat_event` | 화면 이벤트 1개(`card_open`·`suggestion_click`·`tel_click`·`panel_close`) | `id` | 세션과 함께(ON DELETE CASCADE) |
 
 - 이름 앞에 `chat_` 를 붙인다(운영 기록 `ops_` 와 같은 방식).
-- 값이 정해진 칸(`entry` panel·detail, `tab` dog·cat, `intent` search·explain·notice·out_of_scope, `fallback_reason` route_error·answer_error·no_evidence·out_of_scope·no_focus·turn_limit, `event`)은 text + CHECK, DBML 에서는 Enum.
+- 값이 정해진 칸(`entry` panel·detail, `tab` dog·cat, `intent` search·explain·notice·breed·out_of_scope, `fallback_reason` route_error·answer_error·no_evidence·out_of_scope·no_focus·no_breed·turn_limit, `event`)은 text + CHECK, DBML 에서는 Enum.
+- `breed`·`no_breed` 는 015(2026-12-05)에서 더했다. 품종 질문 답은 `src/rebom/serving/chat/data/breed_info.json`(FCI 품종 목록·The Dog API·국가유산청, 칸마다 출처)에 있는 값만 쓰고, 없는 칸은 '공개 자료에 없음'으로 답한다. 이 표는 RDS 가 아니라 코드와 함께 배포한다(`scripts/chat/build_breed_info.py`).
 - `entry_desertion_no`·`focus_desertion_no`·`shown_desertion_nos`·`target` 에는 공고 FK 를 걸지 않는다. 공고는 `visible_until` 뒤 지워지지만 대화 기록은 90일 남긴다.
 - `chat_session.turn_count` 가 30 이면 다음 턴은 LLM 을 부르지 않고 고정 문구 + `fallback_reason = turn_limit`(세션당 30턴 상한).
 - `chat_turn.llm` 은 호출마다 `{step, prompt_version, model, provider, prompt_tokens, completion_tokens, cost_usd, latency_ms}` 의 배열(`step` route·answer, `cost_usd` 는 OpenRouter `usage.cost`).

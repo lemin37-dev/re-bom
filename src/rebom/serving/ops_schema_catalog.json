@@ -184,6 +184,10 @@
     "value": "no_focus"
    },
    {
+    "note": "(015) breed 의도인데 품종 이름도 고른 공고의 품종도 자료에 없음 (\"어느 품종인지 알려 주세요\")",
+    "value": "no_breed"
+   },
+   {
     "note": "세션당 30턴을 넘음. LLM 을 부르지 않음",
     "value": "turn_limit"
    }
@@ -200,6 +204,10 @@
    {
     "note": "C. 지금 왼쪽에 보이는 공고에 대해",
     "value": "notice"
+   },
+   {
+    "note": "(015) 강아지 품종의 일반 정보 (FCI·The Dog API·국가유산청 자료, 출처 표시)",
+    "value": "breed"
    },
    {
     "note": "범위 밖. 근거·LLM 2 없이 고정 문구",
@@ -865,9 +873,13 @@
   {
    "filename": "014_service_notice_care_sido.sql",
    "sha256": "173591dc7608040d56430e8dd784e3ce436aa3447f046bdecac02eae0c449a8b"
+  },
+  {
+   "filename": "015_chat_breed_intent.sql",
+   "sha256": "b178413b31e83437e6ac21b1b3b115991b0b75e25279b297e090853426a171b4"
   }
  ],
- "rds_version": "v0.7",
+ "rds_version": "v0.8",
  "refs": [
   {
    "color": "#7A3FC2",

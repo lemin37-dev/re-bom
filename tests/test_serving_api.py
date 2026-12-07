@@ -7,6 +7,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from rebom.common.config import DEFAULT_SAMPLE_PATH, DataMode, Settings
+from rebom.serving import regions
 from rebom.serving.app import create_app
 from rebom.serving.repository import build_repository
 
@@ -51,12 +52,26 @@ def test_filter_state(client):
     assert protect + ended == len(SAMPLE)
 
 
-def test_filter_region_and_text(client):
-    raw = SAMPLE[0]
-    region = raw["careAddr"].split()[0]
-    body = client.get("/animals", params={"region": region, "size": 100}).json()
-    assert body["total"] >= 1
-    assert all(region in f"{i['shelter']['addr']} {i['orgName']}" for i in body["items"])
+def test_filter_region_short_name_matches_full_address(client):
+    # 주소 첫 단어는 '충청남도'라 '충남'이 글자로는 들어 있지 않다. 표(serving/regions.py)로 맞춘다
+    body = client.get("/animals", params={"region": "충남", "size": 100}).json()
+    expected = sum(1 for r in SAMPLE if "충청남도" in (r["careAddr"].split()[0], r["orgNm"].split()[0]))
+    assert body["total"] == expected > 0
+    assert all("충청남도" in f"{i['shelter']['addr']} {i['orgName']}" for i in body["items"])
+
+
+def test_filter_region_rejects_unknown_name(client):
+    assert client.get("/animals", params={"region": "충청"}).status_code == 422
+    assert client.get("/animals", params={"region": "경기도"}).status_code == 422
+
+
+def test_regions_counts_protected_by_species(client):
+    body = client.get("/regions", params={"species": "dog"}).json()
+    assert body["species"] == "dog" and [r["name"] for r in body["regions"]] == list(regions.SIDO)
+    counts = {r["name"]: r["count"] for r in body["regions"]}
+    for name in ("충남", "경기"):
+        listed = client.get("/animals", params={"region": name, "species": "dog", "state": "protect", "size": 1}).json()
+        assert counts[name] == listed["total"] > 0
 
 
 def test_invalid_query_rejected(client):
@@ -104,12 +119,12 @@ def test_mode_from_env(monkeypatch):
     assert Settings(_env_file=None).data_mode is DataMode.DB
 
 
-def test_region_multiple_tokens(client):
+def test_region_multiple_names(client):
     body = client.get("/animals", params={"region": "서울,경기", "size": 100}).json()
     expected = sum(
         1
         for r in SAMPLE
-        if any(t in f"{r['careAddr'].split()[0]} {r['orgNm'].split()[0]}" for t in ("서울", "경기"))
+        if {r["careAddr"].split()[0], r["orgNm"].split()[0]} & {"서울특별시", "경기도"}
     )
     assert body["total"] == expected > 0
 

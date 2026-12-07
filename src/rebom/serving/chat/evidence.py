@@ -1,36 +1,40 @@
 """근거 모으기 (지시서 5절). 코드만, LLM 없음.
 
-근거는 지금 RDS 에 있는 공고 칸과 태그 행뿐이다. 글 카드(card_text)·품종 특징표·모델 지식은 넣지 않는다(11절 Q1).
+근거는 지금 RDS 에 있는 공고 칸과 태그 행, 그리고 품종 질문(의도 breed)일 때만 품종 자료(breed_info.py, FCI·
+The Dog API·국가유산청, 출처 칸 포함)다. 글 카드(card_text)·모델 지식은 넣지 않는다(11절 Q1).
 공고 칸은 schemas.to_detail 이 만든 AnimalDetail 에서 읽는다. 화면과 같은 허용 목록이라 보호자 실명(careOwnerNm)·
 동물등록번호(rfidCd)가 들어올 길이 없고, 나이·크기도 화면과 같은 규칙으로 나온다.
 값이 빈 칸은 근거를 만들지 않는다(빈 근거를 인용하지 못하게).
 """
 from __future__ import annotations
 
+import re
+
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from typing import Literal
 
 from rebom.embedding.text_card import PHONE
-from rebom.serving import breeds
+from rebom.serving import breeds, regions
 from rebom.serving.query_rewrite import Conditions
 from rebom.serving.repository import TagRow
 from rebom.serving.schemas import AnimalDetail
 from rebom.tagging import breed_tags, tag_codes
 
-Label = Literal["공고", "AI 판단", "검색 유사도"]
-# 문장 label 은 근거 중 가장 앞선 것: AI 판단 > 검색 유사도 > 공고
-LABEL_PRIORITY: tuple[Label, ...] = ("AI 판단", "검색 유사도", "공고")
-AI_SOURCES = ("photo", "text")
-# AI 판단 근거가 무엇을 보고 나왔는지. 모델이 성격(공고 글에서 뽑음)까지 '사진을 보고'라고 말하던 것을 막는다
-BASIS = {"photo": "사진을 보고 AI 가 판단", "text": "공고 글을 보고 AI 가 판단"}
+# 출처는 모델 문장이 아니라 이 배지로만 알린다. 모델은 성격(공고 글에서 뽑은 태그)을 '사진을 보고'라고 말하는 등
+# 출처를 자주 바꿔 말했다(12-04 운영 화면·실측). AI 판단은 무엇을 보고 판단했는지까지 배지에 담는다
+AI_PHOTO, AI_TEXT, AI_BOTH = "AI 판단(사진)", "AI 판단(공고 글)", "AI 판단(사진·공고 글)"
+Label = Literal["공고", "AI 판단(사진)", "AI 판단(공고 글)", "AI 판단(사진·공고 글)", "품종 자료", "검색 유사도"]
+AI_LABEL: dict[str, Label] = {"photo": AI_PHOTO, "text": AI_TEXT}  # service_notice_tag.source → 배지
 
 
 @dataclass(frozen=True)
 class Evidence:
-    id: str  # notice.sex, a1.notice.sex, tag.ear.drop, a2.breed_like.1, match.region, rank.similarity
+    id: str  # notice.sex, a1.notice.sex, tag.ear.drop, a2.breed_like.1, match.region, rank.similarity, breedinfo.weight
     value: str
     label: Label
+    source: str | None = None  # 품종 자료의 출처 이름 (FCI·The Dog API·국가유산청). 화면 '출처' 줄에 쓴다
+    url: str | None = None
 
 
 EvidenceSet = dict[str, Evidence]
@@ -38,9 +42,6 @@ EvidenceSet = dict[str, Evidence]
 SEX = {"M": "수컷", "F": "암컷"}
 NEUTER = {"Y": "중성화함", "N": "중성화 안 함"}
 SIZE = {"small": "소형(10kg 미만)", "medium": "중형(10~25kg)", "large": "대형(25kg 이상)"}
-# 조건의 시·도 단어 → 주소 첫 단어가 시작할 수 있는 이름 (예: 충북 → 충청북도, 전북 → 전북특별자치도·전라북도)
-SIDO_NAMES = {"충북": ("충북", "충청북"), "충남": ("충남", "충청남"), "전북": ("전북", "전라북"), "전남": ("전남", "전라남"),
-              "경북": ("경북", "경상북"), "경남": ("경남", "경상남")}
 
 
 def mask(text: str | None) -> str | None:
@@ -82,24 +83,28 @@ def _put(out: EvidenceSet, eid: str, value: str | None, label: Label) -> None:
 
 
 def tag_label(row: TagRow) -> Label:
-    return "AI 판단" if row.source in AI_SOURCES else "공고"
+    return AI_LABEL.get(row.source, "공고")
 
 
-def animal_evidence(d: AnimalDetail, rows: Sequence[TagRow], prefix: str = "") -> EvidenceSet:
-    """공고 칸 + 태그 + 닮은 품종. prefix 는 여러 마리일 때 카드 번호(a1. …)."""
+# 여러 마리를 견주는 턴(검색·설명)에는 빼는 칸. 질문과 닿지 않는 줄이 많으면 모델이 엉뚱한 근거로 끌려간다
+CARD_SKIP = frozenset({"happen_place", "notice_end", "shelter_tel", "shelter_address"})
+
+
+def animal_evidence(d: AnimalDetail, rows: Sequence[TagRow], prefix: str = "", brief: bool = False) -> EvidenceSet:
+    """공고 칸 + 태그 + 닮은 품종. prefix 는 여러 마리일 때 카드 번호(a1. …). brief 면 CARD_SKIP 칸을 뺀다."""
     out: EvidenceSet = {}
     for key, value in notice_values(d).items():
-        _put(out, f"{prefix}notice.{key}", value, "공고")
+        if not (brief and key in CARD_SKIP):
+            _put(out, f"{prefix}notice.{key}", value, "공고")
     likes = sorted((r for r in rows if r.task == breed_tags.TASK or r.code.startswith(tag_codes.BREED_PREFIX)),
                    key=lambda r: (r.rank is None, r.rank or 0))
     for r in rows:
         if r not in likes:
-            basis = BASIS.get(r.source)
-            _put(out, f"{prefix}tag.{r.code}", f"{r.label} ({basis})" if basis else r.label, tag_label(r))
+            _put(out, f"{prefix}tag.{r.code}", r.label, tag_label(r))
     for i, r in enumerate(likes, 1):
         rank = r.rank or i
         sim = f" (닮은 정도 {r.similarity}/100)" if r.similarity is not None else ""
-        _put(out, f"{prefix}breed_like.{rank}", f"{rank}위 {r.label}{sim} ({BASIS['photo']})", "AI 판단")
+        _put(out, f"{prefix}breed_like.{rank}", f"{rank}위 {r.label}{sim}", AI_PHOTO)
     return out
 
 
@@ -112,8 +117,8 @@ def match_evidence(d: AnimalDetail, rows: Sequence[TagRow], cond: Conditions, pr
 
     if cond.regions:
         addr = d.shelter.addr or d.org_name or ""
-        sido = addr.split()[0] if addr.split() else ""
-        put("region", "·".join(cond.regions), addr, any(sido.startswith(SIDO_NAMES.get(r, (r,))) for r in cond.regions))
+        put("region", "·".join(cond.regions), addr,
+            bool(regions.sido_of_notice(d.shelter.addr, d.org_name) & set(cond.regions)))
     if cond.sex:
         put("sex", SEX[cond.sex], SEX.get(d.sex or ""), d.sex == cond.sex)
     if cond.neuter:
@@ -130,14 +135,14 @@ def match_evidence(d: AnimalDetail, rows: Sequence[TagRow], cond: Conditions, pr
             similar = set(breeds.similar_codes(cond.breeds)) if cond.breed_mode == "similar" else set()
             liked = [r.label for r in rows if r.code in similar]
             if liked:
-                put("breed", "·".join(cond.breeds), f"{d.breed}, 사진으로 {'·'.join(liked)} 닮음", True, "AI 판단")
+                put("breed", "·".join(cond.breeds), f"{d.breed}, 사진으로 {'·'.join(liked)} 닮음", True, AI_PHOTO)
             else:
                 put("breed", "·".join(cond.breeds), d.breed, False)
     if cond.tags:
         have = {r.code: r for r in rows}
         names = [tag_codes.get(c).label for c in cond.tags]
         hit = [have[c].label for c in cond.tags if c in have]
-        put("tags", "·".join(names), "·".join(hit) if hit else None, bool(hit), "AI 판단")
+        put("tags", "·".join(names), "·".join(hit) if hit else None, bool(hit), AI_PHOTO)
     return out
 
 
@@ -165,6 +170,45 @@ def lines(ev: EvidenceSet) -> str:
     return "\n".join(f"{e.id} [{e.label}]: {e.value}" for e in ev.values())
 
 
+def is_ai(e: Evidence) -> bool:
+    return e.label.startswith("AI")
+
+
+@dataclass(frozen=True)
+class AiNote:
+    """화면의 'AI 판단' 칸 한 줄: 카드 번호(공고 하나면 None), 무엇을 보고, 판단 값들."""
+    animal: int | None
+    basis: Literal["사진", "공고 글"]
+    items: tuple[str, ...]
+
+
+_CARD = re.compile(r"^a(\d+)\.")
+# 판단 값 칸(태그·닮은 품종)만. 조건 일치(match.*)·찾은 기준(similar.basis)·품종 자료 범위(breedinfo.*)는 판단 값이 아니다
+_NOTE_ID = re.compile(r"(^|\.)(tag|breed_like)\.")
+
+
+def is_note(e: Evidence) -> bool:
+    """화면 'AI 판단' 칸에 따로 보이는 판단 값인지. 답변 모델에는 주지 않는다."""
+    return is_ai(e) and bool(_NOTE_ID.search(e.id))
+
+
+def ai_notes(ev: EvidenceSet) -> tuple[AiNote, ...]:
+    """근거 중 AI 판단 값(태그·닮은 품종)을 카드·출처별로 묶는다."""
+    groups: dict[tuple[int | None, str], list[str]] = {}
+    for e in ev.values():
+        if not is_note(e):
+            continue
+        m = _CARD.match(e.id)
+        basis = "공고 글" if e.label == AI_TEXT else "사진"
+        groups.setdefault((int(m.group(1)) if m else None, basis), []).append(e.value)
+    order = sorted(groups, key=lambda k: (k[0] or 0, k[1] != "사진"))
+    return tuple(AiNote(no, basis, tuple(groups[(no, basis)])) for no, basis in order)
+
+
 def label_of(ids: Iterable[str], ev: EvidenceSet) -> Label:
+    """문장 배지: AI 판단(무엇을 보고) > 품종 자료 > 검색 유사도 > 공고."""
     have = {ev[i].label for i in ids if i in ev}
-    return next((label for label in LABEL_PRIORITY if label in have), "공고")
+    photo, text = bool(have & {AI_PHOTO, AI_BOTH}), bool(have & {AI_TEXT, AI_BOTH})
+    if photo or text:
+        return AI_BOTH if photo and text else AI_PHOTO if photo else AI_TEXT
+    return next((label for label in ("품종 자료", "검색 유사도") if label in have), "공고")

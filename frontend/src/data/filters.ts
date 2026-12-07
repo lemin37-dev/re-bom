@@ -1,6 +1,6 @@
 import type { FilterKey, Filters, SearchSpecies, SortOption } from '@/types/filters'
 
-export const allFilters: Filters = { region: '전국', breed: '무관', withSimilar: '', size: '무관', gender: '무관', neuter: '무관', color: '무관' }
+export const allFilters: Filters = { region: [], breed: '무관', withSimilar: '', size: '무관', gender: '무관', neuter: '무관', color: [] }
 /** 첫 검색 조건. 실제 공고 수가 적은 조건으로 시작하면 결과가 비기 쉬워 모두 '무관'에서 시작합니다. */
 export const initialFilters: Filters = allFilters
 export const initialSpecies: SearchSpecies = 'dog'
@@ -16,17 +16,19 @@ export const filterKeys: Record<SearchSpecies, Exclude<FilterKey, 'withSimilar'>
   cat: ['region', 'breed', 'gender', 'neuter', 'color'],
 }
 
-export const filterLabels: Record<Exclude<FilterKey, 'withSimilar'>, string> = { region: '지역', breed: '품종', size: '크기', gender: '성별', neuter: '중성화', color: '털색' }
-/** 품종은 탭마다 목록이 달라 API(/breeds)에서 받아 BreedSelect 가 그립니다 */
-export const filterOptions: Record<Exclude<FilterKey, 'breed' | 'withSimilar'>, string[]> = {
-  region: ['전국', '서울·경기', '인천', '강원', '충청', '전라', '경상', '제주'],
+export const filterLabels: Record<Exclude<FilterKey, 'withSimilar'>, string> = { region: '지역', breed: '품종', size: '크기', gender: '성별', neuter: '중성화', color: '털색계열' }
+/** 하나만 고르는 조건의 선택지. 품종(/breeds → BreedSelect)·지역(/regions → SidoSelect)은 탭마다 API 에서 받고, 털색은 COLOR_GROUPS */
+export const filterOptions: Record<'size' | 'gender' | 'neuter', string[]> = {
   /** Silver size 와 같은 경계: 10kg 미만 · 10~25kg 미만 · 25kg 이상 */
   size: ['무관', '소형 10kg 미만', '중형 10~25kg', '대형 25kg 이상'],
   gender: ['무관', '수컷', '암컷'],
   neuter: ['무관', '중성화 함', '중성화 안 함'],
-  /** 검색 API color 의 털색 계열(흰색계열 …). '기타'만 계열이 붙지 않음 */
-  color: ['무관', '흰색', '검정', '갈색', '노랑', '회색', '기타'],
 }
+
+/** 털색 계열: 검색 API color·챗봇 colors 값 그대로 (DBML color_group). 여러 개 고름 */
+export const COLOR_GROUPS = ['흰색계열', '검정계열', '갈색계열', '노랑계열', '회색계열', '기타'] as const
+/** 조건 창 단추에 보일 이름: '흰색계열' → '흰색' (제목이 '털색계열'이라 줄임) */
+export const colorLabel = (group: string) => group.replace('계열', '')
 
 /** 탭을 바꿀 때 그 탭에 없는 조건(고양이의 크기)과 종마다 값이 다른 품종은 '무관'으로 되돌립니다. */
 export function filtersFor(species: SearchSpecies, filters: Filters): Filters {
@@ -35,8 +37,14 @@ export function filtersFor(species: SearchSpecies, filters: Filters): Filters {
   return Object.fromEntries((Object.keys(filters) as FilterKey[]).map(k => [k, keep(k) ? filters[k] : allFilters[k]])) as Filters
 }
 
-/** 칩·요약에 보일 조건 값. 품종은 닮은 믹스견을 함께 보면 '+ 닮은 믹스견'을 붙이고, 앱 요약(short)의 크기는 '소형'처럼 앞 낱말만 */
+/** 칩·요약에 보일 조건 값. 품종은 닮은 믹스견을 함께 보면 '+ 닮은 믹스견'을 붙이고, 앱 요약(short)의 크기는 '소형'처럼 앞 낱말만.
+ * 지역·털색은 여러 개라 이어 붙이고, 앱 요약은 '서울 외 2'처럼 줄입니다 */
 export function filterText(key: Exclude<FilterKey, 'withSimilar'>, filters: Filters, short = false) {
+  if (key === 'region' || key === 'color') {
+    const names = key === 'color' ? filters.color.map(colorLabel) : filters.region
+    if (!names.length) return key === 'region' ? '전국' : '무관'
+    return short && names.length > 1 ? `${names[0]} 외 ${names.length - 1}` : names.join('·')
+  }
   if (key === 'breed' && filters.breed !== '무관' && filters.withSimilar === 'Y') return `${filters.breed} + 닮은 믹스견`
   return short && key === 'size' ? filters.size.split(' ')[0] : filters[key]
 }

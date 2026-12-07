@@ -118,10 +118,7 @@ export type FilterChip = { key: 'size' | 'color' | 'gender' | 'neuter'; label: s
 export function filterChips(a: Animal): FilterChip[] {
   const chips: FilterChip[] = []
   if (a.size) chips.push({ key: 'size', label: `${a.size}`, value: a.size })
-  for (const g of a.colorGroups) {
-    const name = g.replace('계열', '')
-    chips.push({ key: 'color', label: g === '기타' ? '기타 털색' : `${name} 계열`, value: name })
-  }
+  for (const g of a.colorGroups) chips.push({ key: 'color', label: g === '기타' ? '기타 털색' : `${g.replace('계열', '')} 계열`, value: g })
   if (a.gender === '수컷' || a.gender === '암컷') chips.push({ key: 'gender', label: a.gender, value: a.gender })
   if (a.neutered === 'Y') chips.push({ key: 'neuter', label: '중성화 함', value: '중성화 함' })
   if (a.neutered === 'N') chips.push({ key: 'neuter', label: '중성화 안 함', value: '중성화 안 함' })
