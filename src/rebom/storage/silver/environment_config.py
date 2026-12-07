@@ -26,6 +26,8 @@ class SilverEnvironment:
     publish_prefix: str
     notice_completion_prefix: str
     migration_record_key: str = ""
+    shelter_detail_table: str = ""
+    shelter_detail_lock_key: str = ""
 
     def auxiliary_table_location(self, table_name: str) -> str:
         return f"{self.auxiliary_iceberg_prefix.rstrip('/')}/{table_name.split('.')[-1]}"
@@ -46,6 +48,8 @@ TEST = SilverEnvironment(
     s3_state_prefix="bench_tmp/b-storage-test/journal-recovery-20261111",
     image_history_table="rebom_silver.silver_animal_image_version_history_auto_b_test",
     shelter_table="rebom_silver.silver_shelter_b_test",
+    shelter_detail_table="rebom_silver.silver_shelter_detail_b_test",
+    shelter_detail_lock_key="bench_tmp/b-storage-test/locks/shelter-detail.lock.json",
     auxiliary_iceberg_prefix="s3://rebom-data-559987919299/bench_tmp/b-storage-test/iceberg",
     photo_journal_prefix="bench_tmp/b-storage-test/journals/photo_auto_runs",
     shelter_journal_prefix="bench_tmp/b-storage-test/shelter-journal",
@@ -67,6 +71,8 @@ PROD = SilverEnvironment(
     s3_state_prefix="silver/rescue/journals/notice",
     image_history_table="rebom_silver.silver_animal_image_version_history",
     shelter_table="rebom_silver.silver_shelter",
+    shelter_detail_table="rebom_silver.silver_shelter_detail",
+    shelter_detail_lock_key="silver/rescue/locks/shelter-detail.lock.json",
     auxiliary_iceberg_prefix="s3://rebom-data-559987919299/silver/rescue/iceberg",
     photo_journal_prefix="silver/rescue/journals/photo",
     shelter_journal_prefix="silver/rescue/journals/shelter",

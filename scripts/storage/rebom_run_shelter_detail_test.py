@@ -1,19 +1,17 @@
 import argparse
 from rebom.storage.silver.shelter_detail_state import check_run_order, save_run_state
-import os
 import boto3
 from contextlib import nullcontext
 import json
-from pathlib import Path
 
-from rebom.ingestion.storage import make_store
+from rebom.ingestion.storage import S3Store
+from rebom.ingestion.shelter_environment import validate_shelter_environment
 from rebom.storage.silver.shelter_detail_writer_lock import shelter_detail_writer_lock
 from rebom.storage.silver.aws_catalog import get_aws_catalog
 from rebom.storage.silver.environment_config import get_silver_environment
 from rebom.storage.silver.load_shelter_collection import prepare_shelter_details
 from rebom.storage.silver.shelter_detail_incremental import prepare_shelter_detail_delta
 from rebom.storage.silver.shelter_detail_apply import (
-    TEST_TABLE,
     validate_detail_table,
     apply_shelter_detail_delta,
 )
@@ -23,17 +21,12 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--profile", default=None)
     parser.add_argument("--manifest-key", required=True)
+    parser.add_argument("--environment", choices=["test", "prod"], default="test")
     parser.add_argument("--apply", action="store_true")
     args = parser.parse_args()
 
-    bucket = os.environ.get("REBOM_S3_BUCKET", "")
-    prefix = os.environ.get("REBOM_S3_PREFIX", "").strip("/")
-
-    if bucket != "rebom-data-559987919299":
-        raise RuntimeError("DETAIL_BUCKET_MISMATCH")
-
-    if prefix != "bench_tmp/b-storage-test/shelter-detail":
-        raise RuntimeError("DETAIL_SOURCE_PREFIX_MISMATCH")
+    bucket, prefix = validate_shelter_environment(args.environment)
+    config = get_silver_environment(args.environment)
 
     session = boto3.Session(profile_name=args.profile)
 
@@ -42,6 +35,7 @@ def main():
             session.client("s3"),
             bucket,
             args.manifest_key,
+            environment=args.environment,
         )
         if args.apply
         else nullcontext()
@@ -52,17 +46,16 @@ def main():
         got = get_aws_catalog(profile=args.profile)
         catalog = got[0] if isinstance(got, tuple) else got
 
-        config = get_silver_environment("test")
 
         base_table = catalog.load_table(config.shelter_table)
-        detail_table = catalog.load_table(TEST_TABLE)
+        detail_table = catalog.load_table(config.shelter_detail_table)
 
-        validate_detail_table(detail_table)
+        validate_detail_table(detail_table, environment=args.environment)
 
         base_rows = base_table.scan().to_arrow().to_pylist()
         previous_rows = detail_table.scan().to_arrow().to_pylist()
 
-        store = make_store(Path("data"))
+        store = S3Store(session.client("s3"), bucket, prefix)
 
         prepared = prepare_shelter_details(
             store,
@@ -81,6 +74,7 @@ def main():
             detail_table,
             delta["delta_rows"],
             apply=args.apply,
+            environment=args.environment,
         )
 
         if args.apply:
@@ -94,9 +88,9 @@ def main():
 
         output = {
             "run_order": run_order,
-            "environment": "test",
+            "environment": args.environment,
             "base_table": config.shelter_table,
-            "detail_table": TEST_TABLE,
+            "detail_table": config.shelter_detail_table,
             "source_run_id": prepared["source_run_id"],
             "collection_status": prepared["collection_status"],
             "merge_summary": prepared["summary"],
