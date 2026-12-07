@@ -2,11 +2,14 @@ import { AnimalPhoto } from '@/components/animal/AnimalPhoto'
 import { Icon } from '@/components/icons/Icon'
 import { cardMeta, isAvailable, statusLabel } from '@/lib/animal'
 import type { Animal } from '@/types/animal'
-import type { ChatLabel, ChatReply, ChatSuggestion } from '@/types/chat'
+import type { ChatAiNote, ChatLabel, ChatReply, ChatSuggestion } from '@/types/chat'
 
-const LABEL_CLASS: Record<ChatLabel, string> = { '공고': 'notice', 'AI 판단': 'ai', '검색 유사도': 'similar' }
+const LABEL_CLASS: Record<ChatLabel, string> = {
+  '공고': 'notice', 'AI 판단(사진)': 'ai', 'AI 판단(공고 글)': 'ai', 'AI 판단(사진·공고 글)': 'ai', '검색 유사도': 'similar',
+}
 
-/** 챗봇 답 한 턴: 근거 배지가 붙은 문장, 번호 카드(1..N), 선택 카드 버튼 */
+/** 챗봇 답 한 턴. 위에서부터 챗봇 답(근거 배지) → 찾은 아이 카드(1..N) → AI 판단 → 선택 카드.
+ * AI 판단은 태깅 AI 가 공고 사진·글을 보고 미리 정리한 값이라, 챗봇이 한 말과 섞이지 않게 따로 보인다 */
 export function ChatReplyView({ reply, latest, disabled, onOpen, onSuggest }: {
   reply: ChatReply
   /** 마지막 답에만 선택 카드를 보인다 */
@@ -16,16 +19,35 @@ export function ChatReplyView({ reply, latest, disabled, onOpen, onSuggest }: {
   onSuggest: (suggestion: ChatSuggestion) => void
 }) {
   return <div className="chat-bot">
-    {reply.sentences.map((s, i) => <p className="chat-sentence" key={i}>
-      {s.evidence.length > 0 && <span className={`chat-label ${LABEL_CLASS[s.label]}`}>{s.label}</span>}{s.text}
-    </p>)}
-    {reply.animals.length > 0 && <ol className="chat-animals" aria-label="추천한 아이들">
-      {reply.animals.map((a, i) => <li key={a.id}><ChatAnimalCard animal={a} no={i + 1} onOpen={onOpen} /></li>)}
-    </ol>}
+    <div className="chat-answer">
+      {reply.sentences.map((s, i) => <p className="chat-sentence" key={i}>
+        {s.evidence.length > 0 && <span className={`chat-label ${LABEL_CLASS[s.label]}`}>{s.label}</span>}{s.text}
+      </p>)}
+    </div>
+    {reply.animals.length > 0 && <section className="chat-results" aria-label="찾은 아이들">
+      <h3 className="chat-section-title">찾은 아이</h3>
+      <ol className="chat-animals">
+        {reply.animals.map((a, i) => <li key={a.id}><ChatAnimalCard animal={a} no={i + 1} onOpen={onOpen} /></li>)}
+      </ol>
+    </section>}
+    {reply.aiNotes.length > 0 && <ChatAiNotes notes={reply.aiNotes} />}
     {latest && reply.suggestions.length > 0 && <div className="chat-suggestions">
       {reply.suggestions.map(s => <button key={s.id} type="button" disabled={disabled} onClick={() => onSuggest(s)}>{s.label}</button>)}
     </div>}
   </div>
+}
+
+function ChatAiNotes({ notes }: { notes: ChatAiNote[] }) {
+  return <section className="chat-ai" aria-label="AI 판단">
+    <h3 className="chat-section-title">AI 판단 <span>공고 사진·글을 보고 AI 가 미리 정리한 값이에요. 챗봇 답과 별개예요.</span></h3>
+    <ul>
+      {notes.map(n => <li key={`${n.animal ?? 0}-${n.basis}`}>
+        {n.animal !== null && <span className="chat-animal-no" aria-label={`${n.animal}번`}>{n.animal}</span>}
+        <span className="chat-label ai">{n.basis}</span>
+        <span className="chat-ai-items">{n.items.join(' · ')}</span>
+      </li>)}
+    </ul>
+  </section>
 }
 
 /** 패널용 작은 카드. 기존 카드(PetCard)의 정보만 쓴다 */

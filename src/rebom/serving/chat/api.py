@@ -6,6 +6,7 @@
 """
 from __future__ import annotations
 
+import json
 import logging
 import time
 from collections.abc import Callable
@@ -21,7 +22,7 @@ from rebom.serving import breeds
 from rebom.serving.chat import suggest
 from rebom.serving.chat.answer import Answerer, Fallback, Sentence, failed
 from rebom.serving.chat.evidence import (
-    Evidence, EvidenceSet, animal_evidence, card_prefix, match_evidence, rank_evidence,
+    Evidence, EvidenceSet, Label, ai_notes, animal_evidence, card_prefix, match_evidence, rank_evidence,
 )
 from rebom.serving.chat.router import ChatRouter, Intent, conditions_from
 from rebom.serving.chat.store import ChatNotReady, ChatStore, SessionNotFound, TurnRecord
@@ -44,7 +45,11 @@ FIXED: dict[str, str] = {
     "no_focus": "어느 아이인지 골라 주세요. 왼쪽에서 공고를 열거나 패널의 카드를 누르면 그 아이 공고로 답해 드려요.",
     "answer_error": "지금은 답을 만들지 못했어요. 잠시 뒤 다시 물어봐 주세요.",
     "search_kept": "공고에서 그 내용을 찾지 못해 검색 조건은 그대로 두었어요. 보호소에 확인해 보세요.",
+    "unsupported_kept": "{phrases} 같은 내용은 공고에 없어서 검색 조건은 그대로 두었어요. 보호소에 확인해 보세요.",
+    "unsupported_dropped": "{phrases} 같은 내용은 공고에 없어서 검색에서 빼고 찾았어요.",
 }
+# 근거 없음 문구 뒤에, 아래 AI 판단 칸이 있을 때 붙인다. 공고 원문에 없다는 말과 AI 판단 값이 함께 보여 헷갈리지 않게
+SEE_AI = " 아래 AI 판단은 공고 사진·글을 보고 AI 가 미리 정리한 것이니 참고만 해 주세요."
 
 
 # ───────── 요청·응답 ─────────
@@ -64,7 +69,14 @@ class ChatIn(_Model):
 class SentenceOut(_Model):
     text: str
     evidence: list[str]
-    label: Literal["공고", "AI 판단", "검색 유사도"]
+    label: Label
+
+
+class AiNoteOut(_Model):
+    """챗봇 답과 떼어 보이는 'AI 판단' 한 줄. 태깅 AI 가 공고 사진·글을 보고 미리 정리한 값이다."""
+    animal: int | None  # 카드 번호(1..5). 공고 하나에 대한 답이면 None
+    basis: Literal["사진", "공고 글"]
+    items: list[str]
 
 
 class SuggestionOut(_Model):
@@ -78,6 +90,7 @@ class ChatOut(_Model):
     intent: Literal["search", "explain", "notice", "out_of_scope"]
     sentences: list[SentenceOut]
     animals: list[AnimalSummary]  # search 일 때만, 최대 5. 순서 = 근거 접두어 a1..a5
+    ai_notes: list[AiNoteOut]  # 챗봇 답과 별개. 근거 중 AI 판단 값
     conditions: RewriteConditions
     rest_text: str  # 조건으로 뽑고 남은 문장. 왼쪽 목록 글 검색에 쓴다
     suggestions: list[SuggestionOut]
@@ -140,6 +153,23 @@ def _with_text(ctx: Context, query: AnimalQuery) -> AnimalQuery:
         return query
 
 
+def applied_of(rw: Rewrite) -> str:
+    """답변 모델에 줄 '실제로 찾은 조건'. 빈 칸은 뺀다."""
+    cond = {k: list(v) if isinstance(v, tuple) else v for k, v in asdict(rw.conditions).items()
+            if v not in (None, (), [], "")}
+    return json.dumps({**cond, "rest_text": rw.rest_text}, ensure_ascii=False)
+
+
+def same_filters(a: Rewrite, b: Rewrite, tab: str | None) -> bool:
+    """필터·감점이 같은지. species 처럼 검색 결과에 영향이 없는 칸이 달라도 같다고 본다."""
+    return animal_query(a.conditions, tab) == animal_query(b.conditions, tab) and a.conditions.exclude == b.conditions.exclude
+
+
+def same_search(a: Rewrite, b: Rewrite, tab: str | None) -> bool:
+    """같은 목록을 내는지 (필터·감점 + 남은 문장)."""
+    return same_filters(a, b, tab) and " ".join(a.rest_text.split()) == " ".join(b.rest_text.split())
+
+
 def gather_search(ctx: Context) -> Gathered:
     page = ctx.repo.search(_with_text(ctx, animal_query(ctx.conditions, ctx.tab)))
     rows = page.rows[:CARD_LIMIT]
@@ -150,7 +180,7 @@ def gather_search(ctx: Context) -> Gathered:
     for i, raw in enumerate(rows, 1):
         tags = raw["_tags"] if "_tags" in raw else ctx.repo.tags_of(raw["desertionNo"])
         animals.append(to_summary(raw, tags))
-        ev |= animal_evidence(to_detail(raw, tags), tag_rows.get(raw["desertionNo"], []), card_prefix(i))
+        ev |= animal_evidence(to_detail(raw, tags), tag_rows.get(raw["desertionNo"], []), card_prefix(i), brief=True)
     return Gathered(ev, tuple(animals))
 
 
@@ -166,7 +196,7 @@ def gather_explain(ctx: Context) -> Gathered:
             continue
         p, rows = card_prefix(i), tag_rows.get(no, [])
         d = to_detail(raw, raw["_tags"] if "_tags" in raw else ctx.repo.tags_of(no))
-        ev |= animal_evidence(d, rows, p) | match_evidence(d, rows, ctx.conditions, p) | rank_evidence(i, None, p)
+        ev |= animal_evidence(d, rows, p, brief=True) | match_evidence(d, rows, ctx.conditions, p) | rank_evidence(i, None, p)
         if no == ctx.focus:
             ev["focus"] = Evidence("focus", f"지금 왼쪽에 열린 아이는 {i}번 카드", "공고")
     return Gathered(ev)
@@ -228,7 +258,7 @@ def run_turn(body: ChatIn, *, repo: AnimalRepository, store: ChatStore, router: 
     prev_shown = next((t.shown_desertion_nos for t in reversed(recent) if t.shown_desertion_nos), ())
 
     intent: Intent = "out_of_scope"
-    rewrite, gathered, route_failed, calls = previous, Gathered(), False, []
+    rewrite, gathered, route_failed, calls, unsupported = previous, Gathered(), False, [], ()
     if turn > TURN_LIMIT:
         ans = failed("turn_limit")
     else:
@@ -236,21 +266,35 @@ def run_turn(body: ChatIn, *, repo: AnimalRepository, store: ChatStore, router: 
                              recent=[t.user_text for t in recent], cat_breeds=cat_breeds)
         intent, rewrite, route_failed = route.intent, route.rewrite, route.source == "fallback"
         calls += [route.llm] if route.llm else []
+        unsupported = route.unsupported
         if intent == "out_of_scope":
             ans = failed("out_of_scope")
+        elif unsupported and same_search(rewrite, previous, body.tab):
+            ans = failed("no_evidence")  # 찾을 수 있는 말이 없다. 검색도 답변 모델도 부르지 않는다
         else:
             ctx = Context(repo, embed_text, rewrite.conditions, rewrite.rest_text, body.tab, focus, prev_shown)
             gathered = FLOWS[intent](ctx)
-            ans = failed(gathered.fallback) if gathered.fallback else answerer.answer(intent, message, gathered.evidence)
+            ans = failed(gathered.fallback) if gathered.fallback else answerer.answer(
+                intent, message, gathered.evidence, applied_of(rewrite) if intent == "search" else "", unsupported)
             calls += [ans.llm] if ans.llm else []
 
     # 근거로 답하지 못한 말은 검색에도 넣지 않는다('털 안 날리는'). 답은 근거 없음인데 목록만 바뀌면 둘이 어긋난다.
     # 필터 조건이 바뀐 턴('서울로')은 답이 실패해도 반영한다
-    kept = intent == "search" and ans.fallback == "no_evidence" and rewrite.conditions == previous.conditions
+    kept = intent == "search" and ans.fallback == "no_evidence" and same_filters(rewrite, previous, body.tab)
     if kept:
         rewrite, gathered = previous, Gathered()
-    sentences = ans.sentences or ((Sentence(FIXED["search_kept"], (), "공고"),) if kept
-                                  else fixed_sentences(ans.fallback or "no_evidence", gathered))
+    notes = ai_notes(gathered.evidence)
+    phrases = ", ".join(f"'{u}'" for u in unsupported)
+    if kept:
+        sentences = (Sentence(FIXED["unsupported_kept" if unsupported else "search_kept"].format(phrases=phrases),
+                              (), "공고"),)
+    else:
+        sentences = ans.sentences or fixed_sentences(ans.fallback or "no_evidence", gathered)
+        if not ans.sentences and notes and (ans.fallback or "no_evidence") == "no_evidence":
+            last = sentences[-1]
+            sentences = (*sentences[:-1], replace(last, text=last.text + SEE_AI))
+        if intent == "search" and unsupported:
+            sentences = (Sentence(FIXED["unsupported_dropped"].format(phrases=phrases), (), "공고"), *sentences)
     fallback: Fallback | None = ans.fallback or ("route_error" if route_failed else None)
     shown = tuple(a.desertion_no for a in gathered.animals)
     picks = () if ans.fallback == "turn_limit" else suggest.pick(
@@ -266,6 +310,7 @@ def run_turn(body: ChatIn, *, repo: AnimalRepository, store: ChatStore, router: 
     ))
     return ChatOut(
         turn=turn, intent=intent, sentences=[SentenceOut(**a) for a in answer], animals=list(gathered.animals),
+        ai_notes=[AiNoteOut(animal=n.animal, basis=n.basis, items=list(n.items)) for n in notes],
         conditions=RewriteConditions(**asdict(rewrite.conditions)), rest_text=rewrite.rest_text,
         suggestions=[SuggestionOut(id=p.id, label=p.label, message=p.message) for p in picks], fallback=fallback,
     )

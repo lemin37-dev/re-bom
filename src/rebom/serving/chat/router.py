@@ -1,8 +1,10 @@
-"""LLM 1 — 의도 분류 + 조건 갱신 (chat-route-v1, 지시서 4절).
+"""LLM 1 — 의도 분류 + 조건 갱신 (chat-route-v2, 지시서 4절).
 
 모델·호출 방식은 Query Rewrite 와 같다(Haiku 5.5, 공급자 anthropic 고정, JSON 스키마 강제, temperature 안 보냄).
 출력은 Query Rewrite v5 스키마에 intent·reset 을 더한 것이고, 조건은 직전 조건에 이번 말을 합친 전체 값이다.
 조건 값은 query_rewrite.normalize() 로 다시 맞춘다(목록 밖 값 버림). /query/rewrite 와 v5 질문지는 그대로다.
+v2: 조건 표에도 공고 카드 말에도 없는 특성(털 빠짐 등)은 unsupported 로 받고 rest_text 에 넣지 않는다. v1 은 그 말을
+남은 문장에 붙여 글 검색이 바뀌었고, 답은 근거 없음인데 목록만 바뀌었다(12-04 운영 화면).
 실패(키 없음·호출 실패·답이 깨짐)하면 직전 조건을 그대로 두고 원문을 남은 문장으로 하는 검색(A)으로 처리한다.
 
 OpenRouter 키는 검색 LLM 키를 같이 쓰고(KEY_ENV), 앱 이름·주소는 rebom-chat 으로 따로 둬 비용을 나눠 본다.
@@ -12,7 +14,7 @@ from __future__ import annotations
 import json
 import logging
 from collections.abc import Callable, Collection, Sequence
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from typing import Literal
 
 from rebom.common.openrouter import ChatRequest, ChatResult, OpenRouterClient, OpenRouterError
@@ -21,7 +23,8 @@ from rebom.serving.query_rewrite import Conditions, Rewrite
 
 log = logging.getLogger(__name__)
 
-PROMPT_VERSION = "chat-route-v1"
+PROMPT_VERSION = "chat-route-v2"
+MAX_UNSUPPORTED = 5
 MODEL, PROVIDER, EFFORT, KEY_ENV, TIMEOUT_SEC = qr.MODEL, qr.PROVIDER, qr.EFFORT, qr.KEY_ENV, qr.TIMEOUT_SEC
 APP_NAME = "rebom-chat"
 # OpenRouter 는 앱을 HTTP-Referer 로 나누므로 주소도 역할마다 다르게 둔다(common/openrouter.py 머리말)
@@ -42,6 +45,26 @@ class LlmCall:
     completion_tokens: int
     cost_usd: float | None
     latency_ms: int
+
+
+CACHE = {"type": "ephemeral"}
+
+
+@dataclass(frozen=True)
+class CachedRequest(ChatRequest):
+    """Anthropic 입력 캐시 표시를 단 요청. OpenRouter 는 표시가 없으면 캐시하지 않는다(12-04 실측, 라우터 질문지 4973토큰이
+    두 번째 호출부터 캐시되어 입력 비용이 약 1/4). system 에 하나, prompt 앞 cache_prefix 글자까지에 하나 단다."""
+    cache_prefix: int = 0
+
+    def body(self) -> dict:
+        body = super().body()
+        system, user = body["messages"]
+        system["content"] = [{"type": "text", "text": self.system, "cache_control": CACHE}]
+        if 0 < self.cache_prefix < len(self.prompt):
+            head, tail = self.prompt[:self.cache_prefix], self.prompt[self.cache_prefix:]
+            user["content"] = [*user["content"][:-1], {"type": "text", "text": head, "cache_control": CACHE},
+                               {"type": "text", "text": tail}]
+        return body
 
 
 def llm_call(step: str, prompt_version: str, result: ChatResult) -> LlmCall:
@@ -73,14 +96,16 @@ class Route:
     source: str  # model / fallback
     reason: str | None  # fallback 이유: empty / no_key / model_error / bad_answer
     llm: LlmCall | None
+    unsupported: tuple[str, ...] = ()  # 이번 말에서 찾았지만 조건·카드 말에 없는 특성 (원문 구절)
 
 
 SCHEMA = {
     **qr.SCHEMA,
-    "required": ["intent", "reset", *qr.SCHEMA["required"]],
+    "required": ["intent", "reset", "unsupported", *qr.SCHEMA["required"]],
     "properties": {
         "intent": {"type": "string", "enum": list(INTENTS)},
         "reset": {"type": "boolean"},
+        "unsupported": {"type": "array", "items": {"type": "string"}},
         **qr.SCHEMA["properties"],
     },
 }
@@ -100,6 +125,12 @@ reset: 조건을 처음부터 다시 잡는 말('다른 아이 보여줘', '처�
 - reset 이 true 면 직전 조건과 직전 rest_text 를 버리고 이번 말만으로 채운다.
 - intent 가 search 가 아니면 직전 조건과 직전 rest_text 를 그대로 낸다.
 - changes 는 이번 말에서 바꾼 것만.
+
+공고 카드에 실제로 있는 말: {", ".join(qr.CARD_WORDS)}, 성격 태그({", ".join(qr.PERSONALITY_WORDS)}),
+공고 털색 원문(크림·베이지 등), 특징 글.
+unsupported: 이번 말에서 찾는 특성 중 아래 조건 목록에도, 위 카드 말에도 없는 것을 원문 구절 그대로 (예: '털이 안 날리는',
+'알레르기 없는', '짖음이 적은'). 이 말은 rest_text 에 넣지 않는다(비슷한 말로 바꿔 넣지도 않는다). 없으면 빈 목록.
+search 가 아니면 빈 목록. 두루뭉술하지만 카드 말로 넓힐 수 있는 말('집에서 키우기 좋은')은 unsupported 가 아니다.
 아래 규칙은 검색창 규칙과 같다. 규칙의 '문장'은 이번 사용자 말이다.
 
 """ + qr.CONDITION_RULES
@@ -130,7 +161,8 @@ def fallback(text: str, previous: Rewrite, reason: str, llm: LlmCall | None = No
     return Route("search", False, rw, "fallback", reason, llm)
 
 
-def read(answer: dict, previous: Rewrite, cat_breeds: Collection[str], tab: str | None) -> tuple[Intent, bool, Rewrite]:
+def read(answer: dict, previous: Rewrite, cat_breeds: Collection[str],
+         tab: str | None) -> tuple[Intent, bool, Rewrite, tuple[str, ...]]:
     """모델 답 → (의도, reset, 조건). 모양이 틀리면 ValueError.
     search 가 아닌 의도에서는 모델이 조건을 바꿔 내도 직전 조건을 그대로 쓴다(설명·공고 질문이 검색 목록을 바꾸지 않게)."""
     if not isinstance(answer, dict):
@@ -140,8 +172,15 @@ def read(answer: dict, previous: Rewrite, cat_breeds: Collection[str], tab: str 
         raise ValueError("intent 없음")
     rewrite = qr.normalize(answer, cat_breeds, tab)
     if intent != "search":
-        rewrite = Rewrite(previous.conditions, previous.rest_text, "model")
-    return intent, answer.get("reset") is True, rewrite
+        return intent, answer.get("reset") is True, Rewrite(previous.conditions, previous.rest_text, "model"), ()
+    unsupported = tuple(dict.fromkeys(
+        " ".join(u.split()) for u in (answer.get("unsupported") or ()) if isinstance(u, str) and u.strip()
+    ))[:MAX_UNSUPPORTED]
+    rest = rewrite.rest_text
+    for phrase in unsupported:  # 모델이 지우지 않았어도 찾을 수 없는 말로는 글 검색을 하지 않는다
+        rest = rest.replace(phrase, " ")
+    rest = " ".join(rest.split()).strip(" ,")
+    return intent, answer.get("reset") is True, replace(rewrite, rest_text=rest), unsupported
 
 
 class ChatRouter:
@@ -155,7 +194,7 @@ class ChatRouter:
         chat = self._chat.get()
         if chat is None:
             return fallback(text, previous, "no_key")
-        req = ChatRequest(model=MODEL, provider=PROVIDER, system=SYSTEM,
+        req = CachedRequest(model=MODEL, provider=PROVIDER, system=SYSTEM,
                           prompt=prompt_of(text, tab, previous, shown, focus, recent), schema=SCHEMA,
                           schema_name="chat_route", reasoning_effort=EFFORT)
         try:
@@ -165,11 +204,11 @@ class ChatRouter:
             return fallback(text, previous, "model_error")
         call = llm_call("route", PROMPT_VERSION, result)
         try:
-            intent, reset, rewrite = read(result.json(), previous, cat_breeds, tab)
+            intent, reset, rewrite, unsupported = read(result.json(), previous, cat_breeds, tab)
         except (ValueError, TypeError) as exc:
             log.warning("챗봇 의도 분류 답을 읽지 못함: %s", type(exc).__name__)
             return fallback(text, previous, "bad_answer", call)
-        return Route(intent, reset, rewrite, "model", None, call)
+        return Route(intent, reset, rewrite, "model", None, call, unsupported)
 
 
 def conditions_from(d: dict | None) -> Conditions:
