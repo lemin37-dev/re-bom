@@ -107,7 +107,9 @@ export function cardIntro(a: Animal): { text: string; source: 'card' | 'quote' }
     const parts = [color && `털색 ${color}`, traits && `성격 ${traits}`].filter(Boolean)
     if (parts.length) return { text: parts.join(' · '), source: 'card' }
   }
-  return a.quote ? { text: a.quote, source: 'quote' } : null
+  // 원문이 '.' 같은 기호뿐이면 소개 줄을 비운다
+  const quote = a.quote?.trim()
+  return quote && /[\p{L}\p{N}]/u.test(quote) ? { text: quote, source: 'quote' } : null
 }
 
 export type FilterChip = { key: 'size' | 'color' | 'gender' | 'neuter'; label: string; value: string }
