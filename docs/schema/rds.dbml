@@ -502,6 +502,10 @@ TableGroup notice_screen [color: #2E7D32, note: '공고 화면 영역. Silver �
   service_notice_tag
 }
 
+TableGroup shelter_screen [color: #8A5A2B, note: '보호소 화면 영역. Gold 보호소 상세정보와 지도 노출 정책을 반영한 서비스 데이터'] {
+  service_shelter_detail
+}
+
 TableGroup search_vector [color: #1565C0, note: '검색 벡터 영역 (pgvector). Gold 임베딩 결과 중 활성 버전·현재 사진/카드와 맞는 행만. 사진·자연어 유사도 검색이 읽음'] {
   image_embedding
   text_embedding

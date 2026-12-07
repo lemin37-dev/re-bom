@@ -804,6 +804,14 @@
     "text_embedding"
    ]
   },
+  "shelter_screen": {
+   "color": "#8A5A2B",
+   "layer": "rds",
+   "note": "보호소 화면 영역. Gold 보호소 상세정보와 지도 노출 정책을 반영한 서비스 데이터",
+   "tables": [
+    "service_shelter_detail"
+   ]
+  },
   "silver": {
    "color": "#2459D6",
    "layer": "silver",
@@ -6224,6 +6232,7 @@
     ]
    ],
    "fingerprint": "69865f21d01b4c5e5c5b2d3837bc9257abe06dd1dc7c3338596f9300c1f1e878",
+   "group": "shelter_screen",
    "layer": "rds",
    "note": "Gold 보호소 서비스 데이터의 RDS 사본. 지도 노출 정책을 적용한 좌표를 저장한다",
    "source": "docs/schema/rds.dbml"
