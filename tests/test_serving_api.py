@@ -53,16 +53,25 @@ def test_filter_state(client):
 
 
 def test_filter_region_short_name_matches_full_address(client):
-    # 주소 첫 단어는 '충청남도'라 '충남'이 글자로는 들어 있지 않다. 표(serving/regions.py)로 맞춘다
+    # 주소 첫 단어는 '충청남도'라 '충남'이 글자로는 들어 있지 않다. 보호소 시·도 정규화로 맞춘다
     body = client.get("/animals", params={"region": "충남", "size": 100}).json()
-    expected = sum(1 for r in SAMPLE if "충청남도" in (r["careAddr"].split()[0], r["orgNm"].split()[0]))
+    expected = sum(1 for r in SAMPLE if r["careAddr"].split()[0] == "충청남도")
     assert body["total"] == expected > 0
-    assert all("충청남도" in f"{i['shelter']['addr']} {i['orgName']}" for i in body["items"])
+    # 고른 시·도와 카드의 보호소 시·도가 같은 값이다
+    assert {i["shelter"]["sido"] for i in body["items"]} == {"충청남도"}
+
+
+def test_filter_region_reads_official_and_old_names(client):
+    def total(region):
+        return client.get("/animals", params={"region": region}).json()["total"]
+
+    assert total("경기도") == total("경기") > 0
+    assert total("광주") == total("전남·광주") == total("전라남도") > 0
 
 
 def test_filter_region_rejects_unknown_name(client):
     assert client.get("/animals", params={"region": "충청"}).status_code == 422
-    assert client.get("/animals", params={"region": "경기도"}).status_code == 422
+    assert client.get("/animals", params={"region": "뉴욕"}).status_code == 422
 
 
 def test_regions_counts_protected_by_species(client):

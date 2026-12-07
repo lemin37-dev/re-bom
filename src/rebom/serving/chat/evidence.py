@@ -116,9 +116,8 @@ def match_evidence(d: AnimalDetail, rows: Sequence[TagRow], cond: Conditions, pr
         _put(out, f"{prefix}match.{key}", f"조건 {want} / 이 아이 {have or '정보 없음'}: {'맞음' if ok else '다름'}", label)
 
     if cond.regions:
-        addr = d.shelter.addr or d.org_name or ""
-        put("region", "·".join(cond.regions), addr,
-            bool(regions.sido_of_notice(d.shelter.addr, d.org_name) & set(cond.regions)))
+        put("region", ", ".join(cond.regions), d.shelter.addr or d.org_name or "",
+            regions.sido_of(d.shelter.sido, d.shelter.addr) in cond.regions)
     if cond.sex:
         put("sex", SEX[cond.sex], SEX.get(d.sex or ""), d.sex == cond.sex)
     if cond.neuter:

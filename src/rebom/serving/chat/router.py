@@ -1,8 +1,8 @@
-"""LLM 1 — 의도 분류 + 조건 갱신 (chat-route-v3, 지시서 4절).
+"""LLM 1 — 의도 분류 + 조건 갱신 (chat-route-v4, 지시서 4절).
 
 모델·호출 방식은 Query Rewrite 와 같다(Haiku 5.5, 공급자 anthropic 고정, JSON 스키마 강제, temperature 안 보냄).
-출력은 Query Rewrite v5 스키마에 intent·reset 을 더한 것이고, 조건은 직전 조건에 이번 말을 합친 전체 값이다.
-조건 값은 query_rewrite.normalize() 로 다시 맞춘다(목록 밖 값 버림). /query/rewrite 와 v5 질문지는 그대로다.
+출력은 Query Rewrite 스키마(지금 v6)에 intent·reset 을 더한 것이고, 조건은 직전 조건에 이번 말을 합친 전체 값이다.
+조건 값은 query_rewrite.normalize() 로 다시 맞춘다(목록 밖 값 버림). 조건 규칙 글(CONDITION_RULES)은 /query/rewrite 와 같은 것을 쓴다.
 v2: 조건 표에도 공고 카드 말에도 없는 특성(털 빠짐 등)은 unsupported 로 받고 rest_text 에 넣지 않는다. v1 은 그 말을
 남은 문장에 붙여 글 검색이 바뀌었고, 답은 근거 없음인데 목록만 바뀌었다(12-04 운영 화면).
 실패(키 없음·호출 실패·답이 깨짐)하면 직전 조건을 그대로 두고 원문을 남은 문장으로 하는 검색(A)으로 처리한다.
@@ -23,8 +23,9 @@ from rebom.serving.query_rewrite import Conditions, Rewrite
 
 log = logging.getLogger(__name__)
 
-# v2 가 두 갈래(unsupported · 품종 질문 breed)로 따로 나와 합친 것을 v3 로 둔다. chat_turn 기록에서 둘이 섞이지 않게
-PROMPT_VERSION = "chat-route-v3"
+# v2 가 두 갈래(unsupported · 품종 질문 breed)로 따로 나와 합친 것을 v3 로 둔다. chat_turn 기록에서 둘이 섞이지 않게.
+# v4: 시·도 목록이 보호소 데이터 기준 16개가 되었다(query-rewrite-v6 과 같은 조건 규칙)
+PROMPT_VERSION = "chat-route-v4"
 MAX_UNSUPPORTED = 5
 MODEL, PROVIDER, EFFORT, KEY_ENV, TIMEOUT_SEC = qr.MODEL, qr.PROVIDER, qr.EFFORT, qr.KEY_ENV, qr.TIMEOUT_SEC
 APP_NAME = "rebom-chat"

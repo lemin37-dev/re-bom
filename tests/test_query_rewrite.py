@@ -105,7 +105,7 @@ def test_v3_keeps_negation_as_positive_words_and_records_changes():
     assert rw.rest_text == "피부가 건강하고 순하고 사람을 좋아하며 친화적인"
     assert rw.conditions.size == "small" and rw.conditions.exclude == ("피부병",)
     assert [c["kind"] for c in rw.changes] == ["negation", "expansion"]  # 빈 구절·모르는 종류는 버린다
-    assert rw.version["prompt"] == "query-rewrite-v5"
+    assert rw.version["prompt"] == "query-rewrite-v6"
 
 
 def test_v3_prompt_asks_for_changes_and_uses_card_words_only():
@@ -144,7 +144,7 @@ def test_schema_lets_model_answer_cat_photo_tags():
     rw = qr.QueryRewriter(fake).rewrite("장모 고양이")
     enum = fake.requests[0].body()["response_format"]["json_schema"]["schema"]["properties"]["tags"]["items"]["enum"]
     assert {"cat_fur.long", "cat_fur.short", "cat_eye.round", "cat_eye.almond", "fur.fluffy"} <= set(enum)
-    assert rw.conditions.tags == ("cat_fur.long",) and rw.version["prompt"] == "query-rewrite-v5"
+    assert rw.conditions.tags == ("cat_fur.long",) and rw.version["prompt"] == "query-rewrite-v6"
 
 
 @pytest.mark.parametrize("tab, kept", [("cat", ("cat_fur.long",)), ("dog", ("fur.fluffy",)), (None, ("fur.fluffy",))])

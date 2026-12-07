@@ -2,7 +2,7 @@
 export type SearchSpecies = 'dog' | 'cat'
 
 export type Filters = {
-  /** 짧은 시·도 이름 여러 개 (검색 API /regions, 챗봇과 같은 17개). [] 면 전국 */
+  /** 짧은 시·도 이름 여러 개 (검색 API /regions, 챗봇과 같은 16개, 예: 전남·광주). [] 면 전국 */
   region: string[]
   /** '무관' 또는 품종 이름 */
   breed: string
