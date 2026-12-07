@@ -104,6 +104,18 @@ def _function(tree: ast.Module, name: str) -> ast.FunctionDef:
     return next(n for n in ast.walk(tree) if isinstance(n, ast.FunctionDef) and n.name == name)
 
 
+def _shelter_arrow_fields(rel: str) -> list[str]:
+    tree = _module(rel)
+    schema = _constants(tree)["SCHEMA"]
+    return [
+        node.args[0].value
+        for node in schema.args[0].elts
+        if isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Attribute)
+        and node.func.attr == "field"
+    ]
+
+
 def silver_sources() -> dict[str, list[str]]:
     aws = _module("scripts/storage/rebom_create_aws_silver_tables.py")
     local = _module("scripts/storage/rebom_create_silver_tables.py")
@@ -115,6 +127,9 @@ def silver_sources() -> dict[str, list[str]]:
         "silver_animal_image": _field_list(local, "image_fields"),
         "silver_animal_image_version_history": _field_list(local, "image_version_history_fields"),
         "silver_shelter": _field_list(local, "shelter_fields"),
+        "silver_shelter_detail": _shelter_arrow_fields(
+            "src/rebom/storage/silver/shelter_detail_apply.py"
+        ),
         # publish_seq 는 발행 뒤 reserve_publish_seq 가, published_at 은 save_publish_record_s3 가 채운다
         "silver_publish": sorted(_dict_keys(ret.value) | {"publish_seq", "published_at"}),
     }
@@ -145,6 +160,14 @@ def gold_sources() -> dict[str, list[str]]:
     for key, value in zip(ret.value.keys, ret.value.values):
         schema = value.elts[0]
         out[consts[key.id]] = named[schema.id] if isinstance(schema, ast.Name) else columns(schema)
+    out["gold_shelter_serving"] = (
+        _shelter_arrow_fields(
+            "src/rebom/storage/silver/shelter_detail_apply.py"
+        )
+        + _shelter_arrow_fields(
+            "src/rebom/storage/gold/shelter_serving.py"
+        )
+    )
     return out
 
 
@@ -197,8 +220,8 @@ def _compare(doc: dict[str, list[str]], src: dict[str, list[str]], *, ignore: se
 
 def test_parsers_find_tables():
     counts = {name: len(layer(name)) for name in LAYER_FILES}
-    assert counts == {"bronze": 6, "silver": 6, "gold": 8}
-    assert len(gold_sources()) == 8
+    assert counts == {"bronze": 6, "silver": 7, "gold": 9}
+    assert len(gold_sources()) == 9
     assert "desertion_no" in silver_sources()["silver_animal_notice"]
 
 

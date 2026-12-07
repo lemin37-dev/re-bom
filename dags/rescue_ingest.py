@@ -86,6 +86,7 @@ import pendulum
 from airflow.providers.cncf.kubernetes.operators.pod import KubernetesPodOperator
 from airflow.providers.standard.operators.empty import EmptyOperator
 from airflow.providers.standard.operators.python import ShortCircuitOperator
+from airflow.providers.standard.operators.trigger_dagrun import TriggerDagRunOperator
 from airflow.sdk import DAG, Asset, Variable
 from kubernetes.client import models as k8s
 
@@ -447,3 +448,28 @@ with DAG(
         retries=0,  # 다시 하면 같은 알림이 두 번 갈 수 있다
     )
     [generate_ingest_events, rescue_photos] >> check_run
+
+    shelter_pipeline_enabled = ShortCircuitOperator(
+        task_id="shelter_pipeline_enabled",
+        python_callable=lambda: (
+            SILVER_ENV == "prod"
+            and Variable.get(
+                "rebom_shelter_pipeline_enabled",
+                default="false",
+            ).lower() == "true"
+        ),
+        retries=0,
+    )
+
+    trigger_shelter_detail = TriggerDagRunOperator(
+        task_id="trigger_shelter_detail",
+        trigger_dag_id="shelter_detail",
+        trigger_run_id="shelter__" + BRONZE_RUN_ID,
+        conf={"base_run_id": BRONZE_RUN_ID},
+        reset_dag_run=False,
+        skip_when_already_exists=True,
+        wait_for_completion=False,
+        retries=0,
+    )
+
+    silver_shelter_apply >> shelter_pipeline_enabled >> trigger_shelter_detail

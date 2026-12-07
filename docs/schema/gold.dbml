@@ -270,6 +270,59 @@ Table gold_embedding_canary [note: '''모델 변화 확인(canary) 1번 = 1행. 
 }
 
 // ───────── 영역 (TableGroup) ─────────
+Table gold_shelter_serving [note: 'Silver 상세정보를 서비스 정책에 맞게 변환한 보호소 데이터'] {
+  care_reg_no string [pk, not null, note: '''보호소 등록번호
+예: 344500202100001''']
+  care_name string [note: '''보호소 이름
+예: 동물보호센터''']
+  care_address string [note: '''보호소 주소
+예: 경기도 양주시''']
+  care_tel string [note: '''보호소 전화번호
+예: 000-0000-0000''']
+  org_name string [note: '''관할기관 이름
+예: 경기도 양주시''']
+  latitude double [note: '''원천 위도
+예: 37.82''']
+  longitude double [note: '''원천 경도
+예: 127.04''']
+  facility_type string [note: '''보호시설 유형
+예: 동물보호센터''']
+  weekday_open_time string [note: '''평일 운영 시작 시간
+예: 09:00''']
+  weekday_close_time string [note: '''평일 운영 종료 시간
+예: 18:00''']
+  weekend_open_time string [note: '''주말 운영 시작 시간
+예: 09:00''']
+  weekend_close_time string [note: '''주말 운영 종료 시간
+예: 17:00''']
+  closed_days string [note: '''휴무일
+예: 일요일''']
+  source_updated_date date [note: '''원천 데이터 기준일
+예: 2026-12-07''']
+  coordinate_status string [note: '''원천 좌표 품질 상태
+예: range_valid''']
+  care_sido string [note: '''주소 기반 표준 시도 명칭
+예: 경기도''']
+  serving_latitude double [note: '''서비스 노출 위도
+예: 37.82''']
+  serving_longitude double [note: '''서비스 노출 경도
+예: 127.04''']
+  map_displayable boolean [not null, note: '''지도 표시 가능 여부
+예: true''']
+  validation_status string [not null, note: '''서비스 좌표 검증 결과
+예: RANGE_VALID_ONLY''']
+  policy_version string [not null, note: '''좌표 노출 정책 버전
+예: shelter-serving-v1''']
+  source_hash string [not null, note: '''Silver 입력 변경 감지용 SHA256
+예: a1b2...c3d4''']
+  silver_snapshot_id bigint [not null, note: '''원천 Silver 스냅샷 ID
+예: 3832135251535738046''']
+  gold_run_id string [not null, note: '''Gold 처리 실행 ID
+예: 20261207T031422-35c55212''']
+  gold_updated_at timestamptz [not null, note: '''Gold 데이터 생성 시각
+예: 2026-12-07T06:07:30Z''']
+}
+
 TableGroup gold [color: #C2185B, note: 'Gold 층. 실행 입력·버전 레지스트리, 공용 처리·요청 로그, 태그·사진 벡터·글 벡터 결과, canary. 연결 키는 sha256(사진), desertion_no(공고), gold_run_id(실행), task@N(버전), publish_id(입력 발행본)'] {
   gold_run_input
   gold_version_registry
@@ -279,4 +332,5 @@ TableGroup gold [color: #C2185B, note: 'Gold 층. 실행 입력·버전 레지�
   gold_image_embedding
   gold_text_embedding
   gold_embedding_canary
+  gold_shelter_serving
 }

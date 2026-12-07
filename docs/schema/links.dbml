@@ -105,3 +105,13 @@ Ref: ops_failure.bronze_run_id > bronze_rescue_manifest.run_id [color: #7A3FC2]
 // desertion_no · 실패 건 → 공고 추적 (subject_type = animal)
 Ref: ops_failure.subject_key > silver_animal_notice.desertion_no [color: #2459D6]
 Ref: ops_schema_snapshot.bronze_run_id > bronze_rescue_manifest.run_id [color: #7A3FC2]
+
+// 보호소 상세정보 파이프라인
+// care_reg_no · 보호소 기본정보와 상세정보 병합
+Ref: silver_shelter_detail.care_reg_no > silver_shelter.care_reg_no [color: #8A5A2B]
+// care_reg_no · 서비스 좌표 정책 적용
+Ref: gold_shelter_serving.care_reg_no > silver_shelter_detail.care_reg_no [color: #8A5A2B]
+// care_reg_no · 보호소 서비스 데이터 동기화
+Ref: service_shelter_detail.care_reg_no > gold_shelter_serving.care_reg_no [color: #8A5A2B]
+// care_reg_no · 공고와 보호소 상세정보 조회
+Ref: service_notice.care_reg_no > service_shelter_detail.care_reg_no [color: #8A5A2B]

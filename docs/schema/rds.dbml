@@ -491,8 +491,8 @@ Table sync_state [note: '''동기화 경로별 마지막 반영 Silver 완료본
   image_snapshot_id bigint [note: '''읽은 Silver 현재 사진 Iceberg 스냅샷
 예: 800755379067985557''']
   applied_at timestamptz [not null, note: '''반영 완료 시각''']
-  shelter_silver_snapshot_id bigint [note: '??? ??? Silver ??? ID']
-  shelter_gold_snapshot_id bigint [note: '??? ??? Gold ??? ID']
+  shelter_silver_snapshot_id bigint [note: '보호소 동기화 원천 Silver 스냅샷 ID']
+  shelter_gold_snapshot_id bigint [note: '보호소 동기화 원천 Gold 스냅샷 ID']
 }
 
 // ───────── 영역 (TableGroup) ─────────
@@ -638,7 +638,7 @@ TableGroup ops_record [color: #757575, note: '운영 기록 (008, 이름 앞 ops
   ops_schema_snapshot
 }
 
-Table service_shelter_detail [note: 'Silver 보호소 상세정보의 서비스용 사본'] {
+Table service_shelter_detail [note: 'Gold 보호소 서비스 데이터의 RDS 사본. 지도 노출 정책을 적용한 좌표를 저장한다'] {
   care_reg_no varchar(20) [pk, note: '보호소 등록번호']
   care_name text [note: '보호소 이름']
   care_address text [note: '보호소 주소']
@@ -657,9 +657,9 @@ Table service_shelter_detail [note: 'Silver 보호소 상세정보의 서비스�
   content_hash char(64) [not null, note: '변경 감지용 SHA256']
   silver_snapshot_id bigint [not null, note: '원본 Iceberg 스냅샷 ID']
   synced_at timestamptz [not null, note: 'RDS 반영 시각']
-  gold_snapshot_id bigint [note: 'Gold Iceberg ??? ID']
-  policy_version text [note: '??? ??? ?? ?? ??']
-  map_displayable boolean [note: '?? ?? ?? ??']
+  gold_snapshot_id bigint [note: '반영한 Gold Iceberg 스냅샷 ID']
+  policy_version text [note: '서비스 좌표 노출 정책 버전']
+  map_displayable boolean [note: '지도 표시 가능 여부']
 }
 
 // ───────── 챗봇 대화 기록 (012) ─────────

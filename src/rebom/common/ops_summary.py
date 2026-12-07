@@ -359,10 +359,17 @@ def observed_tables(env: str, gold_env) -> list[tuple[str, str, str]]:
     silver = get_silver_environment(env)
     for doc, physical in (("silver_animal_notice", silver.notice_table),
                           ("silver_animal_status_history", silver.history_table),
-                          ("silver_animal_image", silver.image_table)):
+                          ("silver_animal_image", silver.image_table),
+                          ("silver_shelter", silver.shelter_table),
+                          ("silver_shelter_detail", silver.shelter_detail_table)):
         out.append(("silver", doc, physical))
     for base in gc.schemas():
         out.append(("gold", base, gold_env.table(base)))
+    out.append((
+        "gold",
+        "gold_shelter_serving",
+        gold_env.table("gold_shelter_serving"),
+    ))
     return out
 
 
