@@ -1,10 +1,12 @@
-"""LLM 1 — 의도 분류 + 조건 갱신 (chat-route-v4, 지시서 4절).
+"""LLM 1 — 의도 분류 + 조건 갱신 (chat-route-v5, 지시서 4절).
 
 모델·호출 방식은 Query Rewrite 와 같다(Haiku 5.5, 공급자 anthropic 고정, JSON 스키마 강제, temperature 안 보냄).
 출력은 Query Rewrite 스키마(지금 v6)에 intent·reset 을 더한 것이고, 조건은 직전 조건에 이번 말을 합친 전체 값이다.
 조건 값은 query_rewrite.normalize() 로 다시 맞춘다(목록 밖 값 버림). 조건 규칙 글(CONDITION_RULES)은 /query/rewrite 와 같은 것을 쓴다.
-v2: 조건 표에도 공고 카드 말에도 없는 특성(털 빠짐 등)은 unsupported 로 받고 rest_text 에 넣지 않는다. v1 은 그 말을
-남은 문장에 붙여 글 검색이 바뀌었고, 답은 근거 없음인데 목록만 바뀌었다(12-04 운영 화면).
+v5: 조건 표·카드 말로 옮길 수 없는 특성(털 빠짐 등)은 traits 로 따로 알리되 rest_text 에서 빼지 않는다. v2~v4 는
+고정 단어 목록만 보고 빼서, 공고 원문(특징 글)에 실제로 적힌 말('입질' 등)까지 검색에서 사라졌다. 이제는 그 말 그대로
+찾고, 보여 준 카드의 공고에서 확인되는지를 답변 단계가 가린다(api.run_turn). proxies 는 확인이 안 될 때 사용자에게
+제안할 비슷한 사진 태그다(고르는 건 사용자).
 실패(키 없음·호출 실패·답이 깨짐)하면 직전 조건을 그대로 두고 원문을 남은 문장으로 하는 검색(A)으로 처리한다.
 
 OpenRouter 키는 검색 LLM 키를 같이 쓰고(KEY_ENV), 앱 이름·주소는 rebom-chat 으로 따로 둬 비용을 나눠 본다.
@@ -20,13 +22,15 @@ from typing import Literal
 from rebom.common.openrouter import ChatRequest, ChatResult, OpenRouterClient, OpenRouterError
 from rebom.serving import query_rewrite as qr
 from rebom.serving.query_rewrite import Conditions, Rewrite
+from rebom.serving.tags import TAG_SETS
 
 log = logging.getLogger(__name__)
 
 # v2 가 두 갈래(unsupported · 품종 질문 breed)로 따로 나와 합친 것을 v3 로 둔다. chat_turn 기록에서 둘이 섞이지 않게.
-# v4: 시·도 목록이 보호소 데이터 기준 16개가 되었다(query-rewrite-v6 과 같은 조건 규칙)
-PROMPT_VERSION = "chat-route-v4"
-MAX_UNSUPPORTED = 5
+# v4: 시·도 목록이 보호소 데이터 기준 16개가 되었다(query-rewrite-v6 과 같은 조건 규칙).
+# v5: unsupported(빼고 찾기) → traits(그대로 찾고 근거로 확인) + proxies(제안할 태그)
+PROMPT_VERSION = "chat-route-v5"
+MAX_TRAITS = 3
 MODEL, PROVIDER, EFFORT, KEY_ENV, TIMEOUT_SEC = qr.MODEL, qr.PROVIDER, qr.EFFORT, qr.KEY_ENV, qr.TIMEOUT_SEC
 APP_NAME = "rebom-chat"
 # OpenRouter 는 앱을 HTTP-Referer 로 나누므로 주소도 역할마다 다르게 둔다(common/openrouter.py 머리말)
@@ -98,17 +102,21 @@ class Route:
     source: str  # model / fallback
     reason: str | None  # fallback 이유: empty / no_key / model_error / bad_answer
     llm: LlmCall | None
-    unsupported: tuple[str, ...] = ()  # 이번 말에서 찾았지만 조건·카드 말에 없는 특성 (원문 구절)
+    traits: tuple[str, ...] = ()  # 조건·카드 말로 옮길 수 없는 특성 (원문 구절). rest_text 에 그대로 있다
+    proxies: tuple[tuple[str, str], ...] = ()  # (특성 구절, 사진 태그 코드). 확인이 안 될 때 제안할 비슷한 조건
     about_breeds: tuple[str, ...] = ()  # breed 의도에서 사용자가 이름을 말한 품종 (모델이 적은 그대로, 코드가 자료와 맞춤)
 
 
 SCHEMA = {
     **qr.SCHEMA,
-    "required": ["intent", "reset", "unsupported", "about_breeds", *qr.SCHEMA["required"]],
+    "required": ["intent", "reset", "traits", "proxies", "about_breeds", *qr.SCHEMA["required"]],
     "properties": {
         "intent": {"type": "string", "enum": list(INTENTS)},
         "reset": {"type": "boolean"},
-        "unsupported": {"type": "array", "items": {"type": "string"}},
+        "traits": {"type": "array", "items": {"type": "string"}},
+        "proxies": {"type": "array", "items": {
+            "type": "object", "additionalProperties": False, "required": ["trait", "tag"],
+            "properties": {"trait": {"type": "string"}, "tag": qr.SCHEMA["properties"]["tags"]["items"]}}},
         "about_breeds": {"type": "array", "items": {"type": "string"}},
         **qr.SCHEMA["properties"],
     },
@@ -138,9 +146,14 @@ reset: 조건을 처음부터 다시 잡는 말('다른 아이 보여줘', '처�
 
 공고 카드에 실제로 있는 말: {", ".join(qr.CARD_WORDS)}, 성격 태그({", ".join(qr.PERSONALITY_WORDS)}),
 공고 털색 원문(크림·베이지 등), 특징 글.
-unsupported: 이번 말에서 찾는 특성 중 아래 조건 목록에도, 위 카드 말에도 없는 것을 원문 구절 그대로 (예: '털이 안 날리는',
-'알레르기 없는', '짖음이 적은'). 이 말은 rest_text 에 넣지 않는다(비슷한 말로 바꿔 넣지도 않는다). 없으면 빈 목록.
-search 가 아니면 빈 목록. 두루뭉술하지만 카드 말로 넓힐 수 있는 말('집에서 키우기 좋은')은 unsupported 가 아니다.
+traits: 이번 말에서 찾는 특성 중 아래 조건 목록으로도, 위 카드 말로도 옮길 수 없는 것을 원문 구절 그대로, 최대 3개
+(예: '털이 안 날리는', '알레르기 없는', '짖음이 적은'). 이 말은 rest_text 에 사용자 글자 그대로 둔다(빼지 않고,
+비슷한 말로 바꾸거나 긍정문으로 고치거나 exclude 로 옮기지도 않는다). 공고 특징 글에 적혀 있을 수 있어 그대로 찾는다.
+traits 의 구절은 rest_text 안에 있는 글자를 그대로 잘라 쓴다(예: rest_text '털이 잘 안 날리고 순한' → '털이 잘 안 날리고').
+없으면 빈 목록. search 가 아니면 빈 목록.
+두루뭉술하지만 카드 말로 넓힐 수 있는 말('집에서 키우기 좋은')은 traits 가 아니다.
+proxies: traits 마다, 사용자가 대신 골라 볼 만한 사진 태그(아래 tags 목록의 코드)가 있으면 하나 (예: '털이 안 날리는' →
+털이 짧은 태그). 그 태그가 그 특성을 보장한다는 뜻이 아니라 사용자에게 제안하는 비슷한 조건이다. 마땅한 태그가 없으면 넣지 않는다.
 아래 규칙은 검색창 규칙과 같다. 규칙의 '문장'은 이번 사용자 말이다.
 
 """ + qr.CONDITION_RULES
@@ -177,7 +190,7 @@ def about_breeds(answer: dict) -> tuple[str, ...]:
 
 
 def read(answer: dict, previous: Rewrite, cat_breeds: Collection[str],
-         tab: str | None) -> tuple[Intent, bool, Rewrite, tuple[str, ...]]:
+         tab: str | None) -> tuple[Intent, bool, Rewrite, tuple[str, ...], tuple[tuple[str, str], ...]]:
     """모델 답 → (의도, reset, 조건). 모양이 틀리면 ValueError.
     search 가 아닌 의도에서는 모델이 조건을 바꿔 내도 직전 조건을 그대로 쓴다(설명·공고 질문이 검색 목록을 바꾸지 않게)."""
     if not isinstance(answer, dict):
@@ -187,15 +200,21 @@ def read(answer: dict, previous: Rewrite, cat_breeds: Collection[str],
         raise ValueError("intent 없음")
     rewrite = qr.normalize(answer, cat_breeds, tab)
     if intent != "search":
-        return intent, answer.get("reset") is True, Rewrite(previous.conditions, previous.rest_text, "model"), ()
-    unsupported = tuple(dict.fromkeys(
-        " ".join(u.split()) for u in (answer.get("unsupported") or ()) if isinstance(u, str) and u.strip()
-    ))[:MAX_UNSUPPORTED]
+        return intent, answer.get("reset") is True, Rewrite(previous.conditions, previous.rest_text, "model"), (), ()
+    traits = tuple(dict.fromkeys(
+        " ".join(u.split()) for u in (answer.get("traits") or ()) if isinstance(u, str) and u.strip()
+    ))[:MAX_TRAITS]
     rest = rewrite.rest_text
-    for phrase in unsupported:  # 모델이 지우지 않았어도 찾을 수 없는 말로는 글 검색을 하지 않는다
-        rest = rest.replace(phrase, " ")
-    rest = " ".join(rest.split()).strip(" ,")
-    return intent, answer.get("reset") is True, replace(rewrite, rest_text=rest), unsupported
+    missing = [t for t in traits if t not in rest]  # 모델이 지웠어도 그 말로 찾는다
+    rest = " ".join([rest, *missing]).strip() if missing else rest
+    species = rewrite.conditions.species or tab
+    own = {code for c in TAG_SETS.get(species or "", ()) for code in c.codes}
+    proxies = tuple(dict.fromkeys(
+        (" ".join(p["trait"].split()), p["tag"]) for p in (answer.get("proxies") or ())
+        if isinstance(p, dict) and isinstance(p.get("trait"), str) and " ".join(p["trait"].split()) in traits
+        and p.get("tag") in own and p.get("tag") not in rewrite.conditions.tags
+    ))
+    return intent, answer.get("reset") is True, replace(rewrite, rest_text=rest), traits, proxies
 
 
 class ChatRouter:
@@ -219,11 +238,11 @@ class ChatRouter:
             return fallback(text, previous, "model_error")
         call = llm_call("route", PROMPT_VERSION, result)
         try:
-            intent, reset, rewrite, unsupported = read(result.json(), previous, cat_breeds, tab)
+            intent, reset, rewrite, traits, proxies = read(result.json(), previous, cat_breeds, tab)
         except (ValueError, TypeError) as exc:
             log.warning("챗봇 의도 분류 답을 읽지 못함: %s", type(exc).__name__)
             return fallback(text, previous, "bad_answer", call)
-        return Route(intent, reset, rewrite, "model", None, call, unsupported=unsupported,
+        return Route(intent, reset, rewrite, "model", None, call, traits=traits, proxies=proxies,
                      about_breeds=about_breeds(result.json()) if intent == "breed" else ())
 
 

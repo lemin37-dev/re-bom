@@ -797,6 +797,7 @@ python -m rebom.serving.sync activate --version text_embedding@4 --by <이름> -
 - `breed`·`no_breed` 는 015(2026-12-05)에서 더했다. 품종 질문 답은 `src/rebom/serving/chat/data/breed_info.json`(FCI 품종 목록·The Dog API·국가유산청, 칸마다 출처)에 있는 값만 쓰고, 없는 칸은 '공개 자료에 없음'으로 답한다. 이 표는 RDS 가 아니라 코드와 함께 배포한다(`scripts/chat/build_breed_info.py`).
 - `entry_desertion_no`·`focus_desertion_no`·`shown_desertion_nos`·`target` 에는 공고 FK 를 걸지 않는다. 공고는 `visible_until` 뒤 지워지지만 대화 기록은 90일 남긴다.
 - `chat_session.turn_count` 가 30 이면 다음 턴은 LLM 을 부르지 않고 고정 문구 + `fallback_reason = turn_limit`(세션당 30턴 상한).
+- 필터로 고를 수 없는 특성('털이 안 날리는', '입질 없는')은 [2026-12-07, `chat-route-v5`·`chat-answer-v7`] 검색 문장에서 빼지 않고 그대로 찾는다. 답변 모델이 보여 준 카드의 공고 칸에서 그 특성을 직접 말하는 문구를 찾으면 근거 ID 를 달아 말하고, 코드는 그 근거가 이번 근거 목록의 공고 칸(`notice.*`)일 때만 확인된 것으로 본다. 확인하지 못한 특성은 '보여 드린 N마리 공고에서 찾지 못했고 목록은 공고 글이 그 말과 비슷한 순서일 뿐'이라는 문장(배지 `검색 유사도`)과 선택 카드 둘을 먼저 낸다: `search.proxy.<사진 태그>|<구절>`(비슷한 사진 태그로 바꿔 찾기, 의도 분류 모델이 제안한 그 축종 태그만) · `search.drop.<구절>`(그 말 빼고 찾기). 두 카드는 LLM 1 없이 지금 왼쪽 목록 조건에서 구절을 남은 문장에서 빼고(태그를 더하고) 다시 찾는다. 카드 ID 가 40자를 넘으면 그 카드는 내지 않는다. 전(v2~v4)에는 고정 단어 목록으로 '공고에 없는 말'을 정해 검색에서 뺐는데, 특징 글에 실제로 적힌 말까지 사라졌다.
 - `chat_turn.llm` 은 호출마다 `{step, prompt_version, model, provider, prompt_tokens, completion_tokens, cost_usd, latency_ms}` 의 배열(`step` route·answer, `cost_usd` 는 OpenRouter `usage.cost`).
 
 ### 17.2 90일 보관

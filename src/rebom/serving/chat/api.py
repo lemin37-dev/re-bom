@@ -51,8 +51,9 @@ FIXED: dict[str, str] = {
     "no_focus": "어느 아이인지 골라 주세요. 왼쪽에서 공고를 열거나 패널의 카드를 누르면 그 아이 공고로 답해 드려요.",
     "answer_error": "지금은 답을 만들지 못했어요. 잠시 뒤 다시 물어봐 주세요.",
     "search_kept": "공고에서 그 내용을 찾지 못해 검색 조건은 그대로 두었어요. 보호소에 확인해 보세요.",
-    "unsupported_kept": "{phrases} 같은 내용은 공고에 없어서 검색 조건은 그대로 두었어요. 보호소에 확인해 보세요.",
-    "unsupported_dropped": "{phrases} 같은 내용은 공고에 없어서 검색에서 빼고 찾았어요.",
+    # 확인할 특성을 보여 준 카드의 공고에서 찾지 못했을 때. 목록은 그 말로 찾은 그대로 두고, 무엇을 뜻하는지 밝힌다
+    "traits_unconfirmed": "{phrases} 같은 내용은 보여 드린 {n}마리 공고에서 찾지 못했어요. 목록은 공고 글이 그 말과 "
+                          "비슷한 순서일 뿐이라 그런 아이라는 뜻은 아니에요. 보호소에 확인해 보세요.",
 }
 # 근거 없음 문구 뒤에, 아래 AI 판단 칸이 있을 때 붙인다. 공고 원문에 없다는 말과 AI 판단 값이 함께 보여 헷갈리지 않게
 SEE_AI = " 아래 AI 판단은 공고 사진·글을 보고 AI 가 미리 정리한 것이니 참고만 해 주세요."
@@ -180,11 +181,6 @@ def same_filters(a: Rewrite, b: Rewrite, tab: str | None) -> bool:
     return animal_query(a.conditions, tab) == animal_query(b.conditions, tab) and a.conditions.exclude == b.conditions.exclude
 
 
-def same_search(a: Rewrite, b: Rewrite, tab: str | None) -> bool:
-    """같은 목록을 내는지 (필터·감점 + 남은 문장)."""
-    return same_filters(a, b, tab) and " ".join(a.rest_text.split()) == " ".join(b.rest_text.split())
-
-
 def gather_search(ctx: Context) -> Gathered:
     page = ctx.repo.search(_with_text(ctx, animal_query(ctx.conditions, ctx.tab)))
     rows = page.rows[:CARD_LIMIT]
@@ -286,6 +282,27 @@ def breed_like_route(name: str, repo: AnimalRepository) -> tuple[Route, Evidence
     return Route("search", True, Rewrite(cond, rest, "suggestion"), "suggestion", None, None), {basis.id: basis}
 
 
+def trait_route(previous: Rewrite, trait: str, tag: str | None, tab: str | None) -> Route:
+    """확인하지 못한 특성 뒤의 카드: LLM 없이 지금 조건에서 그 구절을 남은 문장에서 빼고, 제안 태그가 있으면 더한다.
+    태그는 그 축종의 사진 태그일 때만 더한다(카드 ID 는 사용자가 보낸 값이라 다시 확인한다)."""
+    rest = " ".join(previous.rest_text.replace(trait, " ").split()).strip(" ,")
+    cond = previous.conditions
+    species = cond.species or tab
+    own = {code for c in TAG_SETS.get(species or "", ()) for code in c.codes}
+    if tag in own and tag not in cond.tags:
+        cond = replace(cond, tags=(*cond.tags, tag))
+    return Route("search", False, Rewrite(cond, rest, "suggestion"), "suggestion", None, None)
+
+
+def trait_cards(unconfirmed: tuple[str, ...], proxies: tuple[tuple[str, str], ...]) -> tuple[suggest.Suggestion, ...]:
+    """확인하지 못한 특성마다 '비슷한 사진 태그로 바꿔 찾기'(있으면)와 '빼고 찾기'."""
+    out = []
+    for trait in unconfirmed:
+        out += [suggest.trait_proxy(trait, tag, tag_codes.get(tag).label) for t, tag in proxies if t == trait][:1]
+        out.append(suggest.trait_drop(trait))
+    return tuple(c for c in out if c)
+
+
 def breed_search_route(name: str) -> Route:
     """'OO 친구들 만나기' 카드: LLM 없이 강아지 탭, 그 품종만(exact)으로 처음부터 찾는다(앞 조건은 버림).
     화면은 응답 conditions 를 그대로 왼쪽 목록에 적용하므로 품종 필터에 이 품종이 들어간다."""
@@ -363,14 +380,17 @@ def run_turn(body: ChatIn, *, repo: AnimalRepository, store: ChatStore, router: 
 
     intent: Intent = "out_of_scope"
     basis: EvidenceSet = {}
-    rewrite, gathered, route_failed, calls, unsupported = previous, Gathered(), False, [], ()
+    rewrite, gathered, route_failed, calls, traits, proxies = previous, Gathered(), False, [], (), ()
     if turn > TURN_LIMIT:
         ans = failed("turn_limit")
     else:
         friends = breed_info.resolve(suggest.breed_of(body.suggestion_id))
         like = breed_info.resolve(suggest.breed_like_of(body.suggestion_id))
+        drop, proxy = suggest.drop_of(body.suggestion_id), suggest.proxy_of(body.suggestion_id)
         if friends:
             route = breed_search_route(friends)
+        elif drop or proxy:
+            route = trait_route(previous, drop or proxy[1], proxy[0] if proxy else None, body.tab)
         elif like:
             route, basis = breed_like_route(like, repo)
         else:
@@ -378,11 +398,9 @@ def run_turn(body: ChatIn, *, repo: AnimalRepository, store: ChatStore, router: 
                                  recent=[t.user_text for t in recent], cat_breeds=cat_breeds)
         intent, rewrite, route_failed = route.intent, route.rewrite, route.source == "fallback"
         calls += [route.llm] if route.llm else []
-        unsupported = route.unsupported
+        traits, proxies = route.traits, route.proxies
         if intent == "out_of_scope":
             ans = failed("out_of_scope")
-        elif unsupported and same_search(rewrite, previous, body.tab):
-            ans = failed("no_evidence")  # 찾을 수 있는 말이 없다. 검색도 답변 모델도 부르지 않는다
         else:
             ctx = Context(repo, embed_text, rewrite.conditions, rewrite.rest_text, body.tab, focus, prev_shown,
                           route.about_breeds)
@@ -390,28 +408,30 @@ def run_turn(body: ChatIn, *, repo: AnimalRepository, store: ChatStore, router: 
             if basis and not gathered.fallback:  # '비슷한 친구들' 기준을 근거 맨 앞에
                 gathered = replace(gathered, evidence={**basis, **gathered.evidence})
             ans = failed(gathered.fallback) if gathered.fallback else answerer.answer(
-                intent, message, gathered.evidence, applied_of(rewrite) if intent == "search" else "", unsupported)
+                intent, message, gathered.evidence, applied_of(rewrite) if intent == "search" else "", traits)
             calls += [ans.llm] if ans.llm else []
 
-    # 근거로 답하지 못한 말은 검색에도 넣지 않는다('털 안 날리는'). 답은 근거 없음인데 목록만 바뀌면 둘이 어긋난다.
-    # 필터 조건이 바뀐 턴('서울로')은 답이 실패해도 반영한다
-    kept = intent == "search" and ans.fallback == "no_evidence" and same_filters(rewrite, previous, body.tab)
+    # 답은 근거 없음인데 목록만 소리 없이 바뀌면 둘이 어긋난다(12-04). 그래서 필터가 그대로인 턴은 직전 목록을 둔다.
+    # 필터 조건이 바뀐 턴('서울로')과 확인할 특성이 있는 턴은 바꾼 목록을 두고, 특성은 아래 문장으로 무엇인지 밝힌다
+    kept = (intent == "search" and ans.fallback == "no_evidence" and not traits
+            and same_filters(rewrite, previous, body.tab))
     if kept:
         rewrite, gathered = previous, Gathered()
     notes = ai_notes(gathered.evidence)
-    phrases = ", ".join(f"'{u}'" for u in unsupported)
+    shown = tuple(a.desertion_no for a in gathered.animals)
+    unconfirmed = tuple(t for t in traits if t not in ans.traits) if intent == "search" and shown else ()
     if kept:
-        sentences = (Sentence(FIXED["unsupported_kept" if unsupported else "search_kept"].format(phrases=phrases),
-                              (), "공고"),)
+        sentences = (Sentence(FIXED["search_kept"], (), "공고"),)
+    elif unconfirmed:
+        note = Sentence(FIXED["traits_unconfirmed"].format(phrases=", ".join(f"'{t}'" for t in unconfirmed),
+                                                           n=len(shown)), (), "검색 유사도")
+        sentences = (*ans.sentences, note)
     else:
         sentences = ans.sentences or fixed_sentences(ans.fallback or "no_evidence", gathered, intent)
         if not ans.sentences and notes and (ans.fallback or "no_evidence") == "no_evidence":
             last = sentences[-1]
             sentences = (*sentences[:-1], replace(last, text=last.text + SEE_AI))
-        if intent == "search" and unsupported:
-            sentences = (Sentence(FIXED["unsupported_dropped"].format(phrases=phrases), (), "공고"), *sentences)
     fallback: Fallback | None = ans.fallback or ("route_error" if route_failed else None)
-    shown = tuple(a.desertion_no for a in gathered.animals)
     picks = () if ans.fallback == "turn_limit" else suggest.pick(
         None if ans.fallback else ans.suggestion_ids, focus=bool(focus), shown=bool(shown or prev_shown),
         empty=intent == "search" and not gathered.fallback and not shown and not kept)
@@ -419,6 +439,8 @@ def run_turn(body: ChatIn, *, repo: AnimalRepository, store: ChatStore, router: 
         breed_cards = tuple(c for n in gathered.breeds
                             for c in (suggest.breed_friends(n), suggest.breed_like(n, breed_info.with_particle(n))))
         picks = (*breed_cards, *(p for p in picks if p.id != "breed.info"))[:suggest.MAX]
+    if unconfirmed and ans.fallback != "turn_limit":  # 확인 못 한 특성: 비슷한 조건으로 바꾸기·빼고 찾기를 먼저
+        picks = (*trait_cards(unconfirmed, proxies), *picks)[:suggest.MAX]
     answer = [{"text": s.text, "evidence": list(s.evidence), "label": s.label} for s in sentences]
     store.save_turn(TurnRecord(
         session_id=body.session_id, turn_no=turn, user_text=message, suggestion_id=body.suggestion_id,

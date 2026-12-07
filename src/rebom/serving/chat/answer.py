@@ -1,4 +1,4 @@
-"""LLM 2 — 답변 생성 (chat-answer-v6) 과 근거 검증 (지시서 6절).
+"""LLM 2 — 답변 생성 (chat-answer-v7) 과 근거 검증 (지시서 6절).
 
 모델 지식은 어떤 경우에도 쓰지 않는다. 그래서 모델 답을 그대로 내보내지 않고 코드가 다시 거른다(verify):
 - 근거 ID 가 비었거나, 하나라도 이번 근거 목록에 없으면 그 문장을 버린다.
@@ -13,6 +13,7 @@
 from __future__ import annotations
 
 import logging
+import re
 from dataclasses import dataclass
 from typing import Literal
 
@@ -24,11 +25,13 @@ from rebom.serving.chat.router import (
 )
 
 log = logging.getLogger(__name__)
+NOTICE_ID = re.compile(r"^(a\d+\.)?notice\.")  # 공고 원문 칸 근거 (a1.notice.special_mark, notice.sociality)
 
 # v5(이 갈래): AI 판단 값은 빼고, 적용 조건·뺀 말을 주고, 사용자 말을 끝에(입력 캐시)
 # v3(develop 갈래): 품종 질문(breed) — [품종 자료] 근거만, 출처를 밝히고, 자료 없음은 '알 수 없음'으로
 # v6: 둘을 합침. 품종 자료 규칙은 그대로, AI 판단 값은 화면 칸으로만
-PROMPT_VERSION = "chat-answer-v6"
+# v7: '검색에서 뺀 말' 대신 '확인할 특성'. 보여 준 카드의 공고 글에서 그 특성을 찾아 traits 로 근거를 단다
+PROMPT_VERSION = "chat-answer-v7"
 Fallback = Literal["route_error", "answer_error", "no_evidence", "out_of_scope", "no_focus", "no_breed", "turn_limit"]
 
 
@@ -47,16 +50,20 @@ class Answer:
     raw: dict | None
     fallback: Fallback | None
     llm: LlmCall | None
+    traits: tuple[str, ...] = ()  # 확인할 특성 중 공고 근거로 확인된 것
 
 
 SCHEMA = {
     "type": "object",
     "additionalProperties": False,
-    "required": ["sentences", "suggestion_ids"],
+    "required": ["sentences", "traits", "suggestion_ids"],
     "properties": {
         "sentences": {"type": "array", "items": {
             "type": "object", "additionalProperties": False, "required": ["text", "evidence"],
             "properties": {"text": {"type": "string"}, "evidence": {"type": "array", "items": {"type": "string"}}}}},
+        "traits": {"type": "array", "items": {
+            "type": "object", "additionalProperties": False, "required": ["trait", "evidence"],
+            "properties": {"trait": {"type": "string"}, "evidence": {"type": "array", "items": {"type": "string"}}}}},
         "suggestion_ids": {"type": "array", "items": {"type": "string", "enum": list(suggest.REGISTRY)}},
     },
 }
@@ -72,7 +79,10 @@ SYSTEM = """유기동물 입양 상담 챗봇의 답을 쓴다. 아래 '근거 �
   공고 원문은 '공고에 적혀 있다'고 말해도 된다.
 - '적용한 검색 조건'은 실제로 찾은 조건이다. 사용자 말을 조건처럼 말하지 않는다(예: 조건에 없는 말을 넣어
   '털이 안 날리는 조건에 맞는 아이'라고 하지 않는다).
-- '검색에서 뺀 말'은 공고에 없는 특성이다. 화면이 따로 알리므로 그 말에 대한 문장은 쓰지 않는다.
+- '확인할 특성'은 필터로 고를 수 없어 공고 글 비슷함으로만 찾은 말이다. 특성마다 근거 목록의 공고 칸(특징·성격·건강 글 등)에
+  그 특성을 직접 말하는 문구가 있는지 본다. 있으면 traits 에 {trait: 특성 그대로, evidence: 그 공고 칸 ID} 를 넣고,
+  '2번 아이 공고에 …라고 적혀 있어요'처럼 그 문구를 근거 ID 를 달아 말한다. 비슷한 말(털 길이로 털 빠짐 등)은 근거가 아니다.
+  찾지 못한 특성은 traits 에 넣지 않고 그 특성에 대한 문장도 쓰지 않는다(화면이 따로 알린다). 확인할 특성이 없으면 traits 는 빈 목록.
 - 물은 특성과 같은 근거만 쓴다. 다른 특성으로 대신하지 않는다(예: 털 빠짐을 물었는데 털 길이·털 모양으로 답하지 않는다).
 - 문장마다 evidence 에 근거 ID 를 1개 이상 단다. ID 는 근거 목록에 적힌 그대로 쓴다.
 - [품종 자료] 근거를 쓴 문장은 값 끝 '(출처 …)'의 출처 이름(FCI, The Dog API, 국가유산청)을 문장 안에 밝힌다.
@@ -95,13 +105,13 @@ SYSTEM = """유기동물 입양 상담 챗봇의 답을 쓴다. 아래 '근거 �
 
 
 def prompt_of(intent: Intent, message: str, evidence: EvidenceSet, applied: str = "",
-              dropped: tuple[str, ...] = ()) -> str:
+              traits: tuple[str, ...] = ()) -> str:
     """잘 안 바뀌는 것부터 쓰고 사용자 말을 끝에 둔다(입력 캐시가 앞부분에서 맞도록)."""
     out = ["근거 목록:", lines(evidence), ""]
     if applied:
         out.append(f"적용한 검색 조건: {applied}")
-    if dropped:
-        out.append("검색에서 뺀 말: " + ", ".join(dropped))
+    if traits:
+        out.append("확인할 특성: " + ", ".join(traits))
     out += [f"의도: {INTENT_WORD.get(intent, intent)}", f"사용자 말: {message.strip()}"]
     return "\n".join(out)
 
@@ -133,6 +143,17 @@ def verify(raw: dict, evidence: EvidenceSet) -> tuple[tuple[Sentence, ...], int]
     return tuple(kept), len(items) - len(kept)
 
 
+def confirmed(raw: dict, evidence: EvidenceSet, asked: tuple[str, ...]) -> tuple[str, ...]:
+    """모델이 근거를 단 특성 중, 물은 특성이고 근거가 이번 근거 목록의 공고 칸(notice.*)인 것만."""
+    out = []
+    for t in raw.get("traits") or () if isinstance(raw, dict) else ():
+        trait = " ".join(str(t.get("trait") or "").split()) if isinstance(t, dict) else ""
+        ids = [_id(i) for i in (t.get("evidence") or ()) if isinstance(i, str)] if trait in asked else []
+        if ids and all(i in evidence and NOTICE_ID.search(i) for i in ids):
+            out.append(trait)
+    return tuple(dict.fromkeys(out))
+
+
 def failed(reason: Fallback, llm: LlmCall | None = None, raw: dict | None = None) -> Answer:
     return Answer((), (), 0, raw, reason, llm)
 
@@ -142,7 +163,7 @@ class Answerer:
         self._chat = LazyChat(chat)
 
     def answer(self, intent: Intent, message: str, evidence: EvidenceSet, applied: str = "",
-               dropped: tuple[str, ...] = ()) -> Answer:
+               traits: tuple[str, ...] = ()) -> Answer:
         """AI 판단 값은 빼고 묻는다. 근거가 없으면 모델을 부르지 않는다(no_evidence). 남은 문장이 없어도 no_evidence."""
         evidence = {k: e for k, e in evidence.items() if not is_note(e)}
         if not evidence:
@@ -150,7 +171,7 @@ class Answerer:
         chat = self._chat.get()
         if chat is None:
             return failed("answer_error")
-        prompt = prompt_of(intent, message, evidence, applied, dropped)
+        prompt = prompt_of(intent, message, evidence, applied, traits)
         # 같은 공고에 이어 묻는 턴은 근거 목록이 같다. 검색 턴은 매번 근거가 달라 캐시를 쓰면 쓰기 값만 더 낸다
         prefix = prompt.index("\n\n") + 2 if intent == "notice" else 0
         req = CachedRequest(model=MODEL, provider=PROVIDER, system=SYSTEM, prompt=prompt, schema=SCHEMA,
@@ -168,4 +189,5 @@ class Answerer:
             log.warning("챗봇 답을 읽지 못함: %s", type(exc).__name__)
             return failed("answer_error", call)
         ids = tuple(i for i in (raw.get("suggestion_ids") or ()) if isinstance(i, str))
-        return Answer(sentences, ids, dropped, raw, None if sentences else "no_evidence", call)
+        return Answer(sentences, ids, dropped, raw, None if sentences else "no_evidence", call,
+                      confirmed(raw, evidence, traits))
