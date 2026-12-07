@@ -446,3 +446,51 @@ def test_prod_pods_open_silver_prod_and_sync_reads_silver_env():
     assert closed == ["task_id"]  # 수집 이미지(pod_task): Silver 를 읽지 않는다
     src = DAG_FILE.read_text(encoding="utf-8")
     assert 'arguments=[route, *ref, "--silver-env", SILVER_ENV, "--gold-env", GOLD_ENV]' in src
+
+
+def test_shelter_auto_trigger_dependencies():
+    edges = _edges()
+
+    assert ("silver_shelter_apply", "shelter_pipeline_enabled") in edges
+    assert ("shelter_pipeline_enabled", "trigger_shelter_detail") in edges
+
+    assert {
+        b for a, b in edges if a == "shelter_pipeline_enabled"
+    } == {"trigger_shelter_detail"}
+
+
+def test_shelter_auto_trigger_configuration():
+    calls = [
+        node for node in ast.walk(_tree())
+        if isinstance(node, ast.Call)
+        and getattr(node.func, "id", None) == "TriggerDagRunOperator"
+    ]
+
+    assert len(calls) == 1
+
+    kw = {k.arg: k.value for k in calls[0].keywords}
+
+    assert ast.literal_eval(kw["trigger_dag_id"]) == "shelter_detail"
+    assert ast.literal_eval(kw["reset_dag_run"]) is False
+    assert ast.literal_eval(kw["skip_when_already_exists"]) is True
+    assert ast.literal_eval(kw["wait_for_completion"]) is False
+    assert ast.literal_eval(kw["retries"]) == 0
+
+    conf = kw["conf"]
+    assert ast.literal_eval(conf.keys[0]) == "base_run_id"
+    assert conf.values[0].id == "BRONZE_RUN_ID"
+
+    run_id = kw["trigger_run_id"]
+    assert ast.literal_eval(run_id.left) == "shelter__"
+    assert run_id.right.id == "BRONZE_RUN_ID"
+
+
+def test_shelter_auto_trigger_disabled_by_default():
+    source = DAG_FILE.read_text(encoding="utf-8")
+    switch = source.split("shelter_pipeline_enabled =")[1].split(
+        "trigger_shelter_detail ="
+    )[0]
+
+    assert '"rebom_shelter_pipeline_enabled"' in switch
+    assert 'default="false"' in switch
+    assert 'SILVER_ENV == "prod"' in switch

@@ -761,7 +761,8 @@
     "gold_animal_tag",
     "gold_image_embedding",
     "gold_text_embedding",
-    "gold_embedding_canary"
+    "gold_embedding_canary",
+    "gold_shelter_serving"
    ]
   },
   "notice_screen": {
@@ -813,6 +814,7 @@
     "silver_animal_image",
     "silver_animal_image_version_history",
     "silver_shelter",
+    "silver_shelter_detail",
     "silver_publish"
    ]
   }
@@ -1823,6 +1825,78 @@
      "run_id"
     ],
     "table": "bronze_rescue_manifest"
+   }
+  },
+  {
+   "color": "#8A5A2B",
+   "from": {
+    "columns": [
+     "care_reg_no"
+    ],
+    "table": "silver_shelter_detail"
+   },
+   "how": "보호소 기본정보와 상세정보 병합",
+   "key": "care_reg_no",
+   "kind": "link",
+   "to": {
+    "columns": [
+     "care_reg_no"
+    ],
+    "table": "silver_shelter"
+   }
+  },
+  {
+   "color": "#8A5A2B",
+   "from": {
+    "columns": [
+     "care_reg_no"
+    ],
+    "table": "gold_shelter_serving"
+   },
+   "how": "서비스 좌표 정책 적용",
+   "key": "care_reg_no",
+   "kind": "link",
+   "to": {
+    "columns": [
+     "care_reg_no"
+    ],
+    "table": "silver_shelter_detail"
+   }
+  },
+  {
+   "color": "#8A5A2B",
+   "from": {
+    "columns": [
+     "care_reg_no"
+    ],
+    "table": "service_shelter_detail"
+   },
+   "how": "보호소 서비스 데이터 동기화",
+   "key": "care_reg_no",
+   "kind": "link",
+   "to": {
+    "columns": [
+     "care_reg_no"
+    ],
+    "table": "gold_shelter_serving"
+   }
+  },
+  {
+   "color": "#8A5A2B",
+   "from": {
+    "columns": [
+     "care_reg_no"
+    ],
+    "table": "service_notice"
+   },
+   "how": "공고와 보호소 상세정보 조회",
+   "key": "care_reg_no",
+   "kind": "link",
+   "to": {
+    "columns": [
+     "care_reg_no"
+    ],
+    "table": "service_shelter_detail"
    }
   },
   {
@@ -4232,6 +4306,267 @@
    "note": "Gold 실행 1번이 어느 Silver 발행본과 어느 버전으로 돌았는지. 새 결과가 0건이어도 시작 기록을 남긴다. 운영 화면 모델 추적에서 실행 → 발행본을 잇는 표",
    "source": "docs/schema/gold.dbml"
   },
+  "gold_shelter_serving": {
+   "columnDocs": [
+    {
+     "example": "344500202100001",
+     "notNull": true,
+     "note": "보호소 등록번호",
+     "pk": true
+    },
+    {
+     "example": "동물보호센터",
+     "notNull": false,
+     "note": "보호소 이름",
+     "pk": false
+    },
+    {
+     "example": "경기도 양주시",
+     "notNull": false,
+     "note": "보호소 주소",
+     "pk": false
+    },
+    {
+     "example": "000-0000-0000",
+     "notNull": false,
+     "note": "보호소 전화번호",
+     "pk": false
+    },
+    {
+     "example": "경기도 양주시",
+     "notNull": false,
+     "note": "관할기관 이름",
+     "pk": false
+    },
+    {
+     "example": "37.82",
+     "notNull": false,
+     "note": "원천 위도",
+     "pk": false
+    },
+    {
+     "example": "127.04",
+     "notNull": false,
+     "note": "원천 경도",
+     "pk": false
+    },
+    {
+     "example": "동물보호센터",
+     "notNull": false,
+     "note": "보호시설 유형",
+     "pk": false
+    },
+    {
+     "example": "09:00",
+     "notNull": false,
+     "note": "평일 운영 시작 시간",
+     "pk": false
+    },
+    {
+     "example": "18:00",
+     "notNull": false,
+     "note": "평일 운영 종료 시간",
+     "pk": false
+    },
+    {
+     "example": "09:00",
+     "notNull": false,
+     "note": "주말 운영 시작 시간",
+     "pk": false
+    },
+    {
+     "example": "17:00",
+     "notNull": false,
+     "note": "주말 운영 종료 시간",
+     "pk": false
+    },
+    {
+     "example": "일요일",
+     "notNull": false,
+     "note": "휴무일",
+     "pk": false
+    },
+    {
+     "example": "2026-12-07",
+     "notNull": false,
+     "note": "원천 데이터 기준일",
+     "pk": false
+    },
+    {
+     "example": "range_valid",
+     "notNull": false,
+     "note": "원천 좌표 품질 상태",
+     "pk": false
+    },
+    {
+     "example": "경기도",
+     "notNull": false,
+     "note": "주소 기반 표준 시도 명칭",
+     "pk": false
+    },
+    {
+     "example": "37.82",
+     "notNull": false,
+     "note": "서비스 노출 위도",
+     "pk": false
+    },
+    {
+     "example": "127.04",
+     "notNull": false,
+     "note": "서비스 노출 경도",
+     "pk": false
+    },
+    {
+     "example": "true",
+     "notNull": true,
+     "note": "지도 표시 가능 여부",
+     "pk": false
+    },
+    {
+     "example": "RANGE_VALID_ONLY",
+     "notNull": true,
+     "note": "서비스 좌표 검증 결과",
+     "pk": false
+    },
+    {
+     "example": "shelter-serving-v1",
+     "notNull": true,
+     "note": "좌표 노출 정책 버전",
+     "pk": false
+    },
+    {
+     "example": "a1b2...c3d4",
+     "notNull": true,
+     "note": "Silver 입력 변경 감지용 SHA256",
+     "pk": false
+    },
+    {
+     "example": "3832135251535738046",
+     "notNull": true,
+     "note": "원천 Silver 스냅샷 ID",
+     "pk": false
+    },
+    {
+     "example": "20261207T031422-35c55212",
+     "notNull": true,
+     "note": "Gold 처리 실행 ID",
+     "pk": false
+    },
+    {
+     "example": "2026-12-07T06:07:30Z",
+     "notNull": true,
+     "note": "Gold 데이터 생성 시각",
+     "pk": false
+    }
+   ],
+   "columns": [
+    [
+     "care_reg_no",
+     "string"
+    ],
+    [
+     "care_name",
+     "string"
+    ],
+    [
+     "care_address",
+     "string"
+    ],
+    [
+     "care_tel",
+     "string"
+    ],
+    [
+     "org_name",
+     "string"
+    ],
+    [
+     "latitude",
+     "double"
+    ],
+    [
+     "longitude",
+     "double"
+    ],
+    [
+     "facility_type",
+     "string"
+    ],
+    [
+     "weekday_open_time",
+     "string"
+    ],
+    [
+     "weekday_close_time",
+     "string"
+    ],
+    [
+     "weekend_open_time",
+     "string"
+    ],
+    [
+     "weekend_close_time",
+     "string"
+    ],
+    [
+     "closed_days",
+     "string"
+    ],
+    [
+     "source_updated_date",
+     "date"
+    ],
+    [
+     "coordinate_status",
+     "string"
+    ],
+    [
+     "care_sido",
+     "string"
+    ],
+    [
+     "serving_latitude",
+     "double"
+    ],
+    [
+     "serving_longitude",
+     "double"
+    ],
+    [
+     "map_displayable",
+     "boolean"
+    ],
+    [
+     "validation_status",
+     "string"
+    ],
+    [
+     "policy_version",
+     "string"
+    ],
+    [
+     "source_hash",
+     "string"
+    ],
+    [
+     "silver_snapshot_id",
+     "bigint"
+    ],
+    [
+     "gold_run_id",
+     "string"
+    ],
+    [
+     "gold_updated_at",
+     "timestamptz"
+    ]
+   ],
+   "fingerprint": "22581503dd40a6ae7a3b3fb8e827a949edff52739cd11a7822efdb31db1d6bad",
+   "group": "gold",
+   "layer": "gold",
+   "note": "Silver 상세정보를 서비스 정책에 맞게 변환한 보호소 데이터",
+   "source": "docs/schema/gold.dbml"
+  },
   "gold_text_embedding": {
    "columnDocs": [
     {
@@ -5786,19 +6121,19 @@
     {
      "example": null,
      "notNull": false,
-     "note": "Gold Iceberg ??? ID",
+     "note": "반영한 Gold Iceberg 스냅샷 ID",
      "pk": false
     },
     {
      "example": null,
      "notNull": false,
-     "note": "??? ??? ?? ?? ??",
+     "note": "서비스 좌표 노출 정책 버전",
      "pk": false
     },
     {
      "example": null,
      "notNull": false,
-     "note": "?? ?? ?? ??",
+     "note": "지도 표시 가능 여부",
      "pk": false
     }
    ],
@@ -5890,7 +6225,7 @@
    ],
    "fingerprint": "69865f21d01b4c5e5c5b2d3837bc9257abe06dd1dc7c3338596f9300c1f1e878",
    "layer": "rds",
-   "note": "Silver 보호소 상세정보의 서비스용 사본",
+   "note": "Gold 보호소 서비스 데이터의 RDS 사본. 지도 노출 정책을 적용한 좌표를 저장한다",
    "source": "docs/schema/rds.dbml"
   },
   "silver_animal_image": {
@@ -6829,6 +7164,167 @@
    "note": "보호소 1곳 = 1행. 공고의 care* 칸을 모아 만든다. 등록번호가 없으면 만들지 않는다. RDS service_notice 의 보호소 칸 원천",
    "source": "docs/schema/silver.dbml"
   },
+  "silver_shelter_detail": {
+   "columnDocs": [
+    {
+     "example": "344500202100001",
+     "notNull": true,
+     "note": "보호소 등록번호",
+     "pk": true
+    },
+    {
+     "example": "동물보호센터",
+     "notNull": false,
+     "note": "보호소 이름",
+     "pk": false
+    },
+    {
+     "example": "경기도 양주시",
+     "notNull": false,
+     "note": "보호소 주소",
+     "pk": false
+    },
+    {
+     "example": "000-0000-0000",
+     "notNull": false,
+     "note": "보호소 전화번호",
+     "pk": false
+    },
+    {
+     "example": "경기도 양주시",
+     "notNull": false,
+     "note": "관할기관 이름",
+     "pk": false
+    },
+    {
+     "example": "37.82",
+     "notNull": false,
+     "note": "원천 위도",
+     "pk": false
+    },
+    {
+     "example": "127.04",
+     "notNull": false,
+     "note": "원천 경도",
+     "pk": false
+    },
+    {
+     "example": "동물보호센터",
+     "notNull": false,
+     "note": "보호시설 유형",
+     "pk": false
+    },
+    {
+     "example": "09:00",
+     "notNull": false,
+     "note": "평일 운영 시작 시간",
+     "pk": false
+    },
+    {
+     "example": "18:00",
+     "notNull": false,
+     "note": "평일 운영 종료 시간",
+     "pk": false
+    },
+    {
+     "example": "09:00",
+     "notNull": false,
+     "note": "주말 운영 시작 시간",
+     "pk": false
+    },
+    {
+     "example": "17:00",
+     "notNull": false,
+     "note": "주말 운영 종료 시간",
+     "pk": false
+    },
+    {
+     "example": "일요일",
+     "notNull": false,
+     "note": "휴무일",
+     "pk": false
+    },
+    {
+     "example": "2026-12-07",
+     "notNull": false,
+     "note": "원천 데이터 기준일",
+     "pk": false
+    },
+    {
+     "example": "range_valid",
+     "notNull": false,
+     "note": "원천 좌표 품질 상태",
+     "pk": false
+    }
+   ],
+   "columns": [
+    [
+     "care_reg_no",
+     "string"
+    ],
+    [
+     "care_name",
+     "string"
+    ],
+    [
+     "care_address",
+     "string"
+    ],
+    [
+     "care_tel",
+     "string"
+    ],
+    [
+     "org_name",
+     "string"
+    ],
+    [
+     "latitude",
+     "double"
+    ],
+    [
+     "longitude",
+     "double"
+    ],
+    [
+     "facility_type",
+     "string"
+    ],
+    [
+     "weekday_open_time",
+     "string"
+    ],
+    [
+     "weekday_close_time",
+     "string"
+    ],
+    [
+     "weekend_open_time",
+     "string"
+    ],
+    [
+     "weekend_close_time",
+     "string"
+    ],
+    [
+     "closed_days",
+     "string"
+    ],
+    [
+     "source_updated_date",
+     "date"
+    ],
+    [
+     "coordinate_status",
+     "string"
+    ]
+   ],
+   "fingerprint": "29de50abe6de33b5556fe870e268c12291670781697d16be06820b082ab5426f",
+   "group": "silver",
+   "layer": "silver",
+   "note": "보호소 기본정보와 상세 API를 등록번호 기준으로 병합한 정제 테이블",
+   "source": "docs/schema/silver.dbml"
+  },
   "sync_state": {
    "columnDocs": [
     {
@@ -6870,13 +7366,13 @@
     {
      "example": null,
      "notNull": false,
-     "note": "??? ??? Silver ??? ID",
+     "note": "보호소 동기화 원천 Silver 스냅샷 ID",
      "pk": false
     },
     {
      "example": null,
      "notNull": false,
-     "note": "??? ??? Gold ??? ID",
+     "note": "보호소 동기화 원천 Gold 스냅샷 ID",
      "pk": false
     }
    ],

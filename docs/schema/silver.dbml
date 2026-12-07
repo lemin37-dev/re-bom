@@ -174,6 +174,39 @@ Table silver_shelter [note: '''보호소 1곳 = 1행. 공고의 care* 칸을 모
 예: 전북특별자치도''']
 }
 
+Table silver_shelter_detail [note: '보호소 기본정보와 상세 API를 등록번호 기준으로 병합한 정제 테이블'] {
+  care_reg_no string [pk, not null, note: '''보호소 등록번호
+예: 344500202100001''']
+  care_name string [note: '''보호소 이름
+예: 동물보호센터''']
+  care_address string [note: '''보호소 주소
+예: 경기도 양주시''']
+  care_tel string [note: '''보호소 전화번호
+예: 000-0000-0000''']
+  org_name string [note: '''관할기관 이름
+예: 경기도 양주시''']
+  latitude double [note: '''원천 위도
+예: 37.82''']
+  longitude double [note: '''원천 경도
+예: 127.04''']
+  facility_type string [note: '''보호시설 유형
+예: 동물보호센터''']
+  weekday_open_time string [note: '''평일 운영 시작 시간
+예: 09:00''']
+  weekday_close_time string [note: '''평일 운영 종료 시간
+예: 18:00''']
+  weekend_open_time string [note: '''주말 운영 시작 시간
+예: 09:00''']
+  weekend_close_time string [note: '''주말 운영 종료 시간
+예: 17:00''']
+  closed_days string [note: '''휴무일
+예: 일요일''']
+  source_updated_date date [note: '''원천 데이터 기준일
+예: 2026-12-07''']
+  coordinate_status string [note: '''원천 좌표 품질 상태
+예: range_valid''']
+}
+
 Table silver_publish [note: '''Silver 완료본 READY 기록 (S3 <발행 prefix>/<publish_id>.json, 한 번 쓰면 바꾸지 않음). 공고·사진 Iceberg 스냅샷을 고정해 Gold 와 RDS 가 같은 입력을 읽게 한다. publish_seq 가 RDS 반영 순서(sync_state 와 비교)'''] {
   publish_id string [pk, note: '''발행 id
 예: silver_20261127T030011-9c41a2''']
@@ -208,5 +241,6 @@ TableGroup silver [color: #2459D6, note: 'Silver 층. 공고·상태 이력·현
   silver_animal_image
   silver_animal_image_version_history
   silver_shelter
+  silver_shelter_detail
   silver_publish
 }
