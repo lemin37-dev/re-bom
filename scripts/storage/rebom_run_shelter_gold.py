@@ -1,5 +1,6 @@
-﻿import argparse
+import argparse
 import json
+from pathlib import Path
 from contextlib import nullcontext
 from datetime import datetime, timezone
 from uuid import uuid4
@@ -33,6 +34,9 @@ def main():
     parser.add_argument(
         "--environment", choices=["test", "prod"], default="test"
     )
+    parser.add_argument("--expected-silver-run-id")
+    parser.add_argument("--expected-silver-snapshot-id", type=int)
+    parser.add_argument("--xcom-output")
     parser.add_argument("--apply", action="store_true")
     args = parser.parse_args()
 
@@ -69,6 +73,18 @@ def main():
 
         silver_run_id = state["last_successful_run_id"]
         silver_snapshot_id = state["snapshot_id"]
+
+        if (
+            args.expected_silver_run_id is not None
+            and silver_run_id != args.expected_silver_run_id
+        ):
+            raise RuntimeError("EXPECTED_SILVER_RUN_MISMATCH")
+
+        if (
+            args.expected_silver_snapshot_id is not None
+            and silver_snapshot_id != args.expected_silver_snapshot_id
+        ):
+            raise RuntimeError("EXPECTED_SILVER_SNAPSHOT_MISMATCH")
 
         run_order = check_gold_order(
             gold_store,
@@ -167,6 +183,14 @@ def main():
             "map_blocked": len(projected) - displayable,
             "write_result": write_result,
         }
+
+        if args.xcom_output:
+            target = Path(args.xcom_output)
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(
+                json.dumps(result),
+                encoding="utf-8",
+            )
 
         print(json.dumps(result, indent=2))
         print("RESULT: PASS")

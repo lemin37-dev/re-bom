@@ -3,6 +3,7 @@ from rebom.storage.silver.shelter_detail_state import check_run_order, save_run_
 import boto3
 from contextlib import nullcontext
 import json
+from pathlib import Path
 
 from rebom.ingestion.storage import S3Store
 from rebom.ingestion.shelter_environment import validate_shelter_environment
@@ -21,6 +22,8 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--profile", default=None)
     parser.add_argument("--manifest-key", required=True)
+    parser.add_argument("--base-run-id", default=None)
+    parser.add_argument("--xcom-output", default=None)
     parser.add_argument("--environment", choices=["test", "prod"], default="test")
     parser.add_argument("--apply", action="store_true")
     args = parser.parse_args()
@@ -52,7 +55,46 @@ def main():
 
         validate_detail_table(detail_table, environment=args.environment)
 
-        base_rows = base_table.scan().to_arrow().to_pylist()
+        from rebom.storage.silver.shelter_apply import validate_shelter_table
+        from rebom.storage.silver.shelter_journal import load_completed
+
+        validate_shelter_table(base_table, args.environment)
+
+        if args.base_run_id:
+            completed = load_completed(
+                session.client("s3"),
+                bucket,
+                args.base_run_id,
+                args.environment,
+            )
+
+            if not completed or completed.get("status") != "COMPLETED":
+                raise RuntimeError("BASE_SHELTER_RUN_NOT_COMPLETED")
+
+            if completed.get("run_id") != args.base_run_id:
+                raise RuntimeError("BASE_SHELTER_RUN_MISMATCH")
+
+            if completed.get("shelter_table") != config.shelter_table:
+                raise RuntimeError("BASE_SHELTER_TABLE_MISMATCH")
+
+            base_snapshot_id = completed["shelter_snapshot_id"]
+
+        else:
+            snapshot = base_table.current_snapshot()
+
+            if snapshot is None:
+                raise RuntimeError("BASE_SHELTER_SNAPSHOT_MISSING")
+
+            base_snapshot_id = snapshot.snapshot_id
+
+        if base_table.snapshot_by_id(base_snapshot_id) is None:
+            raise RuntimeError("BASE_SHELTER_SNAPSHOT_NOT_FOUND")
+
+        base_rows = base_table.scan(
+            snapshot_id=base_snapshot_id
+        ).to_arrow().to_pylist()
+
+        print("BASE_SHELTER_SNAPSHOT:", base_snapshot_id)
         previous_rows = detail_table.scan().to_arrow().to_pylist()
 
         store = S3Store(session.client("s3"), bucket, prefix)
@@ -86,7 +128,12 @@ def main():
                 snapshot.snapshot_id if snapshot else None,
             )
 
+        snapshot = detail_table.current_snapshot()
+
         output = {
+            "base_run_id": args.base_run_id,
+            "base_snapshot_id": base_snapshot_id,
+            "silver_snapshot_id": snapshot.snapshot_id if snapshot else None,
             "run_order": run_order,
             "environment": args.environment,
             "base_table": config.shelter_table,
@@ -103,6 +150,14 @@ def main():
             "write_result": result,
         }
 
+
+    if args.xcom_output:
+        target = Path(args.xcom_output)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(
+            json.dumps(output, ensure_ascii=False),
+            encoding="utf-8",
+        )
 
     print(json.dumps(output, ensure_ascii=False, indent=2))
     print("RESULT: PASS")

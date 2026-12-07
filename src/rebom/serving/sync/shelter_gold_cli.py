@@ -1,6 +1,7 @@
 import argparse
 import json
 import os
+from pathlib import Path
 
 import boto3
 import psycopg
@@ -26,6 +27,11 @@ def main():
         choices=["test", "prod"],
         default="test",
     )
+    parser.add_argument("--expected-silver-run-id")
+    parser.add_argument("--expected-silver-snapshot-id", type=int)
+    parser.add_argument("--expected-gold-run-id")
+    parser.add_argument("--expected-gold-snapshot-id", type=int)
+    parser.add_argument("--xcom-output")
     parser.add_argument("--apply", action="store_true")
 
     args = parser.parse_args()
@@ -93,6 +99,19 @@ def main():
         catalog, store, environment
     )
 
+    expected = {
+        "silver_run_id": args.expected_silver_run_id,
+        "silver_snapshot_id": args.expected_silver_snapshot_id,
+        "gold_run_id": args.expected_gold_run_id,
+        "gold_snapshot_id": args.expected_gold_snapshot_id,
+    }
+
+    for key, value in expected.items():
+        if value is not None and state.get(key) != value:
+            raise RuntimeError(
+                f"EXPECTED_{key.upper()}_MISMATCH"
+            )
+
     connection = (
         psycopg.connect(dsn, autocommit=True)
         if environment == "test"
@@ -121,6 +140,14 @@ def main():
         )
 
     result["environment"] = environment
+
+    if args.xcom_output:
+        target = Path(args.xcom_output)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(
+            json.dumps(result, default=str),
+            encoding="utf-8",
+        )
 
     print(json.dumps(result, indent=2, default=str))
     print("RESULT: PASS")

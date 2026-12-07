@@ -261,6 +261,20 @@ def sync_gold_shelters(conn, rows, state, *, apply=False):
             if actual != expected:
                 raise RuntimeError("GOLD_RDS_CONTENT_MISMATCH")
 
+            columns = ", ".join(GOLD_COLUMNS)
+            stored_rows = conn.execute(
+                f"SELECT {columns} FROM service_shelter_detail"
+            ).fetchall()
+
+            stored_hashes = {
+                row["care_reg_no"]: gold_content_hash(row)
+                for values in stored_rows
+                for row in [dict(zip(GOLD_COLUMNS, values))]
+            }
+
+            if stored_hashes != expected:
+                raise RuntimeError("GOLD_RDS_STORED_DATA_MISMATCH")
+
             db.save_route(
                 conn, "shelter_detail", pos
             )
@@ -277,7 +291,24 @@ def sync_gold_shelters(conn, rows, state, *, apply=False):
                 ),
             )
 
+            verified_state = conn.execute(
+                "SELECT last_silver_run_id, "
+                "shelter_silver_snapshot_id, "
+                "shelter_gold_snapshot_id "
+                "FROM sync_state WHERE route = %s",
+                ("shelter_detail",),
+            ).fetchone()
+
+            if verified_state != (
+                silver_run_id,
+                silver_snapshot_id,
+                gold_snapshot_id,
+            ):
+                raise RuntimeError("GOLD_RDS_STATE_MISMATCH")
+
             result = {
+                "stored_content_verified": True,
+                "sync_state_verified": True,
                 "mode": "APPLY" if apply else "DRY_RUN",
                 "silver_run_id": silver_run_id,
                 "silver_snapshot_id": silver_snapshot_id,
