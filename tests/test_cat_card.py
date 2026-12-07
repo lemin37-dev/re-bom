@@ -114,3 +114,15 @@ def test_a4_config_unchanged_without_species():
     """종별 템플릿을 안 주면 키가 없다 → 등록된 text_embedding@4 지문이 그대로다."""
     cfg = text_version.runtime_config("A4", {"text_personality": "text_personality@1"})
     assert "species_templates" not in cfg
+
+
+def test_dedupe_same_meaning_as_tag():
+    """12-07: 태그와 같은 뜻으로 시작하는 LLM 말을 뺀다 ('경계, 경계심 있음' → '경계')."""
+    row = {"color_raw": "흰색"}
+    out = _out(personality=["경계심 있음", "겁이 많음", "사람을 좋아함", "순한 편"])
+    assert cat_card.card_text(row, ["겁많음", "경계"], out) == "털색: 흰색. 성격: 겁많음, 경계, 사람을 좋아함, 순한 편."
+    assert cat_card.card_text(row, ["순함"], out) == "털색: 흰색. 성격: 순함, 경계심 있음, 겁이 많음, 사람을 좋아함."
+
+
+def test_golden_c1_has_dedupe_example():
+    assert "털색: 흰색. 성격: 겁많음, 경계, 사람을 좋아함." in text_version.golden_cards("C1")
