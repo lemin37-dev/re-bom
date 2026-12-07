@@ -300,7 +300,12 @@ def shelter_of(raw: dict[str, Any]) -> Shelter:
         name=raw.get("careNm"),
         tel=raw.get("careTel"),
         addr=addr,
-        sido=normalize_sido(raw["_careSido"] if "_careSido" in raw else addr),
+        sido=normalize_sido(
+            raw.get("_careSido") or addr
+            if raw.get("_careAddressConsistent") is True
+            or "_careSido" not in raw
+            else raw.get("_careSido")
+        ),
         sigungu=sigungu(addr),
         lat=raw.get("latitude") if raw.get("coordinate_status") == "range_valid" else None,
         lng=raw.get("longitude") if raw.get("coordinate_status") == "range_valid" else None,

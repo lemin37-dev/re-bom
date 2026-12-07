@@ -413,6 +413,8 @@ class DbRepository:
                 "CASE WHEN count(DISTINCT n.care_address) = 1 "
                 "AND count(DISTINCT to_jsonb(n)->>'care_sido') = 1 "
                 "THEN min(to_jsonb(n)->>'care_sido') END AS care_sido, "
+                "bool_and(n.care_address IS NOT NULL) "
+                "AND count(DISTINCT n.care_address) = 1 AS care_address_consistent, "
                 "bool_and(jsonb_exists(to_jsonb(n), 'care_sido')) AS care_sido_available, "
                 "count(*) FILTER (WHERE n.status_group = 'PROTECTING') AS protected "
                 f"FROM service_notice n WHERE {VISIBLE} "
@@ -425,6 +427,7 @@ class DbRepository:
                 "careTel": r["care_tel"],
                 "careAddr": r["care_address"],
                 **({"_careSido": r["care_sido"]} if r["care_sido_available"] else {}),
+                "_careAddressConsistent": r["care_address_consistent"],
             }, r["protected"]) for r in rows]
 
         rows = self._rows(
@@ -435,6 +438,8 @@ class DbRepository:
                 "CASE WHEN count(DISTINCT n.care_address) = 1 "
                 "AND count(DISTINCT to_jsonb(n)->>'care_sido') = 1 "
                 "THEN min(to_jsonb(n)->>'care_sido') END AS care_sido, "
+                "bool_and(n.care_address IS NOT NULL) "
+                "AND count(DISTINCT n.care_address) = 1 AS care_address_consistent, "
                 "bool_and(jsonb_exists(to_jsonb(n), 'care_sido')) AS care_sido_available, "
             "count(*) FILTER (WHERE n.status_group = 'PROTECTING') AS protected "
             f"FROM service_notice n WHERE {VISIBLE} "
@@ -456,6 +461,7 @@ class DbRepository:
                 "careTel": r["care_tel"],
                 "careAddr": r["care_address"],
                 **({"_careSido": r["care_sido"]} if r["care_sido_available"] else {}),
+                "_careAddressConsistent": r["care_address_consistent"],
                 "latitude": r["latitude"],
                 "longitude": r["longitude"],
                 "coordinate_status": r["coordinate_status"],
