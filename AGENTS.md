@@ -50,7 +50,7 @@
    - 파이프라인 층 표(Bronze·Silver·Gold)를 바꾸면 `docs/schema/{bronze,silver,gold}.dbml` 도 고치고 `pytest tests/test_pipeline_schema_doc.py` 로 확인한다.
    - DBML 이나 마이그레이션을 바꾸면 `python scripts/schema/build_schema_catalog.py` 로 `src/rebom/serving/ops_schema_catalog.json` 을 다시 만들어 같이 커밋한다(CI 가 `--check` 로 막는다).
    - dbdiagram.io 에서 내보낸 SQL 은 마이그레이션으로 쓰지 않는다(PostgreSQL ENUM 타입이 생기고 CHECK·인덱스가 빠짐).
-   - 마이그레이션 파일 안에 `BEGIN`/`COMMIT` 을 쓰지 않는다. 적용은 사람이 `python -m rebom.common.migrate apply` 로 하고, 도구가 파일마다 트랜잭션으로 묶어 `schema_migrations` 에 기록한다. AI 도구는 `status`·`apply --dry-run` 까지만 실행하고 적용 명령문을 적어 넘긴다.
+   - 마이그레이션 파일 안에 `BEGIN`/`COMMIT` 을 쓰지 않는다. 적용은 사람이 `python -m rebom.common.migrate apply --by <이름>` 으로 하고(--by 필수, 없거나 `User` 같은 자리채움 값이면 거부), 도구가 파일마다 트랜잭션으로 묶어 `schema_migrations` 에 기록한다. AI 도구는 `status`·`apply --dry-run` 까지만 실행하고 적용 명령문을 적어 넘긴다.
    - 스키마 버전 이름은 `docs/schema/rds.dbml` 머리 줄(`// 버전: 스키마 v0.1 = 마이그레이션 001~007.`)에 적는다. 새 마이그레이션을 추가하면 이 줄의 마지막 번호를 고치고, 이미 태그가 달린 이름이면 버전을 올린다(v0.1 → v0.2). develop 에 머지되면 `.github/workflows/schema-version.yml` 이 `schema-vX.Y` 태그를 자동으로 단다(사람이 손으로 달지 않는다). PR 에서도 같은 검사가 돈다.
 3. **DAG는 호출만**: `dags/` 에는 태스크 순서와 호출만 둔다. 실제 처리 로직은 `src/rebom/<역할>/` 함수로 만든다.
 4. **커밋하면 안 되는 파일**: `data/sample/` 을 제외한 `data/` 아래 파일, 모델 가중치(`*.pt`, `*.safetensors`, `*.onnx`), `*.parquet`, 로그.
