@@ -1,11 +1,11 @@
-﻿import os
+import os
 
 
 SHELTER_BUCKET = "rebom-data-559987919299"
 
 SHELTER_PREFIXES = {
     "test": "bench_tmp/b-storage-test/shelter-detail",
-    "prod": "shelter-detail",
+    "prod": "",
 }
 
 
