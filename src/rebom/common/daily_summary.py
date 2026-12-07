@@ -93,13 +93,16 @@ def latest_publish_run(s3, bucket: str, prefix: str = PUBLISH_PREFIX) -> str:
 
 def coverage(catalog, silver_env: str, gold_env: str, version: str = TEXT_EMBEDDING_VERSION) -> dict[str, int]:
     """Silver 보호중 공고 수와, 그중 활성 버전 글 벡터가 Gold 에 없는 수 (종류별).
-    12/4: @4(A4) 카드는 개 공고만 만든다(text_batch.card_species). 고양이·기타는 아직 대상이 아니라 벡터가 없는 게 정상이므로
-    경고(missing_vector)는 대상 종류만 세고, 종류별 수는 그대로 보인다."""
+    12/4: @4(A4) 카드는 개 공고만 만든다(text_batch.card_species). 대상이 아닌 종류는 벡터가 없는 게 정상이므로
+    경고(missing_vector)는 대상 종류만 세고, 종류별 수는 그대로 보인다.
+    12/7: @6 부터 고양이(C1)도 대상이다. 대상 종류는 그 버전의 등록 설정(species_templates)에서 읽는다."""
     from rebom.embedding.text_batch import card_species
     from pyiceberg.expressions import EqualTo
 
     from rebom.common.gold_catalog import TEXT_EMBEDDING_TABLE, get_gold_environment
     from rebom.storage.silver.environment_config import get_silver_environment
+
+    species = card_species_of(catalog, get_gold_environment(gold_env), version)
 
     notice = catalog.load_table(get_silver_environment(silver_env).notice_table)
     rows = notice.scan(row_filter=EqualTo("status_group", "PROTECTING"),
@@ -117,9 +120,20 @@ def coverage(catalog, silver_env: str, gold_env: str, version: str = TEXT_EMBEDD
         k[0] += 1
         if r["desertion_no"] not in vec:
             k[1] += 1
-            eligible_missing += bool(card_species(r))
+            eligible_missing += any(card_species(r, sp) for sp in species)
     return {"protecting": len(protecting), "missing_vector": eligible_missing, "closed_vector": len(vec - protecting),
             "by_kind": {kind: {"total": t, "missing": m} for kind, (t, m) in kinds.items()}}
+
+
+def card_species_of(catalog, env, version: str) -> tuple[str, ...]:
+    """글 임베딩 버전이 카드를 만드는 종류: 개(기본 템플릿) + 등록 설정 species_templates 의 종류 (@6: 개·고양이).
+    등록 기록을 못 찾으면 개만."""
+    from rebom.embedding import text_version
+
+    for r in text_version.registered(catalog, env):
+        if r["version"] == version:
+            return ("dog", *sorted(text_version.species_names(r["config"])))
+    return ("dog",)
 
 
 def pending_cards(s3, catalog, bucket: str, gold_env: str, version: str = TEXT_EMBEDDING_VERSION) -> dict[str, Any]:

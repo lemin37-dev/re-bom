@@ -313,3 +313,15 @@ def test_vector_missing_by_kind_warns_only_card_species():
     text = ds.build(facts(coverage=cov), now=NOW)
     assert "벡터 없음 개 0/15,456 · 고양이 2,838/2,838 · 기타 218/218" in text
     assert "• 글 벡터:" not in text
+
+
+def test_card_species_of_reads_species_templates(monkeypatch):
+    """12/7: @6 은 고양이 C1 도 만든다 → 고양이 벡터 없음도 경고 대상. @4 는 개만."""
+    from rebom.embedding import text_version
+    monkeypatch.setattr(text_version, "registered", lambda catalog, env: [
+        {"version": "text_embedding@4", "config": {"template_version": "A4"}},
+        {"version": "text_embedding@6", "config": {"template_version": "A4",
+                                                  "species_templates": {"cat": {"template_version": "C1"}}}}])
+    assert ds.card_species_of(None, None, "text_embedding@4") == ("dog",)
+    assert ds.card_species_of(None, None, "text_embedding@6") == ("dog", "cat")
+    assert ds.card_species_of(None, None, "text_embedding@9") == ("dog",)
