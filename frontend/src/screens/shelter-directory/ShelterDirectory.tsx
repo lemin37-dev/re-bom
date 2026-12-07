@@ -7,6 +7,7 @@ import { MascotState } from '@/components/mascot/MascotState'
 import { ApiError, fetchShelters } from '@/lib/api'
 import { DEFAULT_BASE, distanceKm, distanceLabel, groupByPlace, placeId, placeMarker, type Point, readMyLocation, apiShelterPoint } from '@/lib/shelter-map'
 import type { ShelterSummary } from '@/types/animal'
+import { searchShelters } from '@/lib/shelter-search'
 
 const LIST_STEP = 8
 const ALL = '전체 지역'
@@ -43,17 +44,7 @@ export function ShelterDirectory({ onFind, compact = false }: { onFind: (center:
   const base = mapBase ?? me ?? DEFAULT_BASE
   const filtered = useMemo(() => {
     const inRegion = (shelters ?? []).filter(s => (region === ALL || s.sido === region) && (district === ALL_DISTRICT || s.sigungu === district))
-    const normalize = (value: string) =>
-      value.normalize('NFKC').toLowerCase().replace(/\s+/g, '')
-
-    const tokens = keyword.trim().split(/\s+/).filter(Boolean).map(normalize)
-
-    const matched = inRegion.filter(s => {
-      const text = normalize(
-        [s.name, s.addr, s.sido, s.sigungu].filter(Boolean).join(' ')
-      )
-      return tokens.every(token => text.includes(token))
-    })
+    const matched = searchShelters(inRegion, keyword)
 
     const far = (s: ShelterSummary) => { const p = apiShelterPoint(s); return p ? distanceKm(base, p) : Infinity }
     return [...matched].sort((a, b) => far(a) - far(b))
