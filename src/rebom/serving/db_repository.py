@@ -37,6 +37,10 @@ NOTICE_FIELDS = (
 )
 _SELECT = ", ".join(f"n.{c}" for c in NOTICE_FIELDS)
 _SELECT += ", to_jsonb(n)->>'care_sido' AS care_sido, jsonb_exists(to_jsonb(n), 'care_sido') AS care_sido_available"
+# 공고의 시·도 단어: Silver care_sido, 없으면 보호소 주소 첫 단어 (serving/regions.py sido_of 와 같은 순서).
+# care_sido 칼럼(014)이 아직 없는 DB 도 있어 to_jsonb 로 읽는다
+SIDO_WORD = ("coalesce(nullif(to_jsonb(n)->>'care_sido', ''), "
+             "split_part(coalesce(n.care_address, ''), ' ', 1))")
 # 검색어를 찾는 칸 (sample 모드: specialMark·kindFullNm·colorCd·happenPlace·sfeSoci)
 _TEXT = "concat_ws(' ', n.special_mark, n.breed_full_name_raw, n.color_raw, n.happen_place, n.sfe_soci)"
 
@@ -149,10 +153,8 @@ def where(query: AnimalQuery, today: date) -> tuple[str, list[Any]]:
         cond.append("n.care_reg_no = ANY(%s)")
         args.append(list(shelter_list(query.shelter)))
     if query.regions:
-        words = regions.names_of(query.regions)
-        cond.append("(split_part(coalesce(n.care_address, ''), ' ', 1) = ANY(%s) "
-                    "OR split_part(coalesce(n.org_name, ''), ' ', 1) = ANY(%s))")
-        args += [words, words]
+        cond.append(f"{SIDO_WORD} = ANY(%s)")
+        args.append(regions.address_words(query.regions))
     if query.age_min is not None or query.age_max is not None:
         age = "greatest(0, %s - n.birth_year)"
         cond.append("n.birth_year IS NOT NULL")
@@ -490,14 +492,13 @@ class DbRepository:
         return {r["name"]: r["n"] for r in kinds}, {r["tag_code"]: r["n"] for r in similar}
 
     def region_counts(self, species: str) -> dict[str, int]:
-        rows = self._rows("SELECT split_part(coalesce(care_address, ''), ' ', 1) AS care, "
-                          "split_part(coalesce(org_name, ''), ' ', 1) AS org, count(*) AS n FROM service_notice "
-                          "WHERE status_group = 'PROTECTING' AND species_code = %s GROUP BY 1, 2",
+        rows = self._rows(f"SELECT {SIDO_WORD} AS word, count(*) AS n FROM service_notice n "
+                          "WHERE n.status_group = 'PROTECTING' AND n.species_code = %s GROUP BY 1",
                           [SPECIES_CODES[species]])
         counts: Counter[str] = Counter()
         for r in rows:
-            for s in regions.sido_of_notice(r["care"], r["org"]):
-                counts[s] += r["n"]
+            if sido := regions.sido_of(None, r["word"]):
+                counts[sido] += r["n"]
         return dict(counts)
 
     def tag_counts(self) -> dict[str, int]:

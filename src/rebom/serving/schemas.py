@@ -235,13 +235,13 @@ class BreedCatalog(_Model):
 
 
 class RegionOption(_Model):
-    name: str  # 짧은 시·도 이름 (serving/regions.py SIDO, 예: 충남). GET /animals?region= 에 그대로 쓴다
+    name: str  # 짧은 시·도 이름 (serving/regions.py SIDO, 예: 충남, 전남·광주). GET /animals?region= 에 그대로 쓴다
     count: int  # 이 시·도의 보호중 동물 수
 
 
 class RegionCatalog(_Model):
     species: str  # dog / cat
-    regions: list[RegionOption]  # 17개 시·도 전부, 목록 순서
+    regions: list[RegionOption]  # 16개 시·도 전부, 목록 순서
 
 
 class RewriteConditions(_Model):

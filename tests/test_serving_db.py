@@ -174,6 +174,17 @@ def test_region_short_name_and_counts(client):
     assert (counts["충남"], counts["서울"], counts["경기"]) == (1, 1, 0)  # 1004 는 종료라 세지 않는다
 
 
+def test_region_filter_uses_care_sido_first(client):
+    with psycopg.connect(DSN, autocommit=True) as c:
+        c.execute((MIGRATIONS / "014_service_notice_care_sido.sql").read_text(encoding="utf-8"))
+        c.execute("UPDATE service_notice SET care_address = '광주광역시 북구 1', care_sido = NULL WHERE desertion_no = '1002'")
+        c.execute("UPDATE service_notice SET care_sido = '경기도' WHERE desertion_no = '1001'")
+    assert ids(client.get("/animals", params={"region": "전남·광주"}).json()) == ["1002"]  # 옛 이름 주소도 읽는다
+    assert "1001" in ids(client.get("/animals", params={"region": "경기"}).json())  # 주소보다 care_sido 가 먼저
+    counts = {r["name"]: r["count"] for r in client.get("/regions", params={"species": "dog"}).json()["regions"]}
+    assert counts["전남·광주"] == 1 and counts["경기"] >= 1
+
+
 def test_color_sub_filter_keeps_unknown(client):
     with psycopg.connect(DSN, autocommit=True) as c:
         c.execute("UPDATE service_notice SET color_tag = ARRAY['갈색계열'] WHERE desertion_no = '1001'")

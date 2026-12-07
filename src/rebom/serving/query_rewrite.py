@@ -47,7 +47,7 @@ from rebom.tagging import breed_tags
 
 log = logging.getLogger(__name__)
 
-PROMPT_VERSION = "query-rewrite-v5"
+PROMPT_VERSION = "query-rewrite-v6"
 MODEL = "anthropic/claude-haiku-5.5"
 PROVIDER = "anthropic"
 EFFORT = None  # OpenRouter 가 Anthropic 에 effort 를 어떻게 넘기는지 실제 호출로 확인하기 전까지 보내지 않는다(모델 기본값)
@@ -132,10 +132,11 @@ SCHEMA = {
 }
 
 # 조건·부정문·넓히기·rest_text 규칙. 챗봇 의도 분류(chat/router.py chat-route-v1)도 같이 쓴다.
-# 나눠도 SYSTEM(query-rewrite-v5) 글자는 그대로다(tests/test_chat_router.py 가 해시로 확인)
+# 챗봇과 /query/rewrite 가 같은 글을 쓰는지 tests/test_chat_router.py 가 해시로 확인한다.
+# v6: 시·도가 보호소 데이터 기준 16개(전남·광주를 하나로)가 되어 regions 목록과 예시가 바뀌었다
 CONDITION_RULES = f"""조건 (문장에 분명히 적힌 것만. 짐작하지 않는다. 없으면 null 이나 빈 목록):
 - species: 강아지·개·견·멍멍이 → dog, 고양이·냥이·묘 → cat. 문장에 적힌 축종만. '[검색 탭: …]' 줄의 축종은 넣지 않는다
-- regions: 시·도 이름. 시·군·구가 나오면 그 시·도로 (예: 수원 → 경기, 해운대 → 부산)
+- regions: 시·도 이름. 시·군·구가 나오면 그 시·도로 (예: 수원 → 경기, 해운대 → 부산). 광주·전남·목포·여수는 전남·광주 하나
 - sex: 수컷·남자아이 → M, 암컷·여자아이 → F
 - neuter: 중성화된·중성화 완료 → Y, 중성화 안 된 → N
 - size: 사용자가 크기를 직접 말했을 때만. 소형·작은 → small, 중형 → medium, 대형·큰 → large. 고양이면 null.

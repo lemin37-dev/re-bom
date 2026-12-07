@@ -55,7 +55,7 @@ class AnimalQuery:
     similar: tuple[str, ...] = ()
     # 털색 계열(보조 필터). 계열이 하나라도 겹치면 통과, 털색 정보가 없는 아이는 남긴다
     colors: tuple[str, ...] = ()
-    # 짧은 시·도 이름(serving/regions.py SIDO). 보호소 주소·관할 기관 첫 단어가 그중 하나면 통과 (예: ("서울", "충남"))
+    # 짧은 시·도 이름(serving/regions.py SIDO). 공고의 시·도(care_sido, 없으면 보호소 주소)가 그중 하나면 통과 (예: ("서울", "충남"))
     regions: tuple[str, ...] = ()
     shelter: str | None = None  # 보호소 등록번호(careRegNo), 쉼표로 여러 개 (같은 건물에 시·군마다 따로 등록된 곳)
     q: str | None = None  # 띄어쓰기로 나눈 단어 중 하나라도 특징·품종·색상·발견 장소에 있으면 통과
@@ -136,7 +136,7 @@ class AnimalRepository(Protocol):
         ...
 
     def region_counts(self, species: str) -> dict[str, int]:
-        """보호중인 그 축종 아이의 시·도별 수 (serving/regions.py 이름). 한 공고가 두 시·도면 둘 다 센다. 지역 필터 목록용."""
+        """보호중인 그 축종 아이의 시·도별 수 (serving/regions.py 이름). 시·도를 못 읽는 공고는 빠진다. 지역 필터 목록용."""
         ...
 
     def tags_of(self, desertion_no: str) -> frozenset[str]: ...
@@ -202,7 +202,7 @@ def _matches(raw: dict[str, Any], query: AnimalQuery, today: date, tags: frozens
         return False
     if query.shelter and raw.get("careRegNo") not in shelter_list(query.shelter):
         return False
-    if query.regions and not regions.sido_of_notice(raw.get("careAddr"), raw.get("orgNm")) & set(query.regions):
+    if query.regions and regions.sido_of(raw.get("_careSido"), raw.get("careAddr")) not in {regions.short_name(r) for r in query.regions}:
         return False
     if query.age_min is not None or query.age_max is not None:
         age = age_years(raw.get("age"), today)
@@ -324,9 +324,9 @@ class SampleRepository:
         return dict(kinds), dict(similar)
 
     def region_counts(self, species: str) -> dict[str, int]:
-        return dict(Counter(s for r in self._rows
-                            if r.get("processState") == "보호중" and r.get("upKindCd") == SPECIES_CODES[species]
-                            for s in regions.sido_of_notice(r.get("careAddr"), r.get("orgNm"))))
+        found = (regions.sido_of(r.get("_careSido"), r.get("careAddr")) for r in self._rows
+                 if r.get("processState") == "보호중" and r.get("upKindCd") == SPECIES_CODES[species])
+        return dict(Counter(s for s in found if s))
 
     def tag_counts(self) -> dict[str, int]:
         """태그별 보호중 동물 수 (검색 화면은 보호중만 보여 준다)."""

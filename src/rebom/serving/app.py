@@ -74,8 +74,8 @@ def filters(
     with_similar: bool = Query(False, description="breed 의 강아지 62종을 사진으로 닮은 믹스견도 함께 남긴다"),
     color: str | None = Query(None, max_length=100, description="털색 계열, 쉼표로 여러 개 (흰색계열·검정계열·갈색계열·"
                               "노랑계열·회색계열·기타). 다른 털색인 아이는 빼고 털색 정보가 없는 아이는 남긴다"),
-    region: str | None = Query(None, max_length=100, description="시·도, 쉼표로 여러 개 (GET /regions 의 17개 이름, 예: 서울,충남). "
-                               "보호소 주소나 관할 기관의 첫 단어가 그 시·도면 남긴다(충남 → 충청남도). 목록 밖 이름은 422"),
+    region: str | None = Query(None, max_length=100, description="시·도, 쉼표로 여러 개 (GET /regions 의 16개 이름, 예: 서울,충남,전남·광주. 강원도·충청남도 같은 정식·옛 이름도 받는다). "
+                               "공고의 시·도(Silver care_sido, 없으면 보호소 주소)가 그 시·도면 남긴다(충남 → 충청남도). 목록 밖 이름은 422"),
     shelter: str | None = Query(None, max_length=600, description="보호소 등록번호(careRegNo), 쉼표로 여러 개"),
     q: str | None = Query(None, max_length=200, description="띄어쓰기로 나눈 단어 중 하나라도 포함"),
     age_min: int | None = Query(None, ge=0, le=40),
@@ -97,7 +97,8 @@ def filters(
     unknown_colors = [c for c in colors if c not in COLOR_GROUPS]
     if unknown_colors:
         raise HTTPException(status_code=422, detail=f"털색 계열이 아닙니다: {', '.join(unknown_colors)}")
-    unknown_regions = [r for r in sido_names if r not in regions.SIDO]
+    unknown_regions = [r for r in sido_names if not regions.short_name(r)]
+    sido_names = tuple(dict.fromkeys(regions.short_name(r) for r in sido_names if regions.short_name(r)))
     if unknown_regions:
         raise HTTPException(status_code=422, detail=f"시·도 이름이 아닙니다: {', '.join(unknown_regions)} (GET /regions)")
     try:

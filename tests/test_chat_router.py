@@ -10,8 +10,8 @@ from rebom.serving import query_rewrite as qr
 from rebom.serving.chat import router as rt
 from rebom.serving.query_rewrite import Conditions, Rewrite
 
-# query-rewrite-v5 SYSTEM 의 sha256. 조건 규칙을 CONDITION_RULES 로 나눌 때 한 글자도 바뀌지 않았는지 본다
-V5_SYSTEM_SHA256 = "e0b12d352177f68a9e59167a3c41af9bea22025691ede5efa896bf0492bff610"
+# query-rewrite-v6 SYSTEM 의 sha256. 글을 바꾸면 PROMPT_VERSION 도 올려야 해서 여기서 잡는다
+V6_SYSTEM_SHA256 = "f2a5c38a9202e3d83627d616a0dce909e8d9c182813998f230baa66864db0d22"
 PREV = Rewrite(Conditions(species="dog", regions=("서울",), size="medium"), "순한", "previous")
 
 
@@ -39,10 +39,10 @@ def answer(intent="search", reset=False, **kw):
     return base | kw
 
 
-def test_v5_system_prompt_is_byte_identical():
-    assert hashlib.sha256(qr.SYSTEM.encode("utf-8")).hexdigest() == V5_SYSTEM_SHA256
+def test_v6_system_prompt_is_byte_identical():
+    assert hashlib.sha256(qr.SYSTEM.encode("utf-8")).hexdigest() == V6_SYSTEM_SHA256
     assert qr.SYSTEM.endswith(qr.CONDITION_RULES) and rt.SYSTEM.endswith(qr.CONDITION_RULES)
-    assert qr.PROMPT_VERSION == "query-rewrite-v5"
+    assert qr.PROMPT_VERSION == "query-rewrite-v6"
 
 
 def test_schema_is_rewrite_schema_plus_intent_and_reset():
@@ -76,7 +76,7 @@ def test_merged_conditions_come_from_model_and_are_normalized():
     c = route.rewrite.conditions
     assert (c.species, c.regions, c.size, c.sex) == ("dog", ("서울",), "medium", "M")
     assert c.tags == ("ear.drop",)  # 목록 밖(뉴욕·cute)과 다른 축종 태그는 버림
-    assert route.llm.step == "route" and route.llm.prompt_version == "chat-route-v3" and route.llm.cost_usd == 0.001
+    assert route.llm.step == "route" and route.llm.prompt_version == "chat-route-v4" and route.llm.cost_usd == 0.001
 
 
 def test_reset_replaces_previous_conditions():
