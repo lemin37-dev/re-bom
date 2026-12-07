@@ -240,7 +240,7 @@ POST /chat
 ## 10. 끝났을 때 보고할 것
 
 - 브랜치별 바뀐 파일, 실행한 `pytest` 명령과 결과(실행 못 한 것은 그렇다고).
-- 사람이 실행할 명령문: `python -m rebom.common.migrate apply`(012), 보관 작업 등록.
+- 사람이 실행할 명령문: `python -m rebom.common.migrate apply --by <이름>`(012), 보관 작업 등록.
 - 제안 커밋 메시지·PR 제목(`feat(serve): …`, `feat(front): …`). PR 은 Draft, 대상 `develop`, merge commit.
 
 ---
