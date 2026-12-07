@@ -877,9 +877,13 @@
   {
    "filename": "015_chat_breed_intent.sql",
    "sha256": "b178413b31e83437e6ac21b1b3b115991b0b75e25279b297e090853426a171b4"
+  },
+  {
+   "filename": "016_service_shelter_gold.sql",
+   "sha256": "8d20da4caf1f1e8231bbb76d51c0a7dcf6bd1ef9e49cbe878ef35588b0e5224f"
   }
  ],
- "rds_version": "v0.8",
+ "rds_version": "v0.9",
  "refs": [
   {
    "color": "#7A3FC2",
@@ -5778,6 +5782,24 @@
      "notNull": true,
      "note": "RDS 반영 시각",
      "pk": false
+    },
+    {
+     "example": null,
+     "notNull": false,
+     "note": "Gold Iceberg ??? ID",
+     "pk": false
+    },
+    {
+     "example": null,
+     "notNull": false,
+     "note": "??? ??? ?? ?? ??",
+     "pk": false
+    },
+    {
+     "example": null,
+     "notNull": false,
+     "note": "?? ?? ?? ??",
+     "pk": false
     }
    ],
    "columns": [
@@ -5852,9 +5874,21 @@
     [
      "synced_at",
      "timestamptz"
+    ],
+    [
+     "gold_snapshot_id",
+     "bigint"
+    ],
+    [
+     "policy_version",
+     "text"
+    ],
+    [
+     "map_displayable",
+     "boolean"
     ]
    ],
-   "fingerprint": "81ac58ee247b24a70e49d859473d7988ebe0c701a9471f21fcfb3d344f68e55d",
+   "fingerprint": "69865f21d01b4c5e5c5b2d3837bc9257abe06dd1dc7c3338596f9300c1f1e878",
    "layer": "rds",
    "note": "Silver 보호소 상세정보의 서비스용 사본",
    "source": "docs/schema/rds.dbml"
@@ -6832,6 +6866,18 @@
      "notNull": true,
      "note": "반영 완료 시각",
      "pk": false
+    },
+    {
+     "example": null,
+     "notNull": false,
+     "note": "??? ??? Silver ??? ID",
+     "pk": false
+    },
+    {
+     "example": null,
+     "notNull": false,
+     "note": "??? ??? Gold ??? ID",
+     "pk": false
     }
    ],
    "columns": [
@@ -6858,9 +6904,17 @@
     [
      "applied_at",
      "timestamptz"
+    ],
+    [
+     "shelter_silver_snapshot_id",
+     "bigint"
+    ],
+    [
+     "shelter_gold_snapshot_id",
+     "bigint"
     ]
    ],
-   "fingerprint": "ed0c7cd1ba5c6a1b6ba3ed78dba187b93d9e27c353ad0ee6e62ff6ff4d2ce37b",
+   "fingerprint": "9779643a9ba6d033c41f108fb0b2be0cfdda889c5e22c4fb891f7daa1ad894ea",
    "group": "ops",
    "layer": "rds",
    "note": "동기화 경로별 마지막 반영 Silver 완료본 (워터마크 대신, 11/23 제안). 더 오래된 완료본은 반영 안 함. 순번 비교와 행 변경은 같은 트랜잭션 (표 자체가 제안)",
