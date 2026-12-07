@@ -38,6 +38,8 @@ from rebom.serving.schemas import (
     PlaceCount,
     PlaceList,
     QueryRewriteOut,
+    RegionCatalog,
+    RegionOption,
     RewriteChange,
     RewriteConditions,
     RankDebug,
@@ -48,7 +50,7 @@ from rebom.serving.schemas import (
     to_detail,
     to_summary,
 )
-from rebom.serving import breeds
+from rebom.serving import breeds, regions
 from rebom.serving.query_rewrite import QueryRewriter
 from rebom.serving.tags import catalog, parse_tags, tag_match
 
@@ -72,7 +74,8 @@ def filters(
     with_similar: bool = Query(False, description="breed 의 강아지 62종을 사진으로 닮은 믹스견도 함께 남긴다"),
     color: str | None = Query(None, max_length=100, description="털색 계열, 쉼표로 여러 개 (흰색계열·검정계열·갈색계열·"
                               "노랑계열·회색계열·기타). 다른 털색인 아이는 빼고 털색 정보가 없는 아이는 남긴다"),
-    region: str | None = Query(None, max_length=100, description="시·도 단어, 쉼표로 여러 개 (예: 서울,경기)"),
+    region: str | None = Query(None, max_length=100, description="시·도, 쉼표로 여러 개 (GET /regions 의 17개 이름, 예: 서울,충남). "
+                               "보호소 주소나 관할 기관의 첫 단어가 그 시·도면 남긴다(충남 → 충청남도). 목록 밖 이름은 422"),
     shelter: str | None = Query(None, max_length=600, description="보호소 등록번호(careRegNo), 쉼표로 여러 개"),
     q: str | None = Query(None, max_length=200, description="띄어쓰기로 나눈 단어 중 하나라도 포함"),
     age_min: int | None = Query(None, ge=0, le=40),
@@ -88,19 +91,22 @@ def filters(
     size: int = Query(20, ge=1, le=100),
     offset: int | None = Query(None, ge=0, description="시작 위치(0부터). 주면 page 대신 쓴다 (예: 첫 화면 20건 뒤 offset=20&size=8)"),
 ) -> AnimalQuery:
-    regions = tuple(t.strip() for t in (region or "").split(",") if t.strip())
+    sido_names = tuple(t.strip() for t in (region or "").split(",") if t.strip())
     breed_names = breeds.parse_names(breed)
     colors = tuple(t.strip() for t in (color or "").split(",") if t.strip())
     unknown_colors = [c for c in colors if c not in COLOR_GROUPS]
     if unknown_colors:
         raise HTTPException(status_code=422, detail=f"털색 계열이 아닙니다: {', '.join(unknown_colors)}")
+    unknown_regions = [r for r in sido_names if r not in regions.SIDO]
+    if unknown_regions:
+        raise HTTPException(status_code=422, detail=f"시·도 이름이 아닙니다: {', '.join(unknown_regions)} (GET /regions)")
     try:
         tag_groups = parse_tags(tags, species)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from None
     return AnimalQuery(
         species=species, state=state, sex=sex, neuter=neuter, breeds=breed_names,
-        similar=breeds.similar_of(breed_names) if with_similar else (), colors=colors, regions=regions, shelter=shelter, q=q,
+        similar=breeds.similar_of(breed_names) if with_similar else (), colors=colors, regions=sido_names, shelter=shelter, q=q,
         age_min=age_min, age_max=age_max, weight_min=weight_min, weight_lt=weight_lt,
         tags=tag_groups, sort=sort, page=page, size=size, offset=offset,
     )
@@ -289,6 +295,14 @@ def create_app(settings: Settings | None = None,
         r: AnimalRepository = Depends(repo),
     ) -> BreedCatalog:
         return BreedCatalog(**breeds.catalog(species, *r.breed_counts(species)))
+
+    @app.get("/regions", response_model=RegionCatalog, response_model_by_alias=True)
+    def list_regions(
+        species: Literal["dog", "cat"] = Query("dog", description="시·도별 보호중 마릿수를 볼 종"),
+        r: AnimalRepository = Depends(repo),
+    ) -> RegionCatalog:
+        counts = r.region_counts(species)
+        return RegionCatalog(species=species, regions=[RegionOption(name=n, count=counts.get(n, 0)) for n in regions.SIDO])
 
     @app.get("/shelters", response_model=ShelterList, response_model_by_alias=True)
     def list_shelters(r: AnimalRepository = Depends(repo)) -> ShelterList:

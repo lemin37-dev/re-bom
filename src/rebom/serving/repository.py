@@ -11,7 +11,8 @@ from typing import Any, Literal, Protocol, Sequence
 from rebom.common.config import DataMode, Settings
 from rebom.serving import breeds
 from rebom.storage.cleaning.color import parse_color_tags
-from rebom.serving.derive import age_years, sido, weight_kg
+from rebom.serving import regions
+from rebom.serving.derive import age_years, weight_kg
 from rebom.serving.tags import MATCH_RANK, TagGroups, count_tags, load_sample_tags, tag_match
 from rebom.tagging import breed_tags, tag_codes
 
@@ -54,7 +55,7 @@ class AnimalQuery:
     similar: tuple[str, ...] = ()
     # 털색 계열(보조 필터). 계열이 하나라도 겹치면 통과, 털색 정보가 없는 아이는 남긴다
     colors: tuple[str, ...] = ()
-    # 시·도 이름에 들어가는 단어 중 하나라도 맞으면 통과 (예: ("서울", "경기"))
+    # 짧은 시·도 이름(serving/regions.py SIDO). 보호소 주소·관할 기관 첫 단어가 그중 하나면 통과 (예: ("서울", "충남"))
     regions: tuple[str, ...] = ()
     shelter: str | None = None  # 보호소 등록번호(careRegNo), 쉼표로 여러 개 (같은 건물에 시·군마다 따로 등록된 곳)
     q: str | None = None  # 띄어쓰기로 나눈 단어 중 하나라도 특징·품종·색상·발견 장소에 있으면 통과
@@ -134,6 +135,10 @@ class AnimalRepository(Protocol):
         """보호중인 아이 기준 (공고 품종 원문별 수, 믹스견의 사진 품종 태그 코드별 수). 품종 필터 목록용."""
         ...
 
+    def region_counts(self, species: str) -> dict[str, int]:
+        """보호중인 그 축종 아이의 시·도별 수 (serving/regions.py 이름). 한 공고가 두 시·도면 둘 다 센다. 지역 필터 목록용."""
+        ...
+
     def tags_of(self, desertion_no: str) -> frozenset[str]: ...
 
     def tag_rows(self, nos: Sequence[str]) -> dict[str, list[TagRow]]:
@@ -197,10 +202,8 @@ def _matches(raw: dict[str, Any], query: AnimalQuery, today: date, tags: frozens
         return False
     if query.shelter and raw.get("careRegNo") not in shelter_list(query.shelter):
         return False
-    if query.regions:
-        names = f"{sido(raw.get('careAddr')) or ''} {sido(raw.get('orgNm')) or ''}"
-        if not any(token in names for token in query.regions):
-            return False
+    if query.regions and not regions.sido_of_notice(raw.get("careAddr"), raw.get("orgNm")) & set(query.regions):
+        return False
     if query.age_min is not None or query.age_max is not None:
         age = age_years(raw.get("age"), today)
         if age is None:
@@ -319,6 +322,11 @@ class SampleRepository:
         similar = Counter(c for r in rows if breeds.is_mix(r.get("kindCd"), r.get("kindNm"))
                           for c in self.tags_of(r["desertionNo"]) if c.startswith("breed."))
         return dict(kinds), dict(similar)
+
+    def region_counts(self, species: str) -> dict[str, int]:
+        return dict(Counter(s for r in self._rows
+                            if r.get("processState") == "보호중" and r.get("upKindCd") == SPECIES_CODES[species]
+                            for s in regions.sido_of_notice(r.get("careAddr"), r.get("orgNm"))))
 
     def tag_counts(self) -> dict[str, int]:
         """태그별 보호중 동물 수 (검색 화면은 보호중만 보여 준다)."""

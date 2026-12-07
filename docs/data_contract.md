@@ -739,13 +739,15 @@ python -m rebom.serving.sync activate --version text_embedding@4 --by <이름> -
 - **화면**: `frontend/` 의 `/ops` (`src/screens/ops/`). 서비스 화면 틀 없이 그리고 메뉴에 넣지 않는다. 탭1 수집·처리 현황(수집 상태, 카드, 단계 띠, 실패 원인 → 건별 → 증거, 공고 하나 추적, 최근 실행 추이), 탭2 테이블 흐름(`/ops/erd`)·스키마 비교·마이그레이션. 원인 코드·단계 설명은 DBML Enum(`ops_reason_code`) note 를 그대로 쓴다. 로그인 쿠키를 보내려고 요청마다 `credentials: 'include'`, 로컬 개발(웹 3000 → API 8000)을 위해 API CORS 는 `allow_credentials` 를 켠다(허용 주소는 `REBOM_CORS_ORIGINS` 목록만).
 - **아직 안 하는 것**: Gold 건별 실패·모델 추적(작업·버전·비용, API 이미지에 Iceberg 읽기 없음).
 
-### 16.5 검색 API 품종·중성화 필터 [2026-12-01, 11/30 작업 지시서 작업 1]
+### 16.5 검색 API 품종·중성화·지역 필터 [2026-12-01, 11/30 작업 지시서 작업 1]
 
 메인 필터라 조건에 안 맞는 아이는 결과에서 뺀다(`serving/breeds.py`).
 
 - **품종** `GET /animals?breed=푸들,말티즈`: 공고 품종(`service_notice.breed_name_raw`)이 그 계열인 아이. 강아지는 사진 품종 후보와 같은 62종이고, 한 종이 여러 원문을 묶는다(예: 푸들 = 푸들·토이 푸들·미니어쳐 푸들…, `tagging/data/breed_candidates_3y.json` 의 `kindNm`). 62종에 없는 이름(고양이 품종)은 원문과 그대로 맞춘다.
 - **닮은 믹스견도 함께** `&with_similar=true`: 고른 강아지 62종마다 믹스견(`is_mix`)이고 사진 품종 태그 `breed.<품종>`(닮은 품종 강 신호, `searchable`)이 붙은 아이도 남긴다. 유사품종을 따로 고르는 목록은 없다. 필터 창은 품종을 고른 뒤 체크로 켜고(기본 끔), 자연어 검색(Query Rewrite)은 '같은·처럼·닮은'이 붙은 품종(breed_mode similar)일 때 켠다[2026-12-01 결정, v2]. 고양이는 사진 품종 태그가 없어 영향이 없다.
 - **중성화** `GET /animals?neuter=Y|N`: `service_notice.neuter_code`. 모름(`U`)은 고를 수 없다.
+- **지역** `GET /animals?region=서울,충남` [2026-12-07]: 짧은 시·도 이름 17개(`serving/regions.py` `SIDO`, 챗봇·질의 리라이트와 같은 목록)만 받고 밖이면 422. 보호소 주소(`care_address`)나 관할 기관(`org_name`)의 첫 단어가 그 시·도의 이름(`SIDO_WORDS`, 예: 충남 = 충청남도·충남, 전북 = 전라북도·전북특별자치도·전북)과 **똑같으면** 남긴다. 전남광주통합특별시는 전남·광주 둘 다다. 전에는 첫 단어에 글자가 들어 있는지로 맞춰서 '충남'이 '충청남도'에 걸리지 않았다(챗봇의 충남·전북·경남 등이 0건). 새 주소 표기는 `tests/test_regions.py` 가 샘플로 잡는다.
+- **지역 목록** `GET /regions?species=dog|cat`: 17개 시·도를 위 순서대로, 시·도마다 그 축종의 보호중 아이 수 `count`(한 공고가 두 시·도면 둘 다 센다). 검색 화면의 지역 선택이 이 목록을 쓴다.
 - **목록** `GET /breeds?species=dog|cat`: 품종마다 보호중인 아이 수 `count` 와 닮은 보호중 믹스견 수 `similarCount`. 강아지는 62종 빈도순, 고양이는 보호중 공고 품종 원문을 많은 순(`similarCount` 0).
 - 닮은 품종은 필터 안에서만 쓰고 상세 화면에는 보이지 않는다(지시서 7-4).
 

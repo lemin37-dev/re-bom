@@ -165,6 +165,15 @@ def test_breed_similar_and_neuter(client):
     assert (poodle["count"], poodle["similarCount"]) == (1, 1)
 
 
+def test_region_short_name_and_counts(client):
+    with psycopg.connect(DSN, autocommit=True) as c:
+        c.execute("UPDATE service_notice SET care_address = '충청남도 천안시 1', org_name = '충청남도 천안시' "
+                  "WHERE desertion_no = '1002'")
+    assert ids(client.get("/animals", params={"region": "충남"}).json()) == ["1002"]
+    counts = {r["name"]: r["count"] for r in client.get("/regions", params={"species": "dog"}).json()["regions"]}
+    assert (counts["충남"], counts["서울"], counts["경기"]) == (1, 1, 0)  # 1004 는 종료라 세지 않는다
+
+
 def test_color_sub_filter_keeps_unknown(client):
     with psycopg.connect(DSN, autocommit=True) as c:
         c.execute("UPDATE service_notice SET color_tag = ARRAY['갈색계열'] WHERE desertion_no = '1001'")

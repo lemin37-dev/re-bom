@@ -14,7 +14,7 @@ from dataclasses import dataclass
 from typing import Literal
 
 from rebom.embedding.text_card import PHONE
-from rebom.serving import breeds
+from rebom.serving import breeds, regions
 from rebom.serving.query_rewrite import Conditions
 from rebom.serving.repository import TagRow
 from rebom.serving.schemas import AnimalDetail
@@ -39,9 +39,6 @@ EvidenceSet = dict[str, Evidence]
 SEX = {"M": "수컷", "F": "암컷"}
 NEUTER = {"Y": "중성화함", "N": "중성화 안 함"}
 SIZE = {"small": "소형(10kg 미만)", "medium": "중형(10~25kg)", "large": "대형(25kg 이상)"}
-# 조건의 시·도 단어 → 주소 첫 단어가 시작할 수 있는 이름 (예: 충북 → 충청북도, 전북 → 전북특별자치도·전라북도)
-SIDO_NAMES = {"충북": ("충북", "충청북"), "충남": ("충남", "충청남"), "전북": ("전북", "전라북"), "전남": ("전남", "전라남"),
-              "경북": ("경북", "경상북"), "경남": ("경남", "경상남")}
 
 
 def mask(text: str | None) -> str | None:
@@ -117,8 +114,8 @@ def match_evidence(d: AnimalDetail, rows: Sequence[TagRow], cond: Conditions, pr
 
     if cond.regions:
         addr = d.shelter.addr or d.org_name or ""
-        sido = addr.split()[0] if addr.split() else ""
-        put("region", "·".join(cond.regions), addr, any(sido.startswith(SIDO_NAMES.get(r, (r,))) for r in cond.regions))
+        put("region", "·".join(cond.regions), addr,
+            bool(regions.sido_of_notice(d.shelter.addr, d.org_name) & set(cond.regions)))
     if cond.sex:
         put("sex", SEX[cond.sex], SEX.get(d.sex or ""), d.sex == cond.sex)
     if cond.neuter:

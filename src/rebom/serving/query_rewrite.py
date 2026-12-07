@@ -41,6 +41,7 @@ from collections.abc import Callable, Collection
 from dataclasses import dataclass, field
 
 from rebom.common.openrouter import ChatRequest, ChatResult, OpenRouterClient, OpenRouterError
+from rebom.serving.regions import SIDO
 from rebom.serving.tags import TAG_SETS
 from rebom.tagging import breed_tags
 
@@ -56,8 +57,6 @@ KEY_ENV = "OPENROUTER_KEY_QUERY_REWRITE"
 APP_NAME = "rebom-query-rewrite"
 TIMEOUT_SEC = 8.0
 
-SIDO = ("서울", "경기", "인천", "강원", "충북", "충남", "대전", "세종", "전북", "전남", "광주",
-        "경북", "경남", "부산", "대구", "울산", "제주")
 SIZES = ("small", "medium", "large")  # 소형 10kg 미만 · 중형 10~25kg · 대형 25kg 이상 (serving/derive.py size)
 COLOR_GROUPS = ("흰색계열", "검정계열", "갈색계열", "노랑계열", "회색계열", "기타")
 DOG_TAGS = tuple(code for c in TAG_SETS["dog"] for code in c.codes)
