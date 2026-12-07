@@ -35,3 +35,22 @@ def normalize_sido(address: str | None) -> str | None:
     region = SIDO_ALIASES.get(parts[0], parts[0])
 
     return region if region in VALID_SIDOS else None
+
+def region_search_token(token: str) -> str:
+    token = token.strip()
+
+    if token in (
+        "\uac15\uc6d0",
+        "\uac15\uc6d0\ub3c4",
+        "\uac15\uc6d0\ud2b9\ubcc4\uc790\uce58\ub3c4",
+    ):
+        return "\uac15\uc6d0"
+
+    if token in (
+        "\uc804\ubd81",
+        "\uc804\ub77c\ubd81\ub3c4",
+        "\uc804\ubd81\ud2b9\ubcc4\uc790\uce58\ub3c4",
+    ):
+        return "\uc804\ubd81"
+
+    return token

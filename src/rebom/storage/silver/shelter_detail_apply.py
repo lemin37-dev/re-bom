@@ -31,11 +31,15 @@ SCHEMA = pa.schema([
 ])
 
 
-def validate_detail_table(table):
-    if ".".join(table.name()) != TEST_TABLE:
+def validate_detail_table(table, environment="test"):
+    config = get_silver_environment(environment)
+    expected_table = config.shelter_detail_table
+    expected_location = config.auxiliary_table_location(expected_table)
+
+    if ".".join(table.name()) != expected_table:
         raise RuntimeError("DETAIL_TABLE_NAME_MISMATCH")
 
-    if table.location().rstrip("/") != TEST_LOCATION.rstrip("/"):
+    if table.location().rstrip("/") != expected_location.rstrip("/"):
         raise RuntimeError("DETAIL_TABLE_LOCATION_MISMATCH")
 
     if not table.schema().as_arrow().equals(
@@ -44,8 +48,10 @@ def validate_detail_table(table):
         raise RuntimeError("DETAIL_SCHEMA_MISMATCH")
 
 
-def apply_shelter_detail_delta(table, delta_rows, apply=False):
-    validate_detail_table(table)
+def apply_shelter_detail_delta(
+    table, delta_rows, apply=False, *, environment="test"
+):
+    validate_detail_table(table, environment=environment)
 
     arrow = prepare_arrow(
         delta_rows,

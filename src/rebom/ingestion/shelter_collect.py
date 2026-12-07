@@ -7,6 +7,7 @@ from pathlib import Path
 
 from rebom.ingestion.shelter_api import collect_shelters
 from rebom.ingestion.storage import make_store
+from rebom.ingestion.shelter_environment import validate_shelter_environment
 
 
 KST = timezone(timedelta(hours=9))
@@ -63,18 +64,14 @@ def save_collection(store, rows, metadata, run_id, dt):
 
 
 def main():
-    import os
-
-    if os.environ.get("REBOM_S3_BUCKET") != "rebom-data-559987919299":
-        raise RuntimeError("SHELTER_TEST_BUCKET_REQUIRED")
-
-    if os.environ.get("REBOM_S3_PREFIX") != "bench_tmp/b-storage-test/shelter-detail":
-        raise RuntimeError("SHELTER_TEST_PREFIX_REQUIRED")
     import argparse
 
     parser = argparse.ArgumentParser()
+    parser.add_argument("--environment", choices=["test", "prod"], default="test")
     parser.add_argument("--apply", action="store_true")
     args = parser.parse_args()
+
+    validate_shelter_environment(args.environment)
 
     rows, metadata = collect_shelters()
 

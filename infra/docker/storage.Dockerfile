@@ -24,6 +24,7 @@ COPY scripts/storage/rebom_auto_process_photo_manifests.py /app/scripts/storage/
 COPY scripts/storage/rebom_publish_silver_gold.py /app/scripts/storage/rebom_publish_silver_gold.py
 COPY scripts/storage/rebom_run_silver_shelter.py /app/scripts/storage/rebom_run_silver_shelter.py
 COPY scripts/storage/rebom_run_shelter_detail_test.py /app/scripts/storage/rebom_run_shelter_detail_test.py
+COPY scripts/storage/rebom_run_shelter_gold.py /app/scripts/storage/rebom_run_shelter_gold.py
 
 WORKDIR /app
 USER 10002

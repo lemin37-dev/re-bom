@@ -5,6 +5,8 @@ from uuid import uuid4
 
 from botocore.exceptions import ClientError
 
+from rebom.storage.silver.environment_config import get_silver_environment
+
 
 TEST_BUCKET = "rebom-data-559987919299"
 
@@ -14,7 +16,10 @@ TEST_LOCK_KEY = (
 
 
 @contextmanager
-def shelter_detail_writer_lock(s3, bucket, run_id):
+def shelter_detail_writer_lock(s3, bucket, run_id, *, environment="test"):
+    config = get_silver_environment(environment)
+    lock_key = config.shelter_detail_lock_key
+
     if bucket != TEST_BUCKET:
         raise RuntimeError("DETAIL_BUCKET_MISMATCH")
 
@@ -27,7 +32,7 @@ def shelter_detail_writer_lock(s3, bucket, run_id):
     try:
         response = s3.put_object(
             Bucket=bucket,
-            Key=TEST_LOCK_KEY,
+            Key=lock_key,
             Body=json.dumps(record).encode("utf-8"),
             ContentType="application/json",
             IfNoneMatch="*",
@@ -58,7 +63,7 @@ def shelter_detail_writer_lock(s3, bucket, run_id):
     finally:
         s3.delete_object(
             Bucket=bucket,
-            Key=TEST_LOCK_KEY,
+            Key=lock_key,
             IfMatch=etag,
         )
 
