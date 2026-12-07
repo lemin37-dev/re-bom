@@ -61,7 +61,7 @@ def test_answer_keeps_raw_and_llm_record():
     chat = fake(raw)
     out = an.Answerer(chat).answer("notice", "성별이 뭐예요?", EV)
     assert out.fallback is None and out.raw == raw and out.dropped == 0 and out.suggestion_ids == ("notice.health",)
-    assert out.llm.step == "answer" and out.llm.prompt_version == "chat-answer-v6" and out.llm.prompt_tokens == 100
+    assert out.llm.step == "answer" and out.llm.prompt_version == "chat-answer-v7" and out.llm.prompt_tokens == 100
     prompt = chat.calls[0].prompt
     assert prompt.endswith("사용자 말: 성별이 뭐예요?") and "notice.sex [공고]: 수컷" in prompt and "tag.ear.drop" not in prompt
     assert chat.calls[0].body()["response_format"]["json_schema"]["strict"] is True
@@ -111,9 +111,23 @@ def test_ai_evidence_is_kept_out_of_the_answer():
         {"text": "AI 가 정리한 것으로는 수컷이에요.", "evidence": ["notice.sex"]},
         {"text": "공고에 수컷이라고 적혀 있어요.", "evidence": ["notice.sex"]}]}
     chat = fake(raw)
-    out = an.Answerer(chat).answer("notice", "성격 어때?", ev, dropped=("털이 안 날리는",))
+    out = an.Answerer(chat).answer("notice", "성격 어때?", ev, traits=("털이 안 날리는",))
     assert [(s.text, s.label) for s in out.sentences] == [("공고에 수컷이라고 적혀 있어요.", "공고")]
     assert out.dropped == 2
     prompt = chat.calls[-1].prompt
-    assert "AI 판단" not in prompt and "검색에서 뺀 말: 털이 안 날리는" in prompt
+    assert "AI 판단" not in prompt and "확인할 특성: 털이 안 날리는" in prompt
     assert prompt.index("근거 목록:") < prompt.index("사용자 말:") and prompt.endswith("사용자 말: 성격 어때?")
+
+
+def test_trait_counts_as_confirmed_only_with_notice_evidence():
+    """확인할 특성은 물은 특성이고, 근거가 이번 근거 목록의 공고 칸일 때만 확인된 것으로 본다."""
+    ev = {**EV, "a2.notice.special_mark": Evidence("a2.notice.special_mark", "입질 없음, 사람 좋아함", "공고")}
+    raw = {"suggestion_ids": [], "sentences": [
+        {"text": "2번 아이 공고에 입질이 없다고 적혀 있어요.", "evidence": ["a2.notice.special_mark"]}],
+        "traits": [{"trait": "입질 없는", "evidence": ["a2.notice.special_mark"]},
+                   {"trait": "털이 안 날리는", "evidence": ["a1.rank.similarity"]},  # 공고 칸이 아님
+                   {"trait": "짖음이 적은", "evidence": ["a3.notice.special_mark"]},  # 근거 목록에 없음
+                   {"trait": "안 물은 특성", "evidence": ["a2.notice.special_mark"]}]}
+    out = an.Answerer(fake(raw)).answer("search", "입질 없고 털 안 날리고 짖음 적은 애", ev,
+                                        traits=("입질 없는", "털이 안 날리는", "짖음이 적은"))
+    assert out.traits == ("입질 없는",)

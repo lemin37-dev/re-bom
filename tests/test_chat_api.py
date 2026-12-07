@@ -42,8 +42,8 @@ class RouteFake:
 class AnswerFake:
     """근거 목록의 첫 ID 를 다는 문장 하나 + 없는 ID 를 다는 문장 하나를 낸다."""
 
-    def __init__(self, cite: str | None = None):
-        self.cite, self.requests = cite, []
+    def __init__(self, cite: str | None = None, traits: list | None = None):
+        self.cite, self.traits, self.requests = cite, traits or [], []
 
     def __call__(self, req):
         self.requests.append(req)
@@ -51,7 +51,7 @@ class AnswerFake:
         first = self.cite or ids[0]
         return result({"sentences": [{"text": "근거 있는 문장이에요.", "evidence": [first]},
                                      {"text": "지어낸 문장이에요.", "evidence": ["notice.made_up"]}],
-                       "suggestion_ids": ["explain.why", "nope", "search.similar"]})
+                       "traits": self.traits, "suggestion_ids": ["explain.why", "nope", "search.similar"]})
 
     def evidence(self, n: int = -1) -> dict[str, str]:
         text = self.requests[n].prompt.split("근거 목록:\n", 1)[1].split("\n\n", 1)[0]
@@ -259,25 +259,64 @@ def test_ungrounded_answer_still_applies_changed_filters(app):
     assert out["fallback"] == "no_evidence" and out["conditions"]["regions"] == ["인천"] and out["animals"]
 
 
-def test_only_unsupported_skips_search_and_answer(app):
-    left = {"species": None, "regions": [], "sex": None, "neuter": None, "size": None, "breed": None,
-            "breeds": [], "breedMode": None, "exclude": [], "colors": [], "tags": []}
-    # species 가 직전(null)과 달라도 검색 결과는 같으므로 같은 조건으로 본다
-    route = RouteFake(route_answer(species="dog", rest_text="순하고 얌전한", unsupported=["털이 안 날리는"]))
+def test_unconfirmed_trait_is_searched_and_offers_cards(app):
+    # 공고에 없을지 모르는 말도 빼지 않고 찾는다. 보여 준 카드에서 확인하지 못하면 그렇다고 밝히고 카드 둘을 먼저 낸다
+    route = RouteFake(route_answer(species="dog", rest_text="순한 털이 안 날리는", traits=["털이 안 날리는"],
+                                   proxies=[{"trait": "털이 안 날리는", "tag": "fur.short"}]))
     answer = AnswerFake()
     client = wire(app, route, answer)
-    out = client.post("/chat", json=body(uuid.uuid4(), "털이 안날리는 아이였으면 해", conditions=left,
-                                         restText="순하고 얌전한")).json()
-    assert answer.requests == [] and out["animals"] == [] and out["restText"] == "순하고 얌전한"
-    assert out["fallback"] == "no_evidence"
-    assert out["sentences"] == [{"text": "'털이 안 날리는' 같은 내용은 공고에 없어서 검색 조건은 그대로 두었어요. "
-                                         "보호소에 확인해 보세요.", "evidence": [], "label": "공고"}]
+    out = client.post("/chat", json=body(uuid.uuid4(), "순하고 털이 안날리는 아이였으면 해")).json()
+    assert out["restText"] == "순한 털이 안 날리는" and out["animals"]
+    assert "확인할 특성: 털이 안 날리는" in answer.requests[0].prompt
+    assert out["sentences"][-1] == {
+        "text": f"'털이 안 날리는' 같은 내용은 보여 드린 {len(out['animals'])}마리 공고에서 찾지 못했어요. 목록은 공고 글이 "
+                "그 말과 비슷한 순서일 뿐이라 그런 아이라는 뜻은 아니에요. 보호소에 확인해 보세요.",
+        "evidence": [], "label": "검색 유사도"}
+    assert [c["id"] for c in out["suggestions"][:2]] == ["search.proxy.fur.short|털이 안 날리는", "search.drop.털이 안 날리는"]
+    assert out["suggestions"][0]["label"] == "짧은 털(사진)으로 바꿔 찾기"
 
 
-def test_unsupported_with_new_filter_searches_and_says_what_was_dropped(app):
-    route = RouteFake(route_answer(regions=["인천"], unsupported=["털이 안 날리는"]))
+def test_confirmed_trait_needs_no_note_or_cards(app):
+    route = RouteFake(route_answer(species="dog", rest_text="순한", traits=["순한"]))
+    first = {}
+
+    class Cite(AnswerFake):
+        def __call__(self, req):
+            ids = [i for i in self.evidence_ids(req) if ".notice." in i]
+            first["id"] = ids[0]
+            self.traits = [{"trait": "순한", "evidence": [ids[0]]}]
+            self.cite = ids[0]
+            return super().__call__(req)
+
+        @staticmethod
+        def evidence_ids(req):
+            text = req.prompt.split("근거 목록:\n", 1)[1].split("\n\n", 1)[0]
+            return [line.split(" [", 1)[0] for line in text.splitlines()]
+
+    out = wire(app, route, Cite()).post("/chat", json=body(uuid.uuid4(), "순한 애")).json()
+    assert [s["evidence"] for s in out["sentences"]] == [[first["id"]]]
+    assert not any(c["id"].startswith(("search.drop.", "search.proxy.")) for c in out["suggestions"])
+
+
+def test_drop_card_removes_the_phrase_without_routing(app):
+    route = RouteFake(route_answer())
     client = wire(app, route, AnswerFake())
-    out = client.post("/chat", json=body(uuid.uuid4(), "인천에 털 안 날리는 애")).json()
-    assert out["conditions"]["regions"] == ["인천"] and out["animals"]
-    assert out["sentences"][0]["text"] == "'털이 안 날리는' 같은 내용은 공고에 없어서 검색에서 빼고 찾았어요."
-    assert out["sentences"][1]["evidence"]
+    left = {"species": "dog", "regions": ["인천"], "sex": None, "neuter": None, "size": None, "breed": None,
+            "breeds": [], "breedMode": None, "exclude": [], "colors": [], "tags": []}
+    out = client.post("/chat", json=body(uuid.uuid4(), "'털이 안 날리는' 은 빼고 찾아 주세요", conditions=left,
+                                         restText="순한 털이 안 날리는",
+                                         suggestionId="search.drop.털이 안 날리는")).json()
+    assert route.requests == [] and out["restText"] == "순한" and out["conditions"]["regions"] == ["인천"]
+
+
+def test_proxy_card_adds_this_species_tag_and_removes_the_phrase(app):
+    route = RouteFake(route_answer())
+    client = wire(app, route, AnswerFake())
+    left = {"species": None, "regions": [], "sex": None, "neuter": None, "size": None, "breed": None,
+            "breeds": [], "breedMode": None, "exclude": [], "colors": [], "tags": []}
+    out = client.post("/chat", json=body(uuid.uuid4(), "바꿔 찾기", conditions=left, restText="털이 안 날리는",
+                                         suggestionId="search.proxy.fur.short|털이 안 날리는")).json()
+    assert route.requests == [] and out["restText"] == "" and out["conditions"]["tags"] == ["fur.short"]
+    out = client.post("/chat", json=body(uuid.uuid4(), "바꿔 찾기", conditions=left, restText="털이 안 날리는",
+                                         suggestionId="search.proxy.cat_fur.short|털이 안 날리는")).json()
+    assert out["conditions"]["tags"] == []  # 강아지 탭에서 고양이 태그는 더하지 않는다

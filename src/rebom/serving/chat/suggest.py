@@ -67,6 +67,42 @@ def breed_like_of(suggestion_id: str | None) -> str | None:
     return None
 
 
+# 공고에서 확인하지 못한 특성(router traits) 뒤에 붙는 카드 두 가지. 특성 구절을 ID 에 담는다(ChatIn.suggestion_id 40자 안).
+# 누르면 api.run_turn 이 LLM 없이 지금 왼쪽 목록 조건에서 그 구절을 남은 문장에서 빼고(필요하면 태그를 더해) 다시 찾는다.
+# - search.drop.<구절>          '그 말 빼고 찾기'
+# - search.proxy.<태그>|<구절>   '비슷한 조건(사진 태그)으로 바꿔 찾기'. 태그가 그 특성을 보장한다는 뜻이 아님을 문구에 둔다
+DROP_PREFIX = "search.drop."
+PROXY_PREFIX = "search.proxy."
+ID_MAX = 40
+
+
+def trait_drop(trait: str) -> Suggestion | None:
+    s = Suggestion(f"{DROP_PREFIX}{trait}", f"'{trait}' 빼고 찾기", f"'{trait}' 은 빼고 찾아 주세요")
+    return s if len(s.id) <= ID_MAX else None
+
+
+def trait_proxy(trait: str, tag: str, tag_label: str) -> Suggestion | None:
+    s = Suggestion(f"{PROXY_PREFIX}{tag}|{trait}", f"{tag_label}(사진)으로 바꿔 찾기",
+                   f"'{trait}' 대신 사진이 {tag_label}인 아이로 찾아 주세요")
+    return s if len(s.id) <= ID_MAX else None
+
+
+def drop_of(suggestion_id: str | None) -> str | None:
+    """'search.drop.털이 안 날리는' → '털이 안 날리는'. 다른 카드면 None."""
+    if suggestion_id and suggestion_id.startswith(DROP_PREFIX):
+        return suggestion_id[len(DROP_PREFIX):].strip() or None
+    return None
+
+
+def proxy_of(suggestion_id: str | None) -> tuple[str, str] | None:
+    """'search.proxy.fur.short|털이 안 날리는' → ('fur.short', '털이 안 날리는'). 다른 카드면 None."""
+    if suggestion_id and suggestion_id.startswith(PROXY_PREFIX):
+        tag, _, trait = suggestion_id[len(PROXY_PREFIX):].partition("|")
+        if tag and trait.strip():
+            return tag, trait.strip()
+    return None
+
+
 def pick(ids: Iterable[str] | None, *, focus: bool, shown: bool, empty: bool = False) -> tuple[Suggestion, ...]:
     """ids 가 None 이면(고정 문구 답) 지금 쓸 수 있는 카드를 표 순서대로 채운다.
     empty: 검색 결과가 0마리. 모델이 고르지 않아도 '조건 넓히기'를 맨 앞에 둔다."""
