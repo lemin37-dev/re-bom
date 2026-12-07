@@ -11,6 +11,7 @@ from typing import Any, Literal, Protocol, Sequence
 from rebom.common.config import DataMode, Settings
 from rebom.serving import breeds
 from rebom.storage.cleaning.color import parse_color_tags
+from rebom.storage.cleaning.region import region_search_token
 from rebom.serving.derive import age_years, sido, weight_kg
 from rebom.serving.tags import MATCH_RANK, TagGroups, count_tags, load_sample_tags, tag_match
 from rebom.tagging import breed_tags, tag_codes
@@ -198,8 +199,15 @@ def _matches(raw: dict[str, Any], query: AnimalQuery, today: date, tags: frozens
     if query.shelter and raw.get("careRegNo") not in shelter_list(query.shelter):
         return False
     if query.regions:
-        names = f"{sido(raw.get('careAddr')) or ''} {sido(raw.get('orgNm')) or ''}"
-        if not any(token in names for token in query.regions):
+        names = (
+            region_search_token(sido(raw.get("careAddr")) or ""),
+            region_search_token(sido(raw.get("orgNm")) or ""),
+        )
+        if not any(
+            region_search_token(token) in name
+            for token in query.regions
+            for name in names
+        ):
             return False
     if query.age_min is not None or query.age_max is not None:
         age = age_years(raw.get("age"), today)

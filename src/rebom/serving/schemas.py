@@ -12,6 +12,7 @@ from typing import Any, ClassVar, Literal
 from pydantic import BaseModel, ConfigDict, Field, model_serializer
 from pydantic.alias_generators import to_camel
 
+from rebom.storage.cleaning.region import normalize_sido
 from rebom.serving.derive import age_label, age_years, birth_year, sido, sigungu, size, weight_kg
 from rebom.serving.tags import TagMatch, chips
 from rebom.storage.cleaning.color import parse_color_tags
@@ -289,7 +290,7 @@ def shelter_of(raw: dict[str, Any]) -> Shelter:
         name=raw.get("careNm"),
         tel=raw.get("careTel"),
         addr=addr,
-        sido=raw["_careSido"] if "_careSido" in raw else sido(addr),
+        sido=normalize_sido(raw["_careSido"] if "_careSido" in raw else addr),
         sigungu=sigungu(addr),
         lat=raw.get("latitude") if raw.get("coordinate_status") == "range_valid" else None,
         lng=raw.get("longitude") if raw.get("coordinate_status") == "range_valid" else None,

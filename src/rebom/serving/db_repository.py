@@ -120,6 +120,9 @@ def to_raw(row: dict[str, Any], photos: Sequence[dict[str, Any]], image_base: st
     return raw
 
 
+from rebom.storage.cleaning.region import region_search_token
+
+
 def where(query: AnimalQuery, today: date) -> tuple[str, list[Any]]:
     """AnimalQuery → WHERE 절과 값. sample 모드의 _matches 와 같은 뜻."""
     cond, args = [VISIBLE], []
@@ -149,9 +152,18 @@ def where(query: AnimalQuery, today: date) -> tuple[str, list[Any]]:
     if query.regions:
         ors = []
         for token in query.regions:
-            ors.append("(strpos(split_part(coalesce(n.care_address, ''), ' ', 1), %s) > 0 "
-                       "OR strpos(split_part(coalesce(n.org_name, ''), ' ', 1), %s) > 0)")
-            args += [token, token]
+            search_token = region_search_token(token)
+            aliases = [search_token]
+
+            if search_token == "\uac15\uc6d0":
+                aliases.append("\uac15\uc6d0\ub3c4")
+            elif search_token == "\uc804\ubd81":
+                aliases.append("\uc804\ub77c\ubd81\ub3c4")
+
+            for alias in aliases:
+                ors.append("(strpos(split_part(coalesce(n.care_address, ''), ' ', 1), %s) > 0 "
+                           "OR strpos(split_part(coalesce(n.org_name, ''), ' ', 1), %s) > 0)")
+                args += [alias, alias]
         cond.append("(" + " OR ".join(ors) + ")")
     if query.age_min is not None or query.age_max is not None:
         age = "greatest(0, %s - n.birth_year)"
