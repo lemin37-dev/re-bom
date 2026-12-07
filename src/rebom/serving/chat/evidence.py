@@ -1,6 +1,7 @@
 """근거 모으기 (지시서 5절). 코드만, LLM 없음.
 
-근거는 지금 RDS 에 있는 공고 칸과 태그 행뿐이다. 글 카드(card_text)·품종 특징표·모델 지식은 넣지 않는다(11절 Q1).
+근거는 지금 RDS 에 있는 공고 칸과 태그 행, 그리고 품종 질문(의도 breed)일 때만 품종 자료(breed_info.py, FCI·
+The Dog API·국가유산청, 출처 칸 포함)다. 글 카드(card_text)·모델 지식은 넣지 않는다(11절 Q1).
 공고 칸은 schemas.to_detail 이 만든 AnimalDetail 에서 읽는다. 화면과 같은 허용 목록이라 보호자 실명(careOwnerNm)·
 동물등록번호(rfidCd)가 들어올 길이 없고, 나이·크기도 화면과 같은 규칙으로 나온다.
 값이 빈 칸은 근거를 만들지 않는다(빈 근거를 인용하지 못하게).
@@ -23,15 +24,17 @@ from rebom.tagging import breed_tags, tag_codes
 # 출처는 모델 문장이 아니라 이 배지로만 알린다. 모델은 성격(공고 글에서 뽑은 태그)을 '사진을 보고'라고 말하는 등
 # 출처를 자주 바꿔 말했다(12-04 운영 화면·실측). AI 판단은 무엇을 보고 판단했는지까지 배지에 담는다
 AI_PHOTO, AI_TEXT, AI_BOTH = "AI 판단(사진)", "AI 판단(공고 글)", "AI 판단(사진·공고 글)"
-Label = Literal["공고", "AI 판단(사진)", "AI 판단(공고 글)", "AI 판단(사진·공고 글)", "검색 유사도"]
+Label = Literal["공고", "AI 판단(사진)", "AI 판단(공고 글)", "AI 판단(사진·공고 글)", "품종 자료", "검색 유사도"]
 AI_LABEL: dict[str, Label] = {"photo": AI_PHOTO, "text": AI_TEXT}  # service_notice_tag.source → 배지
 
 
 @dataclass(frozen=True)
 class Evidence:
-    id: str  # notice.sex, a1.notice.sex, tag.ear.drop, a2.breed_like.1, match.region, rank.similarity
+    id: str  # notice.sex, a1.notice.sex, tag.ear.drop, a2.breed_like.1, match.region, rank.similarity, breedinfo.weight
     value: str
     label: Label
+    source: str | None = None  # 품종 자료의 출처 이름 (FCI·The Dog API·국가유산청). 화면 '출처' 줄에 쓴다
+    url: str | None = None
 
 
 EvidenceSet = dict[str, Evidence]
@@ -180,13 +183,20 @@ class AiNote:
 
 
 _CARD = re.compile(r"^a(\d+)\.")
+# 판단 값 칸(태그·닮은 품종)만. 조건 일치(match.*)·찾은 기준(similar.basis)·품종 자료 범위(breedinfo.*)는 판단 값이 아니다
+_NOTE_ID = re.compile(r"(^|\.)(tag|breed_like)\.")
+
+
+def is_note(e: Evidence) -> bool:
+    """화면 'AI 판단' 칸에 따로 보이는 판단 값인지. 답변 모델에는 주지 않는다."""
+    return is_ai(e) and bool(_NOTE_ID.search(e.id))
 
 
 def ai_notes(ev: EvidenceSet) -> tuple[AiNote, ...]:
-    """근거 중 AI 판단 값(태그·닮은 품종)을 카드·출처별로 묶는다. 조건 일치(match.*)는 판단 값이 아니라 뺀다."""
+    """근거 중 AI 판단 값(태그·닮은 품종)을 카드·출처별로 묶는다."""
     groups: dict[tuple[int | None, str], list[str]] = {}
     for e in ev.values():
-        if not is_ai(e) or ".match." in f".{e.id}":
+        if not is_note(e):
             continue
         m = _CARD.match(e.id)
         basis = "공고 글" if e.label == AI_TEXT else "사진"
@@ -196,9 +206,9 @@ def ai_notes(ev: EvidenceSet) -> tuple[AiNote, ...]:
 
 
 def label_of(ids: Iterable[str], ev: EvidenceSet) -> Label:
-    """문장 배지: AI 판단(무엇을 보고) > 검색 유사도 > 공고."""
+    """문장 배지: AI 판단(무엇을 보고) > 품종 자료 > 검색 유사도 > 공고."""
     have = {ev[i].label for i in ids if i in ev}
     photo, text = bool(have & {AI_PHOTO, AI_BOTH}), bool(have & {AI_TEXT, AI_BOTH})
     if photo or text:
         return AI_BOTH if photo and text else AI_PHOTO if photo else AI_TEXT
-    return "검색 유사도" if "검색 유사도" in have else "공고"
+    return next((label for label in ("품종 자료", "검색 유사도") if label in have), "공고")

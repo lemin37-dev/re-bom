@@ -1,4 +1,4 @@
-"""LLM 1 — 의도 분류 + 조건 갱신 (chat-route-v2, 지시서 4절).
+"""LLM 1 — 의도 분류 + 조건 갱신 (chat-route-v3, 지시서 4절).
 
 모델·호출 방식은 Query Rewrite 와 같다(Haiku 5.5, 공급자 anthropic 고정, JSON 스키마 강제, temperature 안 보냄).
 출력은 Query Rewrite v5 스키마에 intent·reset 을 더한 것이고, 조건은 직전 조건에 이번 말을 합친 전체 값이다.
@@ -23,15 +23,16 @@ from rebom.serving.query_rewrite import Conditions, Rewrite
 
 log = logging.getLogger(__name__)
 
-PROMPT_VERSION = "chat-route-v2"
+# v2 가 두 갈래(unsupported · 품종 질문 breed)로 따로 나와 합친 것을 v3 로 둔다. chat_turn 기록에서 둘이 섞이지 않게
+PROMPT_VERSION = "chat-route-v3"
 MAX_UNSUPPORTED = 5
 MODEL, PROVIDER, EFFORT, KEY_ENV, TIMEOUT_SEC = qr.MODEL, qr.PROVIDER, qr.EFFORT, qr.KEY_ENV, qr.TIMEOUT_SEC
 APP_NAME = "rebom-chat"
 # OpenRouter 는 앱을 HTTP-Referer 로 나누므로 주소도 역할마다 다르게 둔다(common/openrouter.py 머리말)
 APP_URL = "https://github.com/lemin37-dev/re-bom/tree/develop/src/rebom/serving/chat"
 
-Intent = Literal["search", "explain", "notice", "out_of_scope"]
-INTENTS: tuple[Intent, ...] = ("search", "explain", "notice", "out_of_scope")
+Intent = Literal["search", "explain", "notice", "breed", "out_of_scope"]
+INTENTS: tuple[Intent, ...] = ("search", "explain", "notice", "breed", "out_of_scope")
 Chat = Callable[[ChatRequest], ChatResult]
 
 
@@ -97,15 +98,17 @@ class Route:
     reason: str | None  # fallback 이유: empty / no_key / model_error / bad_answer
     llm: LlmCall | None
     unsupported: tuple[str, ...] = ()  # 이번 말에서 찾았지만 조건·카드 말에 없는 특성 (원문 구절)
+    about_breeds: tuple[str, ...] = ()  # breed 의도에서 사용자가 이름을 말한 품종 (모델이 적은 그대로, 코드가 자료와 맞춤)
 
 
 SCHEMA = {
     **qr.SCHEMA,
-    "required": ["intent", "reset", "unsupported", *qr.SCHEMA["required"]],
+    "required": ["intent", "reset", "unsupported", "about_breeds", *qr.SCHEMA["required"]],
     "properties": {
         "intent": {"type": "string", "enum": list(INTENTS)},
         "reset": {"type": "boolean"},
         "unsupported": {"type": "array", "items": {"type": "string"}},
+        "about_breeds": {"type": "array", "items": {"type": "string"}},
         **qr.SCHEMA["properties"],
     },
 }
@@ -115,8 +118,14 @@ SYSTEM = f"""유기동물 입양 상담 챗봇에서 사용자 말의 의도를 
 intent (하나만):
 - search: 조건을 말하거나 바꿈 (예: '서울에 있는 중형견', '털 짧은 애로', '아까 조건에서 수컷만', '다른 아이 보여줘')
 - explain: 보여 준 결과가 왜 나왔는지 (예: '왜 이 아이가 나왔어?', '1번이랑 2번 차이가 뭐야?')
-- notice: 특정 아이에 대한 질문 (예: '이 아이 산책 잘해?', '접종했어?', '보호소 연락처 알려줘')
-- out_of_scope: 입양 절차, 일반 상식, 다른 동물 정보, 잡담
+- notice: 특정 아이의 공고 내용에 대한 질문 (예: '이 아이 산책 잘해?', '접종했어?', '보호소 연락처 알려줘')
+- breed: 강아지 품종의 일반 정보 질문 (예: '말티즈는 어떤 성격이야?', '진도견 수명은?', '이 아이 품종 특징 알려줘',
+  '닮은 품종은 어떤 개야?', '푸들은 얼마나 커?'). 품종의 원산지·크기·몸무게·키·수명·기질·원래 용도를 물으면 breed.
+  '이 아이 성격은?'처럼 품종 없이 아이 자체를 물으면 notice.
+- out_of_scope: 입양 절차, 품종이 아닌 일반 상식, 다른 동물 정보, 잡담
+
+about_breeds: intent 가 breed 이고 사용자가 품종 이름을 말했으면 그 이름들(한국어, 최대 2개). '이 아이 품종'처럼
+이름을 말하지 않았거나 intent 가 breed 가 아니면 빈 목록.
 
 reset: 조건을 처음부터 다시 잡는 말('다른 아이 보여줘', '처음부터 다시', '조건 다 지우고')이면 true, 아니면 false.
 
@@ -159,6 +168,11 @@ def fallback(text: str, previous: Rewrite, reason: str, llm: LlmCall | None = No
     """직전 조건은 두고 원문을 남은 문장으로 검색한다(query_rewrite.fallback 과 같은 방식)."""
     rw = Rewrite(previous.conditions, " ".join(text.split()), "fallback", reason)
     return Route("search", False, rw, "fallback", reason, llm)
+
+
+def about_breeds(answer: dict) -> tuple[str, ...]:
+    names = answer.get("about_breeds") if isinstance(answer, dict) else None
+    return tuple(str(n).strip() for n in names if str(n).strip())[:5] if isinstance(names, list) else ()
 
 
 def read(answer: dict, previous: Rewrite, cat_breeds: Collection[str],
@@ -208,7 +222,8 @@ class ChatRouter:
         except (ValueError, TypeError) as exc:
             log.warning("챗봇 의도 분류 답을 읽지 못함: %s", type(exc).__name__)
             return fallback(text, previous, "bad_answer", call)
-        return Route(intent, reset, rewrite, "model", None, call, unsupported)
+        return Route(intent, reset, rewrite, "model", None, call, unsupported=unsupported,
+                     about_breeds=about_breeds(result.json()) if intent == "breed" else ())
 
 
 def conditions_from(d: dict | None) -> Conditions:

@@ -2,13 +2,10 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { Icon } from '@/components/icons/Icon'
-import { kakaoEnabled, placeOf } from '@/lib/kakao'
+import { kakaoEnabled, loadKakao } from '@/lib/kakao'
+import { apiShelterPoint } from '@/lib/shelter-map'
 import type { AnimalShelter } from '@/types/animal'
 
-/**
- * 상세의 보호소 위치 지도 (카카오맵). 보호소 이름으로 장소를 찾고, 없으면 주소로 찾아 핀을 꽂습니다.
- * 카카오 키가 없거나 위치를 못 찾으면 자리표시와 카카오맵 검색 링크를 보여 줍니다.
- */
 export function ShelterMap({ shelter }: { shelter: AnimalShelter }) {
   const box = useRef<HTMLDivElement>(null)
   const [state, setState] = useState<'loading' | 'ready' | 'none'>('loading')
@@ -16,18 +13,61 @@ export function ShelterMap({ shelter }: { shelter: AnimalShelter }) {
 
   useEffect(() => {
     let alive = true
-    placeOf(shelter.name, shelter.addr).then(hit => {
+    let cleanup: (() => void) | undefined
+
+    setState('loading')
+
+    const point = apiShelterPoint(shelter)
+
+    if (!point) {
+      setState('none')
+      return
+    }
+
+    loadKakao().then(k => {
       if (!alive) return
-      if (!hit || !box.current) return setState('none')
-      const m = hit.k.maps
-      const pos = new m.LatLng(hit.lat, hit.lng)
-      const map = new m.Map(box.current, { center: pos, level: 4, scrollwheel: false })
-      new m.Marker({ position: pos, map })
+      if (!k || !box.current) {
+        setState('none')
+        return
+      }
+
+      const el = box.current
+      const m = k.maps
+      const pos = new m.LatLng(point.lat, point.lng)
+      const map = new m.Map(el, {
+        center: pos,
+        level: 4,
+        scrollwheel: false,
+      })
+
+      const marker = new m.Marker({ position: pos, map })
       map.addControl(new m.ZoomControl(), m.ControlPosition.RIGHT)
+
+      const observer = new ResizeObserver(() => {
+        if (el.clientWidth > 0 && el.clientHeight > 0) {
+          map.relayout()
+          map.setCenter(pos)
+        }
+      })
+
+      observer.observe(el)
+
+      cleanup = () => {
+        observer.disconnect()
+        marker.setMap(null)
+        el.replaceChildren()
+      }
+
       setState('ready')
+    }).catch(() => {
+      if (alive) setState('none')
     })
-    return () => { alive = false }
-  }, [shelter.name, shelter.addr])
+
+    return () => {
+      alive = false
+      cleanup?.()
+    }
+  }, [shelter.lat, shelter.lng, shelter.coordinateStatus])
 
   return <div className="shelter-map">
     <div ref={box} className="shelter-map-canvas" />

@@ -95,6 +95,7 @@ shelter_fields = [
     ("care_address", S),
     ("care_tel", S),
     ("org_name", S),
+    ("sido", S),
 ]
 
 history_fields = [

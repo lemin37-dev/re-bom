@@ -1,0 +1,128 @@
+"""고양이 C1 카드: 털색 말(cat_color)과 카드 조립(cat_card). LLM 은 부르지 않는다."""
+import pytest
+
+from rebom.embedding import card_llm, cat_card, cat_color
+
+
+@pytest.mark.parametrize("raw, pattern, expected", [
+    ("레몬색&흰색", None, "치즈(노란색·흰색)"),
+    ("기타(흰,노)", None, "치즈(노란색·흰색)"),
+    ("기타(치즈냥이)", None, "치즈(노란색)"),
+    ("검은색흰색황토색조합", None, "삼색(검정·흰색·황토색)"),
+    ("기타(삼색이)", "삼색", "삼색(검정·흰색·노란색)"),
+    ("기타(검,노,흰)", None, "삼색(검정·흰색·노란색)"),
+    ("기타(고등어)", None, "고등어(줄무늬)"),
+    ("기타(흰/고등어)", None, "고등어(줄무늬·흰색)"),
+    ("기타(턱시도)", "턱시도", "턱시도(검정·흰색)"),
+    ("기타(카오스)", None, "카오스(검정·갈색)"),
+    ("흰색/검은색 얼룩무늬", "얼룩", "검정·흰색 얼룩"),
+    ("평행·전체·부분줄무늬", "줄무늬", "줄무늬"),
+    ("기타(검+흰)", None, "검정·흰색"),   # 검정·흰색만으로 턱시도라 하지 않는다
+    ("기타(흰검)", None, "검정·흰색"),    # 순서가 달라도 같은 말
+    ("은색/검정색 줄무늬", "줄무늬", "검정·회색 줄무늬"),  # 고등어라 짐작하지 않는다
+    ("검은색", None, "검정"),            # '검은'의 '은'을 은색으로 읽지 않는다
+    ("호피무늬", "호피", "호피무늬"),
+    ("크림색/암갈색 말단", None, "갈색·크림색 포인트"),
+    ("기타(믹스)", None, None),
+    ("기타()", None, None),
+])
+def test_color_phrase(raw, pattern, expected):
+    assert cat_color.phrase(raw, pattern) == expected
+
+
+def _out(**kw):
+    return card_llm.EMPTY_OUTPUT | kw
+
+
+def test_card_color_and_personality_only():
+    """건강·생김새·특징·접종은 넣지 않는다."""
+    row = {"color_raw": "레몬색&흰색", "vaccination_chk": "종합백신", "health_chk": "Y"}
+    out = _out(personality=["순함", "사람을 잘 따름", "개냥이"], appearance=["코에 까만 점"],
+               health_level="sick", health=["결막염", "호흡기질환"], other=["장난감을 좋아함"])
+    assert cat_card.card_text(row, ["순함"], out) == "털색: 치즈(노란색·흰색). 성격: 순함, 사람을 잘 따름, 개냥이."
+
+
+def test_no_personality_color_only():
+    row = {"color_raw": "기타(고등어)", "vaccination_chk": "종합백신"}
+    assert cat_card.card_text(row, [], card_llm.EMPTY_OUTPUT) == "털색: 고등어(줄무늬)."
+    assert cat_card.card_text(row, [], _out(health_level="good", health=["잘 먹음"])) == "털색: 고등어(줄무늬)."
+    assert cat_card.card_text(row, ["겁많음"], _out(personality=["겁이 많음"])) == "털색: 고등어(줄무늬). 성격: 겁많음."
+
+
+def test_no_weight_or_age_in_card():
+    row = {"color_raw": "흰색", "weight_kg": 0.5, "birth_year": 2026, "size": None}
+    assert cat_card.card_text(row, ["순함"], card_llm.EMPTY_OUTPUT) == "털색: 흰색. 성격: 순함."
+
+
+def test_unknown_color_and_no_personality_is_empty():
+    assert cat_card.card_text({"color_raw": "기타(믹스)"}, [], card_llm.EMPTY_OUTPUT) == ""
+
+
+def test_cat_prompt_is_separate_version():
+    dog, cat = card_llm.config(), cat_card.config()
+    assert dog["prompt_label"] == card_llm.PROMPT_LABEL and cat["prompt_label"] == cat_card.PROMPT_LABEL
+    assert dog["prompt_sha256"] != cat["prompt_sha256"]
+    assert dog["schema_sha256"] == cat["schema_sha256"]  # 출력 모양은 같아 카드 조립·Gold 기록 코드를 같이 쓴다
+    rec = {"prompt_version": cat_card.PROMPT_LABEL, "input": {}, "input_sha256": card_llm.input_hash({}),
+           "output": card_llm.EMPTY_OUTPUT}
+    assert card_llm.check_record(rec, cat_card.CAT) is None
+    assert card_llm.check_record(rec) == "prompt_label_mismatch"
+
+
+# ---- 배치 연결 (@5 = 개 A4 + 고양이 C1) ----------------------------------------------------------------------------
+
+from rebom.embedding import card_template, text_batch, text_version  # noqa: E402
+
+
+def test_c1_template_is_cat_llm_template():
+    spec = card_template.load("C1")
+    assert spec.species == "cat" and spec.card_llm == "text_card@2"
+    assert card_template.load("A4").species == "dog"
+
+
+def test_species_filter_split():
+    assert text_batch.card_species({"species_name": "개"}) and not text_batch.card_species({"species_name": "고양이"})
+    assert text_batch.card_species({"species_name": "고양이"}, "cat") and not text_batch.card_species({"species_name": "개"}, "cat")
+    assert text_batch.card_species({}, "cat")  # 종류 칸 없는 고정 예시는 그대로
+
+
+def test_build_cards_cat_uses_cat_card():
+    notices = [
+        {"desertion_no": "d1", "status_group": "PROTECTING", "species_name": "개", "color_raw": "흰색", "special_mark": "."},
+        {"desertion_no": "k1", "status_group": "PROTECTING", "species_name": "고양이", "color_raw": "레몬색&흰색",
+         "special_mark": ".", "vaccination_chk": "종합백신"},
+    ]
+    versions = {"text_personality": "text_personality@1"}
+    inputs = text_batch.card_inputs(notices, [], versions, "cat")
+    assert list(inputs) == ["k1"]
+    outputs = {("k1", card_llm.input_hash(inputs["k1"])): _out(personality=["개냥이"], health=["결막염"], health_level="sick")}
+    cards = text_batch.build_cards(notices, [], [], "C1", versions, outputs)
+    assert [(c.notice, c.text, c.template) for c in cards] == [("k1", "털색: 치즈(노란색·흰색). 성격: 개냥이.", "C1")]
+    assert cards[0].tag_versions == {"text_card": "text_card@2"}
+
+
+def test_species_specs_from_config():
+    cfg = text_version.runtime_config("A4", {"text_personality": "text_personality@1"}, {"cat": "C1"})
+    assert [s.version for s in text_batch.species_specs(cfg)] == ["C1"]
+    text_version.check_config(cfg)  # 지금 코드와 같다
+    assert text_batch.species_specs({"template_version": "A4"}) == []
+    with pytest.raises(ValueError):
+        text_batch.species_specs({"template_version": "A4", "species_templates": {"dog": {"template_version": "A4"}}})
+
+
+def test_a4_config_unchanged_without_species():
+    """종별 템플릿을 안 주면 키가 없다 → 등록된 text_embedding@4 지문이 그대로다."""
+    cfg = text_version.runtime_config("A4", {"text_personality": "text_personality@1"})
+    assert "species_templates" not in cfg
+
+
+def test_dedupe_same_meaning_as_tag():
+    """12-07: 태그와 같은 뜻으로 시작하는 LLM 말을 뺀다 ('경계, 경계심 있음' → '경계')."""
+    row = {"color_raw": "흰색"}
+    out = _out(personality=["경계심 있음", "겁이 많음", "사람을 좋아함", "순한 편"])
+    assert cat_card.card_text(row, ["겁많음", "경계"], out) == "털색: 흰색. 성격: 겁많음, 경계, 사람을 좋아함, 순한 편."
+    assert cat_card.card_text(row, ["순함"], out) == "털색: 흰색. 성격: 순함, 경계심 있음, 겁이 많음, 사람을 좋아함."
+
+
+def test_golden_c1_has_dedupe_example():
+    assert "털색: 흰색. 성격: 겁많음, 경계, 사람을 좋아함." in text_version.golden_cards("C1")

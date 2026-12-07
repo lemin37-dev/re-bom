@@ -1,7 +1,6 @@
 """scripts/shelter/build_shelter_coords.py 의 주소 정리·좌표 고르기 규칙. 카카오는 부르지 않는다."""
 
 import importlib.util
-import json
 import pathlib
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
@@ -48,10 +47,3 @@ def test_locate_falls_back_in_order():
     # 아무것도 못 찾으면 시·군·구 중심, 그것도 없으면 None
     assert mod.locate({"care_name": "x", "care_address": "전라남도 장성군 어딘가"}, lambda k, q: [], {"전라남도 장성군": [35.3, 126.78]}) == (35.3, 126.78, "region")
     assert mod.locate({"care_name": "x", "care_address": "없는도 없는군"}, lambda k, q: [], {}) is None
-
-
-def test_snapshot_has_only_coords():
-    snap = json.loads((ROOT / "frontend" / "src" / "data" / "shelter-coords.json").read_text(encoding="utf-8"))
-    assert snap["fields"] == ["lat", "lng", "precision"]
-    for reg_no, (lat, lng, precision) in snap["shelters"].items():
-        assert reg_no.isdigit() and mod.in_korea(lat, lng) and precision in {"address", "place", "region"}

@@ -33,9 +33,9 @@ NOTICE_COLUMNS = (
     "sex_code", "neuter_code", "birth_year", "weight_raw", "weight_kg", "size",
     "color_raw", "color_tag", "color_pattern", "special_mark", "sfe_soci", "sfe_health", "health_chk", "vaccination_chk",
     "happen_date", "happen_place", "org_name", "notice_start_date", "notice_end_date",
-    "care_reg_no", "care_name", "care_tel", "care_address",
+    "care_reg_no", "care_name", "care_tel", "care_address", "care_sido",
 )
-SHELTER_COLUMNS = ("care_name", "care_tel", "care_address")
+SHELTER_COLUMNS = ("care_name", "care_tel", "care_address", "care_sido")
 SEX_CODES, NEUTER_CODES, SIZES = {"M", "F", "Q"}, {"Y", "N", "U"}, {"small", "medium", "large"}
 STATUS_GROUPS = {"PROTECTING", "CLOSED", "UNKNOWN"}
 
@@ -66,7 +66,7 @@ def canonical_hash(row: Mapping[str, Any], columns: Sequence[str]) -> str:
 
 # ---- 공고 ---------------------------------------------------------------------------------------------------------
 
-def notice_row(silver: Mapping[str, Any], shelter: Mapping[str, Any] | None) -> dict[str, Any]:
+def notice_row(silver: Mapping[str, Any], shelter: Mapping[str, Any] | None, *, include_region_metadata: bool = False) -> dict[str, Any]:
     """Silver 공고 행 + 보호소 행 → service_notice 내용 칼럼. 보호자 실명(careOwnerNm)은 Silver 에도 없고 여기도 없다."""
     no = _text(silver.get("desertion_no"))
     if not no:
@@ -88,7 +88,9 @@ def notice_row(silver: Mapping[str, Any], shelter: Mapping[str, Any] | None) -> 
     if row["color_tag"] is not None:
         row["color_tag"] = list(row["color_tag"])
     for c in SHELTER_COLUMNS:
-        row[c] = _text((shelter or {}).get(c))
+        row[c] = _text((shelter or {}).get("sido" if c == "care_sido" else c))
+    if include_region_metadata:
+        row["_sido_available"] = shelter is not None and "sido" in shelter
     row["content_hash"] = canonical_hash(row, NOTICE_COLUMNS)
     return row
 
@@ -122,6 +124,18 @@ def plan_notices(rows: Iterable[dict[str, Any]], existing: Mapping[str, Mapping[
             raise ValueError(f"같은 공고가 두 번 있음: {no}")
         seen.add(no)
         old = existing.get(no)
+        row = dict(row)
+        sido_available = row.pop("_sido_available", True)
+        if (
+            not sido_available
+            and old is not None
+            and row.get("care_reg_no") is not None
+            and row.get("care_address") is not None
+            and old.get("care_reg_no") == row.get("care_reg_no")
+            and old.get("care_address") == row.get("care_address")
+        ):
+            row["care_sido"] = old.get("care_sido")
+            row["content_hash"] = canonical_hash(row, NOTICE_COLUMNS)
         protecting = row["status_group"] == PROTECTING
         if old is None and not protecting:
             plan.skipped_not_protecting += 1

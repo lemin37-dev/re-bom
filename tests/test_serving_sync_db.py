@@ -28,7 +28,7 @@ def conn():
     c.execute("DROP SCHEMA public CASCADE; CREATE SCHEMA public; CREATE DOMAIN vector AS text")
     for name in ("003_service_tables.sql", "004_vector_tables_v01.sql", "005_schema_migrations.sql",
                  "006_embedding_drop_config_columns.sql", "007_image_embedding_drop_photo_run_id.sql",
-                 "010_vector_drop_trace_columns.sql"):
+                 "010_vector_drop_trace_columns.sql", "014_service_notice_care_sido.sql"):
         c.execute((MIGRATIONS / name).read_text(encoding="utf-8").replace("vector(768)", "vector"))
     yield c
     c.close()
@@ -119,7 +119,7 @@ def test_full_flow(conn, monkeypatch, capsys):
     assert row == ("image_embedding@1", SHA_A, "[0.1,0.2]")
 
     r = run(capsys, "tag")
-    assert r["tag"]["upserts"] == 1 and r["skipped_tasks"] == ["photo_breed", "text_personality", "text_health"]
+    assert r["tag"]["upserts"] == 1 and r["skipped_tasks"] == ["photo_breed", "photo_cat_trait", "text_personality", "text_health"]
     assert conn.execute("SELECT desertion_no, tag_label, version FROM service_notice_tag").fetchall() == [
         ("1001", "늘어진 귀", "photo_trait@1")]
 

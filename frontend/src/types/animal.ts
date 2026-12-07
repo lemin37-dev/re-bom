@@ -10,6 +10,15 @@ export type SizeLabel = '소형' | '중형' | '대형'
 
 /** 공고의 보호소 정보 (검색 API `shelter`) */
 export type AnimalShelter = {
+  lat?: number | null
+  lng?: number | null
+  coordinateStatus?: string | null
+  facilityType?: string | null
+  weekdayOpenTime?: string | null
+  weekdayCloseTime?: string | null
+  weekendOpenTime?: string | null
+  weekendCloseTime?: string | null
+  closedDays?: string | null
   regNo: string | null
   name: string
   tel: string | null

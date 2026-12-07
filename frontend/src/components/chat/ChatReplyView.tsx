@@ -5,10 +5,11 @@ import type { Animal } from '@/types/animal'
 import type { ChatAiNote, ChatLabel, ChatReply, ChatSuggestion } from '@/types/chat'
 
 const LABEL_CLASS: Record<ChatLabel, string> = {
-  '공고': 'notice', 'AI 판단(사진)': 'ai', 'AI 판단(공고 글)': 'ai', 'AI 판단(사진·공고 글)': 'ai', '검색 유사도': 'similar',
+  '공고': 'notice', 'AI 판단(사진)': 'ai', 'AI 판단(공고 글)': 'ai', 'AI 판단(사진·공고 글)': 'ai', '품종 자료': 'breed',
+  '검색 유사도': 'similar',
 }
 
-/** 챗봇 답 한 턴. 위에서부터 챗봇 답(근거 배지) → 찾은 아이 카드(1..N) → AI 판단 → 선택 카드.
+/** 챗봇 답 한 턴. 위에서부터 챗봇 답(근거 배지)·품종 자료 출처 → 찾은 아이 카드(1..N) → AI 판단 → 선택 카드.
  * AI 판단은 태깅 AI 가 공고 사진·글을 보고 미리 정리한 값이라, 챗봇이 한 말과 섞이지 않게 따로 보인다 */
 export function ChatReplyView({ reply, latest, disabled, onOpen, onSuggest }: {
   reply: ChatReply
@@ -23,6 +24,12 @@ export function ChatReplyView({ reply, latest, disabled, onOpen, onSuggest }: {
       {reply.sentences.map((s, i) => <p className="chat-sentence" key={i}>
         {s.evidence.length > 0 && <span className={`chat-label ${LABEL_CLASS[s.label]}`}>{s.label}</span>}{s.text}
       </p>)}
+      {(reply.references?.length ?? 0) > 0 && <p className="chat-references">
+        <span>출처</span>
+        {reply.references.map((r, i) => <span key={i}>{r.url
+          ? <a href={r.url} target="_blank" rel="noopener noreferrer">{r.label}</a>
+          : r.label}</span>)}
+      </p>}
     </div>
     {reply.animals.length > 0 && <section className="chat-results" aria-label="찾은 아이들">
       <h3 className="chat-section-title">찾은 아이</h3>

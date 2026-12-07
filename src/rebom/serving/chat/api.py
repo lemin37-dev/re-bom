@@ -19,17 +19,19 @@ from pydantic import UUID4, Field
 from rebom.common.config import DataMode
 from rebom.embedding.text_card import PHONE
 from rebom.serving import breeds
-from rebom.serving.chat import suggest
+from rebom.serving.chat import breed_info, suggest
 from rebom.serving.chat.answer import Answerer, Fallback, Sentence, failed
 from rebom.serving.chat.evidence import (
-    Evidence, EvidenceSet, Label, ai_notes, animal_evidence, card_prefix, match_evidence, rank_evidence,
+    AI_PHOTO, SIZE, Evidence, EvidenceSet, Label, ai_notes, animal_evidence, card_prefix, match_evidence,
+    rank_evidence,
 )
-from rebom.serving.chat.router import ChatRouter, Intent, conditions_from
+from rebom.serving.chat.router import ChatRouter, Intent, Route, conditions_from
 from rebom.serving.chat.store import ChatNotReady, ChatStore, SessionNotFound, TurnRecord
 from rebom.serving.query_rewrite import Conditions, Rewrite, normalize
 from rebom.serving.repository import AnimalQuery, AnimalRepository
 from rebom.serving.schemas import AnimalSummary, RewriteConditions, Shelter, _Model, to_detail, to_summary
 from rebom.serving.tags import TAG_SETS, parse_tags
+from rebom.tagging import tag_codes
 
 log = logging.getLogger(__name__)
 
@@ -40,8 +42,12 @@ SIZE_KG = {"small": (None, 10), "medium": (10, 25), "large": (25, None)}  # deri
 
 FIXED: dict[str, str] = {
     "turn_limit": "이 대화에서는 더 답하기 어려워요. 패널을 닫고 다시 열어 새 대화로 물어봐 주세요.",
-    "out_of_scope": "저는 보호 중인 아이를 찾고, 추천 이유와 공고 내용을 알려 드려요. "
+    "out_of_scope": "저는 보호 중인 아이를 찾고, 추천 이유와 공고 내용, 강아지 품종 정보를 알려 드려요. "
                     "입양 절차나 그 밖의 질문은 보호소에 문의해 주세요.",
+    "breed_unknown": "공개 품종 자료(FCI·The Dog API·국가유산청)에 그 내용이 없어 알 수 없어요. "
+                     "아이마다 다르니 보호소에 물어보세요.",
+    "no_breed": "어느 품종이 궁금한지 알려 주세요. 예: '말티즈 성격', '진도견 수명'. 품종 정보는 강아지 62종만 있어요. "
+                "아이 공고를 열어 두고 물으면 그 아이의 품종(믹스견이면 사진으로 닮은 품종)으로 답해 드려요.",
     "no_focus": "어느 아이인지 골라 주세요. 왼쪽에서 공고를 열거나 패널의 카드를 누르면 그 아이 공고로 답해 드려요.",
     "answer_error": "지금은 답을 만들지 못했어요. 잠시 뒤 다시 물어봐 주세요.",
     "search_kept": "공고에서 그 내용을 찾지 못해 검색 조건은 그대로 두었어요. 보호소에 확인해 보세요.",
@@ -79,6 +85,12 @@ class AiNoteOut(_Model):
     items: list[str]
 
 
+class ReferenceOut(_Model):
+    """답에 쓴 품종 자료의 출처. 남은 문장이 단 근거에서만 모은다"""
+    label: str  # 예: FCI 65 MALTESE · The Dog API · 국가유산청
+    url: str | None = None
+
+
 class SuggestionOut(_Model):
     id: str
     label: str
@@ -87,8 +99,9 @@ class SuggestionOut(_Model):
 
 class ChatOut(_Model):
     turn: int
-    intent: Literal["search", "explain", "notice", "out_of_scope"]
+    intent: Literal["search", "explain", "notice", "breed", "out_of_scope"]
     sentences: list[SentenceOut]
+    references: list[ReferenceOut] = []
     animals: list[AnimalSummary]  # search 일 때만, 최대 5. 순서 = 근거 접두어 a1..a5
     ai_notes: list[AiNoteOut]  # 챗봇 답과 별개. 근거 중 AI 판단 값
     conditions: RewriteConditions
@@ -115,6 +128,7 @@ class Context:
     tab: str | None
     focus: str | None
     prev_shown: tuple[str, ...]  # 앞 턴에 카드로 보여 준 공고, 카드 순서대로
+    about_breeds: tuple[str, ...] = ()  # breed 의도에서 사용자가 말한 품종 이름
 
 
 @dataclass(frozen=True)
@@ -123,6 +137,7 @@ class Gathered:
     animals: tuple[AnimalSummary, ...] = ()
     shelter: Shelter | None = None  # 근거 없음 문구에 넣을 보호소 (공고 하나를 볼 때만)
     fallback: Fallback | None = None
+    breeds: tuple[str, ...] = ()  # breed 의도에서 답한 품종. '같은 품종 친구들 만나기' 카드를 만든다
 
 
 def animal_query(cond: Conditions, tab: str | None) -> AnimalQuery:
@@ -212,19 +227,108 @@ def gather_notice(ctx: Context, with_match: bool = False) -> Gathered:
     return Gathered(ev, shelter=d.shelter)
 
 
+def _put_breed(ev: EvidenceSet, items: dict[str, tuple[str, str, str | None, str | None]]) -> None:
+    for eid, (value, label, source, url) in items.items():
+        ev[eid] = Evidence(eid, value, label, source, url)  # type: ignore[arg-type]
+
+
+def gather_breed(ctx: Context) -> Gathered:
+    """품종 정보. 말한 품종이 있으면 그것, 없으면 보고 있는 공고의 품종(믹스견이면 사진으로 닮은 품종 1·2위).
+    품종별 접두어 b1., b2. 를 붙인다. 공고를 보고 있으면 그 아이의 품종·닮은 품종 근거도 함께 넣는다."""
+    ev: EvidenceSet = {}
+    picked: list[tuple[str, bool, int | None]] = [(n, False, None) for n in breed_info.resolve_all(ctx.about_breeds)]
+    raw = ctx.repo.get(ctx.focus) if ctx.focus else None
+    if raw is not None:
+        rows = ctx.repo.tag_rows([ctx.focus]).get(ctx.focus, [])
+        d = to_detail(raw, raw["_tags"] if "_tags" in raw else ctx.repo.tags_of(ctx.focus))
+        _put(ev, "notice.breed", d.breed)
+        likes = sorted((r for r in rows if r.code.startswith("breed.")), key=lambda r: (r.rank is None, r.rank or 0))
+        for i, r in enumerate(likes[:breed_info.MAX_BREEDS], 1):
+            ev[f"breed_like.{r.rank or i}"] = Evidence(
+                f"breed_like.{r.rank or i}", f"{r.rank or i}위 {r.label}", AI_PHOTO)
+        if not picked:
+            picked = breed_info.focus_breeds(d.breed, breeds.is_mix(None, d.breed),
+                                             [(r.label, r.similarity) for r in likes])
+    if not picked:
+        return Gathered(fallback="no_breed")
+    for i, (name, resembled, sim) in enumerate(picked, 1):
+        p = f"b{i}." if len(picked) > 1 else ""
+        _put_breed(ev, breed_info.breed_evidence(name, p))
+        _put_breed(ev, breed_info.scope_evidence(name, p, resembled=resembled, similarity=sim))
+    return Gathered(ev, breeds=tuple(name for name, _, _ in picked))
+
+
+def breed_like_route(name: str, repo: AnimalRepository) -> tuple[Route, EvidenceSet]:
+    """'OO와 비슷한 친구들 보기' 카드. LLM 없이 조건을 만들고, 기준을 근거(similar.basis)로 넣는다.
+    - 사진으로 그 품종을 닮았다고 본 보호중 믹스견이 있으면: 그 품종 + 닮은 믹스견도 함께(breed_mode similar).
+      품종 필터 창의 '닮은 믹스견도 함께'와 같은 조건이라 왼쪽 목록에도 같은 결과가 나온다.
+    - 없으면(62종 중 40종 안팎): 그 품종의 대표 크기(몸무게 범위가 한 크기 안에 들 때만)와 대표 기질 단어로
+      공고 글을 찾는다. 품종이 같거나 닮았다는 뜻이 아니라는 것을 근거에 적는다."""
+    mixes = repo.breed_counts("dog")[1].get(tag_codes.breed_code(name), 0)
+    if mixes:
+        cond = Conditions(species="dog", breed=name, breeds=(name,), breed_mode="similar")
+        basis = Evidence("similar.basis", f"기준: {name} 공고와, 사진을 보고 AI 가 {name}을(를) 닮았다고 본 보호 중인 "
+                         f"믹스견 {mixes}마리를 함께 찾음 (닮은 품종 판정: {tag_codes.BREED_CRITERION})", AI_PHOTO)
+        rest = ""
+    else:
+        sim = breed_info.similar_of(name)
+        words = tuple(sim.get("temperament") or ())
+        size = sim.get("size")
+        kg = sim.get("weight_kg")
+        cond = Conditions(species="dog", size=size)
+        rest = " ".join(words)
+        size_text = f"대표 크기 {SIZE[size]}" if size else "대표 크기가 여러 크기에 걸쳐 크기 조건은 넣지 않음"
+        kg_text = f", 대표 몸무게 {kg[0]:g}~{kg[1]:g}kg" if kg else ""
+        basis = Evidence("similar.basis", f"기준: 지금 보호 중인 믹스견 중 사진으로 {name}을(를) 닮았다고 본 아이가 없어, "
+                         f"{name}의 {size_text}{kg_text}와 대표 기질({', '.join(words) or '자료 없음'})이 공고 글과 "
+                         f"비슷한 아이를 찾음. 품종이 같거나 닮았다는 뜻은 아님 (출처 {sim.get('source', 'The Dog API')})",
+                         "품종 자료", sim.get("source"), "https://thedogapi.com" if sim.get("source") == "The Dog API" else None)
+    return Route("search", True, Rewrite(cond, rest, "suggestion"), "suggestion", None, None), {basis.id: basis}
+
+
+def breed_search_route(name: str) -> Route:
+    """'OO 친구들 만나기' 카드: LLM 없이 강아지 탭, 그 품종만(exact)으로 처음부터 찾는다(앞 조건은 버림).
+    화면은 응답 conditions 를 그대로 왼쪽 목록에 적용하므로 품종 필터에 이 품종이 들어간다."""
+    cond = Conditions(species="dog", breed=name, breeds=(name,), breed_mode="exact")
+    return Route("search", True, Rewrite(cond, "", "suggestion"), "suggestion", None, None)
+
+
+def _put(ev: EvidenceSet, eid: str, value: str | None) -> None:
+    if value and value.strip():
+        ev[eid] = Evidence(eid, " ".join(value.split()), "공고")
+
+
 FLOWS: dict[Intent, Callable[[Context], Gathered]] = {
     "search": gather_search,
     "explain": gather_explain,
     "notice": gather_notice,
+    "breed": gather_breed,
 }
+
+
+def references(sentences: tuple[Sentence, ...], ev: EvidenceSet) -> list[ReferenceOut]:
+    """남은 문장이 단 품종 자료 근거의 출처(중복 없이, 처음 나온 순)."""
+    out: dict[tuple[str, str | None], ReferenceOut] = {}
+    for s in sentences:
+        for i in s.evidence:
+            e = ev.get(i)
+            if e and e.source:
+                label = e.source
+                if e.source == "FCI" and i.endswith("fci_standard"):
+                    label = e.value.split(": ", 1)[-1].split(" (출처", 1)[0]
+                out.setdefault((label, e.url), ReferenceOut(label=label, url=e.url))
+    return list(out.values())
 
 
 # ───────── 한 턴 ─────────
 
-def fixed_sentences(reason: Fallback, gathered: Gathered) -> tuple[Sentence, ...]:
-    """고정 문구. 근거 없음 문구의 보호소 이름·전화는 근거 목록에 있으면 그 ID 를 단다."""
+def fixed_sentences(reason: Fallback, gathered: Gathered, intent: Intent | None = None) -> tuple[Sentence, ...]:
+    """고정 문구. 근거 없음 문구의 보호소 이름·전화는 근거 목록에 있으면 그 ID 를 단다.
+    품종 질문의 근거 없음은 공고가 아니라 품종 자료에 없다는 뜻이라 따로 답한다."""
     if reason != "no_evidence":
         return (Sentence(FIXED[reason], (), "공고"),)
+    if intent == "breed":
+        return (Sentence(FIXED["breed_unknown"], (), "품종 자료"),)
     s = gathered.shelter
     if s is None or not s.name:
         return (Sentence("공고에 그 내용이 없어요. 보호소에 확인해 보세요.", (), "공고"),)
@@ -258,12 +362,20 @@ def run_turn(body: ChatIn, *, repo: AnimalRepository, store: ChatStore, router: 
     prev_shown = next((t.shown_desertion_nos for t in reversed(recent) if t.shown_desertion_nos), ())
 
     intent: Intent = "out_of_scope"
+    basis: EvidenceSet = {}
     rewrite, gathered, route_failed, calls, unsupported = previous, Gathered(), False, [], ()
     if turn > TURN_LIMIT:
         ans = failed("turn_limit")
     else:
-        route = router.route(message, tab=body.tab, previous=previous, shown=len(prev_shown), focus=focus,
-                             recent=[t.user_text for t in recent], cat_breeds=cat_breeds)
+        friends = breed_info.resolve(suggest.breed_of(body.suggestion_id))
+        like = breed_info.resolve(suggest.breed_like_of(body.suggestion_id))
+        if friends:
+            route = breed_search_route(friends)
+        elif like:
+            route, basis = breed_like_route(like, repo)
+        else:
+            route = router.route(message, tab=body.tab, previous=previous, shown=len(prev_shown), focus=focus,
+                                 recent=[t.user_text for t in recent], cat_breeds=cat_breeds)
         intent, rewrite, route_failed = route.intent, route.rewrite, route.source == "fallback"
         calls += [route.llm] if route.llm else []
         unsupported = route.unsupported
@@ -272,8 +384,11 @@ def run_turn(body: ChatIn, *, repo: AnimalRepository, store: ChatStore, router: 
         elif unsupported and same_search(rewrite, previous, body.tab):
             ans = failed("no_evidence")  # 찾을 수 있는 말이 없다. 검색도 답변 모델도 부르지 않는다
         else:
-            ctx = Context(repo, embed_text, rewrite.conditions, rewrite.rest_text, body.tab, focus, prev_shown)
+            ctx = Context(repo, embed_text, rewrite.conditions, rewrite.rest_text, body.tab, focus, prev_shown,
+                          route.about_breeds)
             gathered = FLOWS[intent](ctx)
+            if basis and not gathered.fallback:  # '비슷한 친구들' 기준을 근거 맨 앞에
+                gathered = replace(gathered, evidence={**basis, **gathered.evidence})
             ans = failed(gathered.fallback) if gathered.fallback else answerer.answer(
                 intent, message, gathered.evidence, applied_of(rewrite) if intent == "search" else "", unsupported)
             calls += [ans.llm] if ans.llm else []
@@ -289,7 +404,7 @@ def run_turn(body: ChatIn, *, repo: AnimalRepository, store: ChatStore, router: 
         sentences = (Sentence(FIXED["unsupported_kept" if unsupported else "search_kept"].format(phrases=phrases),
                               (), "공고"),)
     else:
-        sentences = ans.sentences or fixed_sentences(ans.fallback or "no_evidence", gathered)
+        sentences = ans.sentences or fixed_sentences(ans.fallback or "no_evidence", gathered, intent)
         if not ans.sentences and notes and (ans.fallback or "no_evidence") == "no_evidence":
             last = sentences[-1]
             sentences = (*sentences[:-1], replace(last, text=last.text + SEE_AI))
@@ -300,6 +415,10 @@ def run_turn(body: ChatIn, *, repo: AnimalRepository, store: ChatStore, router: 
     picks = () if ans.fallback == "turn_limit" else suggest.pick(
         None if ans.fallback else ans.suggestion_ids, focus=bool(focus), shown=bool(shown or prev_shown),
         empty=intent == "search" and not gathered.fallback and not shown and not kept)
+    if intent == "breed" and gathered.breeds and ans.fallback != "turn_limit":  # 품종 답 뒤에는 같은 품종 친구들 먼저
+        breed_cards = tuple(c for n in gathered.breeds
+                            for c in (suggest.breed_friends(n), suggest.breed_like(n, breed_info.with_particle(n))))
+        picks = (*breed_cards, *(p for p in picks if p.id != "breed.info"))[:suggest.MAX]
     answer = [{"text": s.text, "evidence": list(s.evidence), "label": s.label} for s in sentences]
     store.save_turn(TurnRecord(
         session_id=body.session_id, turn_no=turn, user_text=message, suggestion_id=body.suggestion_id,
@@ -309,7 +428,8 @@ def run_turn(body: ChatIn, *, repo: AnimalRepository, store: ChatStore, router: 
         llm=[asdict(c) for c in calls], latency_ms=int((time.perf_counter() - t0) * 1000),
     ))
     return ChatOut(
-        turn=turn, intent=intent, sentences=[SentenceOut(**a) for a in answer], animals=list(gathered.animals),
+        turn=turn, intent=intent, sentences=[SentenceOut(**a) for a in answer],
+        references=references(sentences, gathered.evidence), animals=list(gathered.animals),
         ai_notes=[AiNoteOut(animal=n.animal, basis=n.basis, items=list(n.items)) for n in notes],
         conditions=RewriteConditions(**asdict(rewrite.conditions)), rest_text=rewrite.rest_text,
         suggestions=[SuggestionOut(id=p.id, label=p.label, message=p.message) for p in picks], fallback=fallback,
@@ -322,7 +442,8 @@ def build_router() -> APIRouter:
 
     @router.post("/chat", response_model=ChatOut, response_model_by_alias=True)
     def chat(body: ChatIn, request: Request) -> ChatOut:
-        """답은 근거 목록(RDS 공고·태그)에서만. 문장마다 근거 ID 와 label(공고·AI 판단·검색 유사도)이 붙는다."""
+        """답은 근거 목록(RDS 공고·태그, 품종 질문이면 품종 자료)에서만.
+        문장마다 근거 ID 와 label(공고·AI 판단·품종 자료·검색 유사도)이 붙고, 품종 자료를 쓰면 references 에 출처가 붙는다."""
         state: Any = request.app.state
         embed_text = state.embedder.text if state.settings.data_mode == DataMode.DB else None
         try:

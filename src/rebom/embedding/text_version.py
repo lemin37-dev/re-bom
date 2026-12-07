@@ -55,10 +55,20 @@ def golden_cards(template: str) -> list[str]:
                                                          outputs, this_year)]
 
 
-def runtime_config(template: str, tag_versions: dict[str, str]) -> dict[str, Any]:
-    """지금 코드가 이 템플릿·태그 버전으로 글 벡터를 만드는 조건. 레지스트리의 config_json 과 같아야 실행한다."""
+def _template_entry(template: str) -> dict[str, Any]:
     loaded = card_template.load(template)
-    return {
+    return {"template_version": template, "template": dict(loaded.content), "template_sha256": loaded.sha256,
+            "golden_sha256": card_template.content_sha256(golden_cards(template))}
+
+
+def runtime_config(template: str, tag_versions: dict[str, str],
+                   species_templates: dict[str, str] | None = None) -> dict[str, Any]:
+    """지금 코드가 이 템플릿·태그 버전으로 글 벡터를 만드는 조건. 레지스트리의 config_json 과 같아야 실행한다.
+    species_templates: 기본 템플릿과 다른 종의 템플릿 (@5~: {"cat": "C1"}). 없으면 키를 넣지 않아 @4 까지의 지문이 그대로다."""
+    loaded = card_template.load(template)
+    extra = {"species_templates": {sp: _template_entry(name) for sp, name in sorted(species_templates.items())}} \
+        if species_templates else {}
+    return extra | {
         "model_id": gemini.MODEL,
         "dim": gemini.DEFAULT_DIM,
         "template_version": template,
@@ -70,13 +80,17 @@ def runtime_config(template: str, tag_versions: dict[str, str]) -> dict[str, Any
     }
 
 
+def species_names(config: dict[str, Any]) -> dict[str, str]:
+    return {sp: e["template_version"] for sp, e in (config.get("species_templates") or {}).items()}
+
+
 def has_fingerprint(config: dict[str, Any]) -> bool:
     return all(key in config for key in FINGERPRINTS)
 
 
 def check_config(config: dict[str, Any]) -> None:
     """등록값과 지금 코드가 다르면 다른 항목을 알려 주고 멈춘다."""
-    runtime = runtime_config(config["template_version"], config.get("tag_versions", {}))
+    runtime = runtime_config(config["template_version"], config.get("tag_versions", {}), species_names(config))
     if canonical_config(runtime)[1] == canonical_config(config)[1]:
         return
     different = sorted(k for k in runtime.keys() | config.keys() if runtime.get(k) != config.get(k))
@@ -95,11 +109,18 @@ def registered(catalog, env) -> list[dict[str, Any]]:
 
 def check_template_history(catalog, env, config: dict[str, Any]) -> None:
     """같은 템플릿 이름인데 내용이 다른 등록이 있으면 멈춘다 (이름만 같고 글이 다른 벡터가 생기지 않게)."""
-    name, sha = config["template_version"], config["template_sha256"]
-    other = [r["version"] for r in registered(catalog, env)
-             if r["config"].get("template_version") == name and r["config"].get("template_sha256") not in (None, sha)]
-    if other:
-        raise card_template.TemplateError(f"템플릿 {name} 의 내용이 이미 등록된 {other} 와 다름. 새 템플릿 버전 이름을 써 주세요.")
+    mine = [(config["template_version"], config["template_sha256"])]
+    mine += [(e["template_version"], e["template_sha256"]) for e in (config.get("species_templates") or {}).values()]
+    seen = []  # 등록된 (템플릿 이름, 지문) — 기본 템플릿과 종별 템플릿 모두
+    for r in registered(catalog, env):
+        cfg = r["config"]
+        seen.append((r["version"], cfg.get("template_version"), cfg.get("template_sha256")))
+        seen += [(r["version"], e.get("template_version"), e.get("template_sha256"))
+                 for e in (cfg.get("species_templates") or {}).values()]
+    for name, sha in mine:
+        other = sorted({v for v, n, s in seen if n == name and s not in (None, sha)})
+        if other:
+            raise card_template.TemplateError(f"템플릿 {name} 의 내용이 이미 등록된 {other} 와 다름. 새 템플릿 버전 이름을 써 주세요.")
 
 
 def verify(catalog, env, config: dict[str, Any], *, write: bool) -> bool:
@@ -136,6 +157,8 @@ def main(argv: list[str] | None = None) -> int:
     c = sub.add_parser("config", help="등록용 JSON 출력")
     c.add_argument("--template", required=True, choices=card_template.available())
     c.add_argument("--tag", action="append", default=[], metavar="작업=버전")
+    c.add_argument("--species-template", action="append", default=[], metavar="종=템플릿",
+                   help="기본 템플릿과 다른 종의 템플릿 (예: cat=C1, @5~)")
     c.add_argument("--out", type=Path, default=None, help="파일로 쓰기 (UTF-8). 비우면 화면에 출력")
     r = sub.add_parser("register", help="레지스트리에 등록 (사람이 실행)")
     r.add_argument("--version", required=True)
@@ -148,7 +171,9 @@ def main(argv: list[str] | None = None) -> int:
     args = ap.parse_args(argv)
 
     if args.cmd == "config":
-        text = json.dumps(runtime_config(args.template, _tag_versions(args.tag)), ensure_ascii=False, indent=2, sort_keys=True)
+        species = dict(v.partition("=")[::2] for v in args.species_template)
+        text = json.dumps(runtime_config(args.template, _tag_versions(args.tag), species), ensure_ascii=False, indent=2,
+                          sort_keys=True)
         if args.out:
             args.out.write_text(text + "\n", encoding="utf-8", newline="\n")
         else:

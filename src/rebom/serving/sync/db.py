@@ -9,7 +9,7 @@ import re
 from dataclasses import dataclass
 from typing import Any, Iterable, Mapping, Sequence
 
-ROUTES = ("notice_status", "photo_vector", "tag", "text_vector")
+ROUTES = ("notice_status", "photo_vector", "tag", "text_vector", "shelter_detail")
 _RUN_ID = re.compile(r"\d{8}T\d{6}")
 
 
@@ -55,7 +55,7 @@ def lock_route(conn, route: str) -> dict[str, Any] | None:
 
 def check_order(route: str, state: Mapping[str, Any], pos: Position) -> bool:
     """새 입력이면 True, 같은 입력의 재실행이면 False(멱등으로 다시 적용), 오래된 입력이면 StaleInput."""
-    if route == "notice_status":
+    if route in ("notice_status", "shelter_detail"):
         if not pos.silver_run_id or not _RUN_ID.match(pos.silver_run_id):
             raise ValueError(f"Silver run_id 는 시각(YYYYMMDDTHHMMSS)으로 시작해야 순서를 비교할 수 있습니다: {pos.silver_run_id!r}")
         last = state.get("last_silver_run_id")
@@ -133,8 +133,8 @@ def set_query_config(conn, task: str, version: str, config_hash: str, qc: Mappin
 
 def existing_notices(conn) -> dict[str, dict[str, Any]]:
     rows = conn.execute(
-        "SELECT desertion_no, content_hash, status_group, closed_transition_at, visible_until FROM service_notice")
-    return {r[0]: {"content_hash": r[1], "status_group": r[2], "closed_transition_at": r[3], "visible_until": r[4]}
+        "SELECT desertion_no, content_hash, status_group, closed_transition_at, visible_until, care_reg_no, care_address, care_sido FROM service_notice")
+    return {r[0]: {"content_hash": r[1], "status_group": r[2], "closed_transition_at": r[3], "visible_until": r[4], "care_reg_no": r[5], "care_address": r[6], "care_sido": r[7]}
             for r in rows}
 
 

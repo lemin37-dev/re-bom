@@ -11,8 +11,8 @@
 .mobile-hero-art { right:0; bottom:2px; }
 .app[data-mascot="bomnyang"] .mobile-hero { background:radial-gradient(ellipse at 88% 75%,var(--color-sage-light),transparent 65%); }
 .gentle-note>.mascot-art { width:64px; height:64px; }
-.mascot-footer-button { display:inline-flex; align-items:center; gap:7px; color:var(--color-forest); font-size:11px; min-height:44px; padding-block:4px; margin-top:12px; }
-.mascot-footer-button .mascot-art { height:30px; width:30px; }
+.mascot-footer-button { display:inline-flex; align-items:center; gap:10px; color:var(--color-forest); font-size:17px; font-weight:800; min-height:44px; padding-block:4px; flex-shrink:0; }
+.mascot-footer-button .mascot-art { height:56px; width:56px; }
 .mobile-tabs .mascot-tab-art { height:26px; width:28px; }
 .mobile-tabs>button { min-width:0; }
 .mascot-state { display:flex; align-items:center; flex-direction:column; text-align:center; padding:32px 20px; border:1px dashed var(--color-line); background:var(--color-cream); border-radius:20px; color:var(--color-forest); gap:12px; margin-block:16px; }

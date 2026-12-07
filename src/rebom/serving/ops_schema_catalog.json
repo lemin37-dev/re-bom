@@ -184,6 +184,10 @@
     "value": "no_focus"
    },
    {
+    "note": "(015) breed 의도인데 품종 이름도 고른 공고의 품종도 자료에 없음 (\"어느 품종인지 알려 주세요\")",
+    "value": "no_breed"
+   },
+   {
     "note": "세션당 30턴을 넘음. LLM 을 부르지 않음",
     "value": "turn_limit"
    }
@@ -200,6 +204,10 @@
    {
     "note": "C. 지금 왼쪽에 보이는 공고에 대해",
     "value": "notice"
+   },
+   {
+    "note": "(015) 강아지 품종의 일반 정보 (FCI·The Dog API·국가유산청 자료, 출처 표시)",
+    "value": "breed"
    },
    {
     "note": "범위 밖. 근거·LLM 2 없이 고정 문구",
@@ -857,9 +865,21 @@
   {
    "filename": "012_chat_log.sql",
    "sha256": "40b6440ba627f63f04dadc158fcadf3947a962e6271b6632246e9702f74ffe59"
+  },
+  {
+   "filename": "013_service_shelter_detail.sql",
+   "sha256": "569ff4c5fd9a6a8e9f8b6c0dc52e829d643c49e4ce81c18f2944cb1a337d1c1e"
+  },
+  {
+   "filename": "014_service_notice_care_sido.sql",
+   "sha256": "173591dc7608040d56430e8dd784e3ce436aa3447f046bdecac02eae0c449a8b"
+  },
+  {
+   "filename": "015_chat_breed_intent.sql",
+   "sha256": "b178413b31e83437e6ac21b1b3b115991b0b75e25279b297e090853426a171b4"
   }
  ],
- "rds_version": "v0.6",
+ "rds_version": "v0.8",
  "refs": [
   {
    "color": "#7A3FC2",
@@ -5215,6 +5235,12 @@
      "pk": false
     },
     {
+     "example": null,
+     "notNull": false,
+     "note": "Silver 정규화 광역 행정구역명",
+     "pk": false
+    },
+    {
      "example": "9f2c…e1a0 (64자)",
      "notNull": true,
      "note": "옮긴 칼럼 값의 sha256. 같으면 UPDATE 건너뜀(재반영 무해)",
@@ -5379,6 +5405,10 @@
      "text"
     ],
     [
+     "care_sido",
+     "text"
+    ],
+    [
      "content_hash",
      "char(64)"
     ],
@@ -5391,7 +5421,7 @@
      "timestamptz"
     ]
    ],
-   "fingerprint": "3fb1b74fb76280f0307e541f58cbe133b14cd1a11d6aaef60e39e8f117df6a3d",
+   "fingerprint": "1191787942ee50b823d0c339feb1608de6198a52cd0cddc1a49a943c3504459e",
    "group": "notice_screen",
    "layer": "rds",
    "note": "공고 화면의 기준 행(공고당 1행). 검색은 PROTECTING 만, 상세는 PROTECTING 이거나 visible_until 이 지나지 않은 종료 공고. 공개 필드만, 보호자 실명(careOwnerNm)·동물등록번호 없음. 원천: Silver silver_animal_notice + silver_shelter",
@@ -5637,6 +5667,196 @@
    "group": "notice_screen",
    "layer": "rds",
    "note": "공고에 연결한 태그 1개 = 1행. Gold gold_animal_tag 중 활성 버전 + 현재 입력(대표 사진 sha256 / 최신 글 해시)만. 검색은 보호중 공고의 searchable, 상세는 displayable",
+   "source": "docs/schema/rds.dbml"
+  },
+  "service_shelter_detail": {
+   "columnDocs": [
+    {
+     "example": null,
+     "notNull": false,
+     "note": "보호소 등록번호",
+     "pk": true
+    },
+    {
+     "example": null,
+     "notNull": false,
+     "note": "보호소 이름",
+     "pk": false
+    },
+    {
+     "example": null,
+     "notNull": false,
+     "note": "보호소 주소",
+     "pk": false
+    },
+    {
+     "example": null,
+     "notNull": false,
+     "note": "보호소 전화번호",
+     "pk": false
+    },
+    {
+     "example": null,
+     "notNull": false,
+     "note": "관할기관 이름",
+     "pk": false
+    },
+    {
+     "example": null,
+     "notNull": false,
+     "note": "위도",
+     "pk": false
+    },
+    {
+     "example": null,
+     "notNull": false,
+     "note": "경도",
+     "pk": false
+    },
+    {
+     "example": null,
+     "notNull": false,
+     "note": "시설 유형",
+     "pk": false
+    },
+    {
+     "example": null,
+     "notNull": false,
+     "note": "평일 운영 시작 시간",
+     "pk": false
+    },
+    {
+     "example": null,
+     "notNull": false,
+     "note": "평일 운영 종료 시간",
+     "pk": false
+    },
+    {
+     "example": null,
+     "notNull": false,
+     "note": "주말 운영 시작 시간",
+     "pk": false
+    },
+    {
+     "example": null,
+     "notNull": false,
+     "note": "주말 운영 종료 시간",
+     "pk": false
+    },
+    {
+     "example": null,
+     "notNull": false,
+     "note": "휴무일",
+     "pk": false
+    },
+    {
+     "example": null,
+     "notNull": false,
+     "note": "원천 데이터 기준일",
+     "pk": false
+    },
+    {
+     "example": null,
+     "notNull": true,
+     "note": "좌표 품질 검사 상태",
+     "pk": false
+    },
+    {
+     "example": null,
+     "notNull": true,
+     "note": "변경 감지용 SHA256",
+     "pk": false
+    },
+    {
+     "example": null,
+     "notNull": true,
+     "note": "원본 Iceberg 스냅샷 ID",
+     "pk": false
+    },
+    {
+     "example": null,
+     "notNull": true,
+     "note": "RDS 반영 시각",
+     "pk": false
+    }
+   ],
+   "columns": [
+    [
+     "care_reg_no",
+     "varchar(20)"
+    ],
+    [
+     "care_name",
+     "text"
+    ],
+    [
+     "care_address",
+     "text"
+    ],
+    [
+     "care_tel",
+     "text"
+    ],
+    [
+     "org_name",
+     "text"
+    ],
+    [
+     "latitude",
+     "double"
+    ],
+    [
+     "longitude",
+     "double"
+    ],
+    [
+     "facility_type",
+     "text"
+    ],
+    [
+     "weekday_open_time",
+     "text"
+    ],
+    [
+     "weekday_close_time",
+     "text"
+    ],
+    [
+     "weekend_open_time",
+     "text"
+    ],
+    [
+     "weekend_close_time",
+     "text"
+    ],
+    [
+     "closed_days",
+     "text"
+    ],
+    [
+     "source_updated_date",
+     "date"
+    ],
+    [
+     "coordinate_status",
+     "text"
+    ],
+    [
+     "content_hash",
+     "char(64)"
+    ],
+    [
+     "silver_snapshot_id",
+     "bigint"
+    ],
+    [
+     "synced_at",
+     "timestamptz"
+    ]
+   ],
+   "fingerprint": "81ac58ee247b24a70e49d859473d7988ebe0c701a9471f21fcfb3d344f68e55d",
+   "layer": "rds",
+   "note": "Silver 보호소 상세정보의 서비스용 사본",
    "source": "docs/schema/rds.dbml"
   },
   "silver_animal_image": {
@@ -6535,6 +6755,12 @@
      "notNull": false,
      "note": "관할 기관",
      "pk": false
+    },
+    {
+     "example": "전북특별자치도",
+     "notNull": false,
+     "note": "보호소 주소 기준 표준 시·도 명칭. 기존 주소는 보존하며 미분류 지역은 null",
+     "pk": false
     }
    ],
    "columns": [
@@ -6557,9 +6783,13 @@
     [
      "org_name",
      "string"
+    ],
+    [
+     "sido",
+     "string"
     ]
    ],
-   "fingerprint": "3eccfddf51662b67f48c57d92add9a7e353dd9939f7933ebb1e2b9aa7eb9057a",
+   "fingerprint": "f44bb2355378d556e5656bb897974ec3f5c409e6d5ccc113877fde3b8e01a757",
    "group": "silver",
    "layer": "silver",
    "note": "보호소 1곳 = 1행. 공고의 care* 칸을 모아 만든다. 등록번호가 없으면 만들지 않는다. RDS service_notice 의 보호소 칸 원천",
