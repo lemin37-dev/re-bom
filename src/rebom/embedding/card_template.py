@@ -24,7 +24,9 @@ NOTE_SOURCES = ("special_mark", "info_text")  # info_text 는 비어 있으면 s
 PARAMS: dict[str, type] = {"size_small_max_inclusive": bool, "note_source": str, "allow_soci": bool}
 # 없어도 되는 params. tag_tasks = 카드에 넣을 태그 작업(없으면 셋 다). A3 는 성격만 넣는다(12-01)
 # card_llm = 글 카드 LLM 정리 버전(text_card@N). 있으면 카드는 fields 렌더 대신 embedding/card_llm.card_text 로 만든다(A4, 12-02)
-OPTIONAL_PARAMS: dict[str, type] = {"tag_tasks": list, "card_llm": str}
+# species = 카드를 만들 종(dog/cat, 없으면 dog). C1 은 고양이 카드(12-06, embedding/cat_card)
+OPTIONAL_PARAMS: dict[str, type] = {"tag_tasks": list, "card_llm": str, "species": str}
+SPECIES = ("dog", "cat")
 TAG_TASKS = ("photo_trait", "text_personality", "text_health")
 TOP_KEYS = {"template_version", "description", "fields", "separator", "tail", "params"}
 
@@ -135,6 +137,11 @@ class Template:
         return self.params.get("card_llm")
 
     @property
+    def species(self) -> str:
+        """이 템플릿으로 카드를 만드는 종. A1~A4 는 dog."""
+        return self.params.get("species", "dog")
+
+    @property
     def note_from_info_text(self) -> bool:
         return self.params["note_source"] == "info_text"
 
@@ -192,6 +199,10 @@ def validate(content: Any, version: str) -> None:
             problems.append(f"params.note_source 는 {NOTE_SOURCES} 중 하나")
         if "card_llm" in params and not re.fullmatch(r"text_card@[1-9][0-9]*", params["card_llm"]):
             problems.append("params.card_llm 은 text_card@N 이어야 함")
+        if params.get("species", "dog") not in SPECIES:
+            problems.append(f"params.species 는 {SPECIES} 중 하나")
+        if params.get("species") == "cat" and "card_llm" not in params:
+            problems.append("고양이 템플릿은 params.card_llm 이 있어야 함 (카드는 cat_card.card_text 로 조립)")
         tasks = params.get("tag_tasks", list(TAG_TASKS))
         if isinstance(tasks, list) and (not tasks or len(set(tasks)) != len(tasks) or set(tasks) - set(TAG_TASKS)):
             problems.append(f"params.tag_tasks 는 {TAG_TASKS} 중 겹치지 않는 1개 이상")

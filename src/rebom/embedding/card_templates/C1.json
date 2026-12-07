@@ -1,0 +1,28 @@
+{
+  "template_version": "C1",
+  "description": "고양이 카드(12-06 사용자 확정): 털색(cat_color, 치즈·고등어·삼색 같은 이름 + 색) + 성격(성격 태그 + LLM 이 특이사항에서 뽑은 성격 말). 성격이 없으면 털색만. 건강·생김새·나이·몸무게 없음(나이는 필터). 카드는 embedding/cat_card.card_text 로 조립하고 fields 는 쓰지 않는다(검사용)",
+  "fields": [
+    {
+      "value": "color_raw",
+      "text": "털색 {}"
+    },
+    {
+      "value": "tags"
+    }
+  ],
+  "separator": ", ",
+  "tail": {
+    "value": "note",
+    "text": ". 특징: {}"
+  },
+  "params": {
+    "size_small_max_inclusive": false,
+    "note_source": "special_mark",
+    "allow_soci": false,
+    "tag_tasks": [
+      "text_personality"
+    ],
+    "card_llm": "text_card@2",
+    "species": "cat"
+  }
+}

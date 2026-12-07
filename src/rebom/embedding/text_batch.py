@@ -11,7 +11,7 @@ from uuid import uuid4
 
 from rebom.common import gold_catalog as gc
 from rebom.common.gold_version_registry import require_version_column, resolve_version
-from rebom.embedding import card_llm, card_template, gemini, prep, text_card
+from rebom.embedding import card_llm, card_template, cat_card, gemini, prep, text_card
 from rebom.embedding.gold_store import load_logs, table_arrow
 from rebom.tagging.run_photo_tags import representative_photos
 from rebom.tagging.tag_codes import TAGS
@@ -39,6 +39,7 @@ class Card:
     source_hash: str
     source_updated: str | None
     tag_versions: dict[str, str]
+    template: str | None = None  # 이 카드를 만든 템플릿(@5 부터 개 A4 · 고양이 C1 이 한 버전에 섞인다). None 이면 버전의 템플릿
 
 
 KST = timezone(timedelta(hours=9))
@@ -128,19 +129,26 @@ def personality_labels(index, notice: str, jev_hash: str) -> list[str]:
     return [label for code, label in PERSONALITY.items() if f"personality.{code}" in codes]
 
 
-def card_species(row) -> bool:
-    """A4 카드는 개 공고만 (12-03: 고양이 카드는 다음 작업이라 Haiku 를 부르지 않는다).
+SPECIES_PREFIX = {"dog": "개", "cat": "고양이"}
+
+
+def card_species(row, species: str = "dog") -> bool:
+    """LLM 카드 템플릿은 종마다 따로다: A4 는 개 공고만, C1 은 고양이 공고만 (12-03 개만 → 12-06 고양이 C1).
     종류 칸이 없는 행(고정 예시 golden)은 그대로 둔다. 그래서 등록된 text_embedding@4 지문이 바뀌지 않는다."""
-    species = row.get("species_name")
-    return species is None or str(species).startswith("개")
+    name = row.get("species_name")
+    return name is None or str(name).startswith(SPECIES_PREFIX[species])
 
 
-def card_inputs(notices, tags, versions: dict[str, str]) -> dict[str, dict[str, str]]:
-    """A4: 보호중 공고 → 글 카드 LLM 입력(card_llm.build_input). 서버·실험실이 같은 입력·해시를 만든다."""
+def llm_prompt(spec) -> card_llm.Prompt:
+    return cat_card.CAT if spec.species == "cat" else card_llm.DOG
+
+
+def card_inputs(notices, tags, versions: dict[str, str], species: str = "dog") -> dict[str, dict[str, str]]:
+    """LLM 카드(A4·C1): 보호중 공고 → 글 카드 LLM 입력(card_llm.build_input). 서버·실험실이 같은 입력·해시를 만든다."""
     index = _tag_index(tags, versions)
     out = {}
     for row in notices:
-        if row.get("status_group") != "PROTECTING" or not card_species(row):
+        if row.get("status_group") != "PROTECTING" or not card_species(row, species):
             continue
         notice = str(row["desertion_no"])
         labels = personality_labels(index, notice, text_tag_hash(row)) if "text_personality" in versions else []
@@ -199,7 +207,7 @@ def _build_llm_cards(notices, tags, spec, versions, card_outputs, this_year: int
     index = _tag_index(tags, versions)
     cards = []
     for row in sorted(notices, key=lambda row: str(row["desertion_no"])):
-        if row.get("status_group") != "PROTECTING" or not card_species(row):
+        if row.get("status_group") != "PROTECTING" or not card_species(row, spec.species):
             continue
         notice = str(row["desertion_no"])
         labels = personality_labels(index, notice, text_tag_hash(row)) if "text_personality" in spec.tag_tasks else []
@@ -207,11 +215,14 @@ def _build_llm_cards(notices, tags, spec, versions, card_outputs, this_year: int
         output = card_outputs.get((notice, card_llm.input_hash(payload))) if payload else card_llm.EMPTY_OUTPUT
         if output is None:
             continue  # LLM 정리 결과를 아직 못 받음(다음 실행)
-        card = card_llm.card_text(row, labels, output, this_year)
+        if spec.species == "cat":
+            card = cat_card.card_text(row, labels, output)
+        else:
+            card = card_llm.card_text(row, labels, output, this_year)
         if card:
             used = {"text_personality": versions["text_personality"]} if labels else {}
             cards.append(Card(notice, card, text_card.text_sha256(card), row.get("source_updated_at_raw"),
-                              used | {card_llm.TASK: spec.card_llm}))
+                              used | {card_llm.TASK: spec.card_llm}, spec.version))
     return cards
 
 
@@ -264,6 +275,39 @@ def write_cards(catalog, env, table, cards: list[Card], *, template: str, versio
     logs.upsert(table_arrow(logs, outcomes), join_cols=list(gc.INFERENCE_LOG_KEYS))
 
 
+def species_specs(config: dict) -> list:
+    """등록 설정의 종별 템플릿(@5~: {"species_templates": {"cat": {"template_version": "C1", …}}}) → 템플릿들.
+    기본 템플릿(template_version)과 다른 종이어야 하고, LLM 카드 템플릿이어야 한다."""
+    out = []
+    base = card_template.load(config["template_version"]).species
+    for species, entry in sorted((config.get("species_templates") or {}).items()):
+        spec = card_template.load(entry["template_version"])
+        if spec.species != species or species == base or not spec.card_llm:
+            raise ValueError(f"species_templates.{species}: {spec.version} 은 {species} LLM 카드 템플릿이 아님(기본 {base})")
+        out.append(spec)
+    return out
+
+
+def _count(values) -> dict:
+    out: dict = defaultdict(int)
+    for v in values:
+        out[v] += 1
+    return out
+
+
+def _show_mix(cards: list[Card], n: int) -> list[Card]:
+    """미리보기: 템플릿마다 번갈아 n 장."""
+    groups = defaultdict(list)
+    for card in cards:
+        groups[card.template].append(card)
+    out = []
+    while len(out) < n and any(groups.values()):
+        for key in list(groups):
+            if groups[key] and len(out) < n:
+                out.append(groups[key].pop(0))
+    return out
+
+
 def verify_template(catalog, gold, config: dict, *, write: bool) -> bool:
     """등록된 템플릿 내용·지문과 지금 코드가 같은지 (text_version.py). 다르면 모델을 부르기 전에 멈춘다."""
     from rebom.embedding import text_version
@@ -272,22 +316,24 @@ def verify_template(catalog, gold, config: dict, *, write: bool) -> bool:
 
 
 def _card_llm_step(catalog, gold, card_version: str, notice_rows, tags, versions, *, limit: int, write: bool,
-                   workers: int) -> tuple[dict, dict]:
+                   workers: int, spec=None) -> tuple[dict, dict]:
     """A4: Gold 에 있는 LLM 정리 결과를 읽고, 없는 공고만 불러 Gold 에 쓴다(card_llm.plan). 쓰기 전에 등록된 설정이
     지금 프롬프트·스키마·입력 규칙과 같은지 확인한다(다르면 모델을 부르기 전에 멈춤)."""
     from rebom.common.gold_version_registry import verify_runtime_config
 
-    verify_runtime_config(catalog, gold, card_llm.TASK, card_version, card_llm.config())
-    inputs = card_inputs(notice_rows, tags, versions)
+    species = spec.species if spec is not None else "dog"
+    prompt = llm_prompt(spec) if spec is not None else card_llm.DOG
+    verify_runtime_config(catalog, gold, card_llm.TASK, card_version, card_llm.config(prompt))
+    inputs = card_inputs(notice_rows, tags, versions, species)
     outputs = card_llm.load_outputs(catalog, gold, card_version)
     todo = card_llm.plan(inputs, set(outputs))
     called, failed = [], {}
     if write and todo:
-        records, failed = card_llm.generate({no: inputs[no] for no in todo[:limit]}, workers=workers)
+        records, failed = card_llm.generate({no: inputs[no] for no in todo[:limit]}, workers=workers, prompt=prompt)
         card_llm.write_gold(catalog, gold, card_version, records, f"text-card-{uuid4().hex}")
         outputs.update({(r["no"], r["input_sha256"]): r["output"] for r in records})
         called = records
-    report = {"version": card_version, "in_gold": len(inputs) - len(todo), "todo": len(todo), "called": len(called),
+    report = {"version": card_version, "species": species, "in_gold": len(inputs) - len(todo), "todo": len(todo), "called": len(called),
               "failed": len(failed), "cost_usd": round(sum(r.get("cost") or 0 for r in called), 4),
               "waiting": len(todo) - len(called)}
     return report, outputs
@@ -348,6 +394,9 @@ def run(catalog, gold, silver, version: str, *, limit: int, write: bool, embedde
     notice_fields = {"desertion_no", "status_group", "source_updated_at_raw", "info_text", *text_card.SILVER_TO_API}
     if spec.card_llm:  # A4 카드 재료: 크기(필터와 같은 Silver size)·출생 연도·건강·검진·접종
         notice_fields |= {"size", "birth_year", "sfe_health", "health_chk", "vaccination_chk", "species_name"}
+    extra_specs = species_specs(config)  # @5~: 종별 템플릿(고양이 C1)
+    if extra_specs:
+        notice_fields |= {"color_pattern", "sfe_health", "species_name"}
     available = {field.name for field in notices.schema().fields}
     notice_rows = notices.scan(
         row_filter=EqualTo("status_group", "PROTECTING"), selected_fields=tuple(sorted(notice_fields & available)),
@@ -372,8 +421,13 @@ def run(catalog, gold, silver, version: str, *, limit: int, write: bool, embedde
     card_outputs = None
     if spec.card_llm:
         card_report, card_outputs = _card_llm_step(catalog, gold, spec.card_llm, notice_rows, tags, versions,
-                                                   limit=limit, write=write, workers=card_workers)
+                                                   limit=limit, write=write, workers=card_workers, spec=spec)
     cards = build_cards(notice_rows, photos, tags, template, versions, card_outputs)
+    for extra in extra_specs:
+        report, outputs = _card_llm_step(catalog, gold, extra.card_llm, notice_rows, tags, versions,
+                                         limit=limit, write=write, workers=card_workers, spec=extra)
+        card_report = [r for r in (card_report if isinstance(card_report, list) else [card_report]) if r] + [report]
+        cards += build_cards(notice_rows, photos, tags, extra.version, versions, outputs)
     with_tags = {task: sum(task in card.tag_versions for card in cards) for task in sorted(versions)}
     missing_tags = renamed_tags(tags, versions)
     if write and missing_tags:  # 모델을 부르거나 쓰기 전에 멈춘다
@@ -395,15 +449,21 @@ def run(catalog, gold, silver, version: str, *, limit: int, write: bool, embedde
         }]))
     if write and to_write:
         embedder = embedder_factory(dim=gemini.DEFAULT_DIM)
-        for start in range(0, len(to_write), gemini.TEXT_BATCH):
-            write_cards(catalog, gold, table, to_write[start:start + gemini.TEXT_BATCH],
-                        template=template, version=version, run_id=run_id, embedder=embedder,
-                        silver_snapshots=snapshots)
+        by_template = defaultdict(list)  # Gold prompt_version 은 카드를 만든 템플릿(개 A4 · 고양이 C1)
+        for card in to_write:
+            by_template[card.template or template].append(card)
+        for name, group in by_template.items():
+            for start in range(0, len(group), gemini.TEXT_BATCH):
+                write_cards(catalog, gold, table, group[start:start + gemini.TEXT_BATCH],
+                            template=name, version=version, run_id=run_id, embedder=embedder,
+                            silver_snapshots=snapshots)
     result = {"template": template, "template_sha256": spec.sha256, "template_recorded": fingerprint,
             "cards": len(cards), "with_tags": with_tags, "missing_tags": missing_tags, "selected": len(selected), "planned": len(to_write),
             "written": len(to_write) if write else 0, "silver_as_of": cutoff[0].isoformat() if cutoff else None,
             "silver_snapshots": snapshots, "card_llm": card_report,
-            "show": [{"notice": c.notice, "text": c.text, "tag_versions": c.tag_versions} for c in to_write[:show]]}
+            "by_template": dict(sorted(_count(c.template or template for c in cards).items())),
+            "show": [{"notice": c.notice, "template": c.template or template, "text": c.text, "tag_versions": c.tag_versions}
+                     for c in _show_mix(to_write, show)]}
     if published is not None:
         result.update(publish_id=published.publish_id, gold_run_id=run_id)
     return result
