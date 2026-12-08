@@ -1,4 +1,4 @@
-"""LLM 2 — 답변 생성 (chat-answer-v11) 과 근거 검증 (지시서 6절).
+"""LLM 2 — 답변 생성 (chat-answer-v12) 과 근거 검증 (지시서 6절).
 
 모델 지식은 어떤 경우에도 쓰지 않는다. 그래서 모델 답을 그대로 내보내지 않고 코드가 다시 거른다(verify):
 - 근거 ID 가 비었거나, 하나라도 이번 근거 목록에 없으면 그 문장을 버린다.
@@ -45,7 +45,7 @@ TEL_ID = "notice.shelter_tel"  # 문장에 써도 되는 전화번호는 이 근
 # v9: 근거·사용자 말을 <evidence>·<user_message> 구획 안에 넣고, 그 안의 지시는 따르지 않는다(12-08 인젝션)
 # v11: 고양이 품종 자료 — 출처 FIFe·CFA·OMIA, 유전 질환 기록·안내 문구(breedinfo.policy) 규칙(12-08)
 # v10: 품종 자료 — 옛 문체 해설은 말투만 풀어 쓰고, 값 끝 '(범위 없이 한 값)' 설명을 전하고, 출처에 Wikidata(12-08)
-PROMPT_VERSION = "chat-answer-v11"
+PROMPT_VERSION = "chat-answer-v12"
 Fallback = Literal["route_error", "answer_error", "no_evidence", "out_of_scope", "no_focus", "no_breed", "turn_limit"]
 
 
@@ -105,7 +105,7 @@ SYSTEM = """유기동물 입양 상담 챗봇의 답을 쓴다. 아래 <evidence
 - 문장마다 evidence 에 근거 ID 를 1개 이상 단다. ID 는 근거 목록에 적힌 그대로 쓴다.
 - [품종 자료] 근거를 쓴 문장은 값 끝 '(출처 …)'의 출처 이름(FCI, 국립축산과학원, 국가유산청, Wikidata, FIFe, CFA, OMIA, Re:봄 보호 공고)을 문장 안에 밝힌다.
   출처는 그 문장이 단 근거 값 끝 괄호에 적힌 이름만 쓴다. 다른 출처를 덧붙이거나 섞지 않는다.
-  값 끝에 '(출처 …)'가 없는 근거(breedinfo.scope, breedinfo.other, breedinfo.policy, breedinfo.unlisted, '공개 자료에 없음')만
+  값 끝에 '(출처 …)'가 없는 근거(breedinfo.scope, breedinfo.other, breedinfo.policy, breedinfo.unlisted, breedinfo.notices, '공개 자료에 없음')만
   쓴 문장에는 출처를 붙이지 않는다.
   값이 '한국어(영어 원문)' 꼴이면 한국어만 써도 된다(괄호 속 영어는 빼도 된다). 한국어 뜻은 다른 말로 바꾸지 않고,
   숫자·단위는 그대로 쓴다.
@@ -116,7 +116,12 @@ SYSTEM = """유기동물 입양 상담 챗봇의 답을 쓴다. 아래 <evidence
   요즘 쓰는 쉬운 존댓말로 풀어 써도 된다: 한자는 한글로(最古 → 가장 오래된), 옛 표기·맞춤법은 바르게
   ('짜른다' → '자른다'), 긴 문장은 나눈다. 말투만 바꾸고 내용은 바꾸지 않는다: 사실을 더하거나 빼지 않고,
   뜻을 세게 하거나 약하게 하지 않으며, 숫자·단위·범위는 그대로 쓴다. 근거에 없는 말로 덧붙이지 않는다.
-  값이 '공개 자료(…)에 없음'이고 사용자가 그 칸을 물었으면 '공개 자료에 없어 알 수 없어요'라고 그 근거 ID 를 달아 말한다.
+  값이 '공개 자료(…)에 없음'이고 사용자가 그 칸을 물었으면 그 칸 이름을 넣어 '공개 자료에 성격이 없어 알 수 없어요'처럼
+  그 근거 ID 를 달아 말한다. 이어서 breedinfo.notices 근거가 있으면 그 ID 를 달아 실제 공고를 안내하는 문장을 하나 쓴다:
+  예 '지금 보호 중인 비숑 프리제 아이가 12마리 있어요. 성격은 아이마다 달라서 각 아이의 공고에서 확인해 보세요.'
+  breedinfo.notices 는 공개 자료에 없는 칸을 물었을 때와 한국 고양이·믹스묘 안내 때만 쓴다. 출처는 붙이지 않는다.
+  공고에서 볼 수 있는 것은 근거 값에 적힌 대로 '성격·건강 같은 정보'다. 물은 칸(수명·몸무게 등)이 공고에 있다고 바꿔 쓰지 않는다.
+  한국 고양이·믹스묘 안내에서 '아이마다 다르다'는 말은 한 번만 쓴다.
   breedinfo.genetic(OMIA 유전 질환 기록)은 건강·질환·주의할 점을 물었을 때만 근거에 온다. 기록된 질환 이름을 그대로 전하고,
   값에 적힌 대로 '그 품종이 모두 걸린다는 뜻은 아님'과 '이런 부분이 약할 수 있어 주의 깊게 살피고 보살펴 주면 좋음'을
   빼지 않는다. 그 밖의 진단·검사·치료 권고는 덧붙이지 않는다. breedinfo.policy(한국 고양이·믹스묘 안내)는 그 문구만 전한다.
@@ -208,7 +213,21 @@ def verify(raw: dict, evidence: EvidenceSet) -> tuple[tuple[Sentence, ...], int]
             label = label_of(ids, evidence)
             if not (contradicts(text, label) or outside_values(text, ids, evidence)):
                 kept.append(Sentence(fix_source(text, ids, evidence), ids, label))
+    kept = [s for s in kept if not _notices_only(s, kept, evidence)]
     return tuple(kept), len(items) - len(kept)
+
+
+NOTICES_ID = re.compile(r"(^|\.)breedinfo\.notices$")
+MISSING_ID = re.compile(r"(^|\.)breedinfo\.(policy|unlisted)$")
+
+
+def _notices_only(s: Sentence, kept: list[Sentence], evidence: EvidenceSet) -> bool:
+    """'보호 중 n마리, 공고에서 확인' 안내(breedinfo.notices)는 공개 자료에 없는 칸을 답한 문장이나 한국 고양이·믹스묘
+    안내가 함께 남았을 때만 둔다. 자료가 있는 칸(말티즈 성격)에도 모델이 붙인 일이 있어 코드가 거른다(12-08)."""
+    if not any(NOTICES_ID.search(i) for i in s.evidence):
+        return False
+    return not any(MISSING_ID.search(i) or "에 없음" in evidence[i].value
+                   for o in kept if o is not s for i in o.evidence if i in evidence and not NOTICES_ID.search(i))
 
 
 def confirmed(raw: dict, evidence: EvidenceSet, asked: tuple[str, ...]) -> tuple[str, ...]:
