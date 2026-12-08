@@ -73,6 +73,8 @@ type SearchState = {
   filtersChanged: boolean
   /** 조건만 처음으로 되돌리고 바로 다시 찾음. 문장·사진·태그·탭은 그대로 */
   resetFilters: () => void
+  /** 로고를 눌렀을 때: 새로고침(F5)과 같이 탭·문장·사진·조건·태그·정렬·보기를 모두 처음으로(12-08) */
+  resetAll: () => void
   /** 특정 보호센터의 아이들만 보기 */
   focusCenter: (center: CenterFilter) => void
   /** 보호센터 조건 해제 (조건·검색 상태도 처음으로) */
@@ -255,6 +257,13 @@ export function SearchProvider({ children }: { children: ReactNode }) {
     resetAndSearch: () => search('', allFilters, []),
     filtersChanged: JSON.stringify(filters) !== JSON.stringify(allFilters),
     resetFilters: () => refine(tags, allFilters),
+    resetAll: () => {
+      cancelRewrite(); setCenterFilter(null)
+      setSpecies(initialSpecies); setQuery(''); setPhotoFile(null); setFilters(initialFilters); setTags([])
+      setSort('최신 공고 순'); setAvailableFirst(false); setMap(false)
+      setSubmitted(prev => ({ query: '', filters: initialFilters, tags: [], exclude: [], photo: null, seq: prev.seq + 1 }))
+      setSearched(false)
+    },
     focusCenter: center => { cancelRewrite(); setCenterFilter(center); setFilters(allFilters); setTags([]); setQuery(''); setSubmitted(prev => ({ ...prev, query: '' })); setSearched(true); setMap(false) },
     clearCenter: () => { setCenterFilter(null); setFilters(initialFilters); setTags([]); setSearched(false) },
     setCenterFilter,

@@ -62,7 +62,6 @@ export function TagPicker({ compact = false }: { compact?: boolean }) {
 
     {openCategory && <div className="tag-panel" id={panelId} role="group" aria-label={`${openCategory.label} 상세 태그`}>
       <div className="tag-chips">{openCategory.tags.map(chip)}</div>
-      <p>고른 것과 다른 태그가 붙은 아이는 빼고, 맞는 아이부터 보여 드려요. 태그가 아직 없는 아이는 뒤에 남겨요. 같은 범주에서 여러 개를 고르면 그중 하나만 맞아도 돼요.</p>
     </div>}
 
     {tags.length > 0 && <div className="tag-row tag-selected">

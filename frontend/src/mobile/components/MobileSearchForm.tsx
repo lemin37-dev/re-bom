@@ -30,6 +30,6 @@ export function MobileSearchForm() {
     <div className="mobile-condition-row"><button type="button" className="mobile-filter-trigger" onClick={openFilters}><Icon name="grid" size={16} />생활 조건<span>{filterKeys[species].length}</span><Icon name="plus" size={14} /></button><span>{filterKeys[species].map(k => filterText(k, filters, true)).join(' · ')}</span>{filtersChanged && <button type="button" className="mobile-reset-filters" onClick={resetFilters}>초기화</button>}</div>
     <TagPicker compact />
     <button type="submit" className="peach-button mobile-search-submit" disabled={searching}><Icon name="search" size={19} />{searching ? '맞는 친구를 찾고 있어요' : '나와 맞는 친구 찾아보기'}<Icon name="arrow" size={18} /></button>
-    <div className="mobile-source-caption"><span className="source green">문장</span>{photo && <span className="source peach">사진</span>}<span className="source sage">조건</span>{tags.length > 0 && <span className="source sage">태그</span>}<span>한 번에 함께 살펴요</span></div>
+    {(query.trim() || photo || filtersChanged || tags.length > 0) && <div className="mobile-source-caption">{query.trim() && <span className="source green">문장</span>}{photo && <span className="source peach">사진</span>}{filtersChanged && <span className="source sage">조건</span>}{tags.length > 0 && <span className="source sage">태그</span>}<span>한 번에 함께 살펴요</span></div>}
   </form>
 }
