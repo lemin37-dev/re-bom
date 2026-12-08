@@ -28,9 +28,10 @@ export function MobileResults() {
     <div className="mobile-result-tools"><button className={availableFirst ? 'on' : ''} onClick={toggleAvailableFirst} aria-pressed={availableFirst}><span className="checkbox">{availableFirst && <Icon name="check" size={12} />}</span>입양 가능 먼저</button><label><span className="sr-only">결과 정렬</span><select value={sort} onChange={e => setSort(e.target.value as SortOption)}>{sortOptions.map(option => <option key={option}>{option}</option>)}</select></label></div>
     {/* 결과 안내는 한 줄로(12-08) */}
     <ResultNote />
-    <StatusLegend />
+    {/* 지도 보기에는 카드가 없어 상태 설명을 두지 않습니다(12-08) */}
+    {!map && <StatusLegend />}
     <RankOrderNote debug={rankDebug} />
-    {searched && <div className="mobile-applied-filters">{filterKeys[species].map(key => <button key={key} onClick={openFilters}><span>{filterLabels[key]}</span>{filterText(key, filters)}</button>)}</div>}
+    {searched && <div className="mobile-applied-filters">{filterKeys[species].map(key => <button key={key} onClick={() => openFilters(key)}><span>{filterLabels[key]}</span>{filterText(key, filters)}</button>)}</div>}
     {!searching && !error && map && visible.length > 0 && <div className="mobile-search-map">
       <SearchPlaceMap onOpen={openAnimal} compact />
     </div>}
