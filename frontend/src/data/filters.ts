@@ -51,10 +51,16 @@ export function filterText(key: Exclude<FilterKey, 'withSimilar'>, filters: Filt
 
 export const sortOptions: SortOption[] = ['최신 공고 순', '공고 종료 임박 순']
 
+/** 문장 입력칸 안내 문구. 탭마다 따로 (웹은 한 줄이라 짧게) */
+export const searchPlaceholders: Record<SearchSpecies, { web: string; app: string }> = {
+  dog: { web: '아파트에서 함께 지낼, 조용하고 산책을 좋아하는 중형견', app: '아파트에서 함께 지낼, 조용하고 산책을 좋아하는 친구' },
+  cat: { web: '원룸에서 함께 지낼, 조용하고 사람 손길을 좋아하는 고양이', app: '원룸에서 함께 지낼, 조용하고 사람 손길을 좋아하는 고양이' },
+}
+
 /** 검색 첫 화면의 추천 문장. 탭마다 따로 */
 export const searchSuggestions: Record<SearchSpecies, string[]> = {
   dog: ['사람을 잘 따르는 온순한 아이', '아파트에서 키울 소형견', '산책을 좋아하는 활발한 아이'],
-  cat: ['사람을 잘 따르는 온순한 아이', '처음 키우는 고양이', '조용하고 얌전한 아이'],
+  cat: ['사람 손길을 좋아하는 고양이', '처음 키우는 고양이', '조용하고 얌전한 아이'],
 }
 
 /** 추천 문장에 맞춰 함께 바꿀 조건 */

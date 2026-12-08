@@ -91,3 +91,8 @@ blockquote.card-intro { white-space: normal; display: -webkit-box; -webkit-box-o
 .card-hashtags .filter-tags > span.matched { color: #a8461f; }
 .card-hashtags .photo-tags > span.matched { color: #2f5d22; }
 .card-hashtags .photo-tags > span.none { color: #a5ad97; font-weight: 500; }
+/* 조건 창: 제목·본문·버튼 세 칸. 본문만 스크롤하고 버튼 줄은 본문과 겹치지 않게 아래에 둔다(12-07) */
+.filter-dialog[open] { display: flex; flex-direction: column; overflow: hidden; }
+.filter-dialog .dialog-header, .filter-dialog .dialog-actions { flex-shrink: 0; }
+.filter-dialog .dialog-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; margin-inline: -4px; padding-inline: 4px; }
+.filter-dialog .dialog-body fieldset:last-child { margin-bottom: 4px; }

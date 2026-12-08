@@ -42,6 +42,8 @@ type SearchState = {
   setSearched: (value: boolean) => void
   /** 첫 페이지를 불러오는 중 */
   searching: boolean
+  /** 검색 버튼을 눌러 결과를 기다리는 중(문장을 조건으로 나누는 단계 포함). 결과 제목을 '찾고 있어요'로 바꿀 때 씁니다 */
+  finding: boolean
   /** 다음 페이지를 불러오는 중 */
   loadingMore: boolean
   /** 서버 연결 실패 등 오류 문구 */
@@ -222,12 +224,18 @@ export function SearchProvider({ children }: { children: ReactNode }) {
     setSearched(true)
   }
 
+  /** 강아지·고양이를 바꾸면 문장·사진·조건·태그를 모두 처음으로 되돌리고, 그 탭의 최신 공고를 보여 줍니다(12-07 결정) */
   function chooseSpecies(next: SearchSpecies) {
     if (next === species) return
+    cancelRewrite()
+    setCenterFilter(null)
     setSpecies(next)
-    const nextFilters = filtersFor(next, filters)
-    if (searched) refine([], nextFilters)
-    else { setFilters(nextFilters); setTags([]) }
+    setQuery('')
+    setPhotoFile(null)
+    setFilters(allFilters)
+    setTags([])
+    setSubmitted(prev => ({ query: '', filters: allFilters, tags: [], exclude: [], photo: null, seq: prev.seq + 1 }))
+    setSearched(false)
   }
 
   const value: SearchState = {
@@ -238,7 +246,7 @@ export function SearchProvider({ children }: { children: ReactNode }) {
     clearTags: () => refine([]),
     availableFirst, toggleAvailableFirst: () => setAvailableFirst(v => !v),
     map, toggleMap: () => setMap(v => !v),
-    searched, setSearched, searching, loadingMore, error,
+    searched, setSearched, searching, finding: rewriting || (searching && searched), loadingMore, error,
     retry: () => setRetrySeq(n => n + 1),
     centerFilter, listParams: params, listPhoto: searchPhoto, visible, total, matched: searching ? null : result.matched, main: searching ? null : result.main, rankDebug: searching ? null : result.debug, hasMore: items.length < total, loadMore,
     search,

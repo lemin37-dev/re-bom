@@ -1,7 +1,6 @@
 'use client'
 
 import { useState } from 'react'
-import { Icon } from '@/components/icons/Icon'
 import { useRegionCatalogs } from '@/hooks/useRegionCatalog'
 import type { SearchSpecies } from '@/types/filters'
 
@@ -21,13 +20,13 @@ export function SidoSelect({ species, value, onChange }: {
   const toggle = (name: string) => onChange(value.includes(name) ? value.filter(v => v !== name) : [...value, name])
 
   return <div className="breed-select">
-    <div className="option-buttons"><button type="button" className={value.length ? '' : 'selected'} onClick={() => onChange([])}>전국{!value.length && <Icon name="check" size={13} />}</button></div>
+    <div className="option-buttons"><button type="button" className={value.length ? '' : 'selected'} onClick={() => onChange([])}>전국</button></div>
     {list.length > 0 && <>
       <input className="breed-search" value={text} onChange={e => setText(e.target.value)} placeholder="시·도 이름으로 찾기" aria-label="시·도 이름으로 찾기" />
       <div className="breed-lists option-buttons">{list.filter(r => !word || r.name.replace('·', '').includes(word)).map(r => {
         const on = value.includes(r.name)
         return <button key={r.name} type="button" className={on ? 'selected' : ''} disabled={!on && r.count === 0} aria-pressed={on}
-          onClick={() => toggle(r.name)}>{r.name}<small>{r.count}</small>{on && <Icon name="check" size={13} />}</button>
+          onClick={() => toggle(r.name)}>{r.name}<small>{r.count}</small></button>
       })}</div>
     </>}
   </div>
