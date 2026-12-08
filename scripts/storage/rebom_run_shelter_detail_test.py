@@ -67,6 +67,38 @@ def load_signed_recovery_evidence(
     )
 
 
+def resolve_recovery_evidence(
+    store, environment, local_evidence, environ
+):
+    from rebom.storage.silver.shelter_recovery_store import (
+        load_pinned_recovery_evidence,
+    )
+
+    enabled = environ.get(
+        "REBOM_SHELTER_RECOVERY_ENABLED", "0"
+    )
+
+    if enabled not in ("0", "1"):
+        raise ValueError("INVALID_RECOVERY_ENABLED")
+
+    if enabled == "0":
+        return local_evidence
+
+    if local_evidence:
+        raise ValueError("RECOVERY_EVIDENCE_SOURCE_CONFLICT")
+
+    return load_pinned_recovery_evidence(
+        store=store,
+        environment=environment,
+        expected_sha256=environ.get(
+            "REBOM_SHELTER_RECOVERY_SHA256", ""
+        ),
+        public_key=environ.get(
+            "REBOM_SHELTER_RECOVERY_PUBLIC_KEY", ""
+        ),
+    )
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--profile", default=None)
@@ -173,6 +205,22 @@ def main():
         previous_rows = detail_table.scan().to_arrow().to_pylist()
 
         store = S3Store(session.client("s3"), bucket, prefix)
+
+        if (
+            os.getenv("REBOM_SHELTER_RECOVERY_ENABLED", "0") == "1"
+            and (
+                args.recovery_evidence
+                or args.signed_recovery_evidence
+            )
+        ):
+            raise ValueError("RECOVERY_EVIDENCE_SOURCE_CONFLICT")
+
+        recovery_evidence = resolve_recovery_evidence(
+            store,
+            args.environment,
+            recovery_evidence,
+            os.environ,
+        )
 
         prepared = prepare_shelter_details(
             store,
