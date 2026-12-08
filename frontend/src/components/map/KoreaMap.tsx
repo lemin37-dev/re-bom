@@ -129,7 +129,7 @@ const kakaoLevel = (zoom: number) => Math.max(1, Math.min(14, Math.round(19.5 - 
 function kakaoEngine(k: KakaoNs, box: HTMLElement, onMapClick: (p: Point) => void): Engine {
   const m = k.maps
   const map: KakaoMap = new m.Map(box, { center: new m.LatLng(36.0, 127.8), level: 12, scrollwheel: true })
-  map.setMaxLevel(12)
+  map.setMaxLevel(14)
   map.addControl(new m.ZoomControl(), m.ControlPosition.RIGHT)
   // 전국: 남한이 화면을 채우도록 (setBounds 는 한 단계 멀리 잡혀 직접 맞춤)
   const isMapVisible = () => box.clientWidth > 0 && box.clientHeight > 0
@@ -139,7 +139,7 @@ function kakaoEngine(k: KakaoNs, box: HTMLElement, onMapClick: (p: Point) => voi
     const bounds = new m.LatLngBounds()
     bounds.extend(new m.LatLng(33.1, 125.6))
     bounds.extend(new m.LatLng(38.45, 129.6))
-    map.setBounds(bounds)
+    map.setBounds(bounds, 0, 0, 0, 0)
   }
   showKorea()
   const handleClick = (e: { latLng: KakaoLatLng }) => {
@@ -265,7 +265,7 @@ function kakaoEngine(k: KakaoNs, box: HTMLElement, onMapClick: (p: Point) => voi
 
 async function leafletEngine(box: HTMLElement, onMapClick: (p: Point) => void, shelterStyle = false): Promise<Engine> {
   const L = await import('leaflet')
-  const map = L.map(box, { zoomControl: true, scrollWheelZoom: true, attributionControl: true, minZoom: shelterStyle ? 7 : 6, maxZoom: shelterStyle ? 17 : 13, zoomSnap: shelterStyle ? 1 : 0.25, zoomDelta: 1, doubleClickZoom: !shelterStyle })
+  const map = L.map(box, { zoomControl: true, scrollWheelZoom: true, attributionControl: true, minZoom: shelterStyle ? 5 : 6, maxZoom: shelterStyle ? 17 : 13, zoomSnap: shelterStyle ? 1 : 0.25, zoomDelta: 1, doubleClickZoom: !shelterStyle })
     L.tileLayer(TILE_URL, {
     attribution: ATTRIBUTION,
     maxZoom: 18,
@@ -414,7 +414,7 @@ async function leafletEngine(box: HTMLElement, onMapClick: (p: Point) => void, s
   }
 }
 
-export function KoreaMap({ markers, selectedId, onSelect, onMapClick, cluster = false, focus, me = null, searchPoint = null, height = 520, label }: {
+export function KoreaMap({ markers, selectedId, onSelect, onMapClick, cluster = false, focus, resetVersion = 0, me = null, searchPoint = null, height = 520, label }: {
   markers: MapMarker[]
   selectedId?: string | null
   onSelect?: (id: string, memberIds?: string[]) => void
@@ -422,6 +422,7 @@ export function KoreaMap({ markers, selectedId, onSelect, onMapClick, cluster = 
   cluster?: boolean
   /** 이 위치로 이동 (null 이면 전국) */
   focus?: Focus
+  resetVersion?: number
   /** 내 위치 (파란 점) */
   me?: Point | null
   searchPoint?: Point | null
@@ -454,7 +455,7 @@ export function KoreaMap({ markers, selectedId, onSelect, onMapClick, cluster = 
   useEffect(() => { engine?.setMarkers(markers, selectedId, (id, memberIds) => select.current?.(id, memberIds), cluster) }, [engine, markers, selectedId, cluster])
   useEffect(() => { engine?.setMe(me) }, [engine, me])
   useEffect(() => { engine?.setSearchPoint(searchPoint) }, [engine, searchPoint])
-  useEffect(() => { engine?.focus(focus ?? null) }, [engine, focus])
+  useEffect(() => { engine?.focus(focus ?? null) }, [engine, focus, resetVersion])
   // 지도를 만든 뒤 칸 크기가 바뀌면(옆 목록이 채워지는 등) 지도가 일부만 그려지거나 한쪽으로 치우친다
   useEffect(() => {
     if (!engine || !box.current) return

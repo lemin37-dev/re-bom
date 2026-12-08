@@ -10,7 +10,7 @@ type KakaoRegion = { region_type: string; region_1depth_name: string; region_2de
 export type KakaoLatLng = { getLat(): number; getLng(): number }
 export type KakaoMap = {
   getCenter(): KakaoLatLng
-  setBounds(bounds: { extend(p: KakaoLatLng): void }): void
+  setBounds(bounds: { extend(p: KakaoLatLng): void }, paddingTop?: number, paddingRight?: number, paddingBottom?: number, paddingLeft?: number): void
   setMaxLevel(level: number): void
   getLevel(): number
   setLevel(level: number, opt?: { animate?: boolean }): void
