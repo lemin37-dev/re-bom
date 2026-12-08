@@ -1,0 +1,193 @@
+{
+ "description": "C2 지문용 고정 예시(고양이, 12-08). LLM 출력은 고정 값이라 LLM 을 부르지 않는다. 고치지 않는다(바꾸려면 새 템플릿 버전).",
+ "this_year": 2026,
+ "notices": [
+  {
+   "desertion_no": "g1",
+   "status_group": "PROTECTING",
+   "color_raw": "기타(고등어)",
+   "color_pattern": null,
+   "birth_year": 2026,
+   "special_mark": "2개월령 추정, 사람에게 호의적, 코에 매력적인 까만점, 호기심많은 아깽이",
+   "sfe_soci": null,
+   "sfe_health": null,
+   "health_chk": null,
+   "vaccination_chk": null,
+   "info_text": null
+  },
+  {
+   "desertion_no": "g2",
+   "status_group": "PROTECTING",
+   "color_raw": "레몬색&흰색",
+   "color_pattern": null,
+   "birth_year": 2025,
+   "special_mark": "결막염, 순한편이고 개냥이, 털이 긴 편",
+   "sfe_soci": null,
+   "sfe_health": null,
+   "health_chk": null,
+   "vaccination_chk": "종합백신",
+   "info_text": null
+  },
+  {
+   "desertion_no": "g3",
+   "status_group": "PROTECTING",
+   "color_raw": "검은색",
+   "color_pattern": null,
+   "birth_year": 2020,
+   "special_mark": ".",
+   "sfe_soci": null,
+   "sfe_health": null,
+   "health_chk": null,
+   "vaccination_chk": null,
+   "info_text": null
+  },
+  {
+   "desertion_no": "g4",
+   "status_group": "PROTECTING",
+   "color_raw": "검은색흰색황토색조합",
+   "color_pattern": null,
+   "birth_year": 2025,
+   "special_mark": "허피스 치료 완료. 경계심 조금 있음. 낯선 사람에겐 경계하지만 금방 친해짐. 다른 고양이와 잘 지냄",
+   "sfe_soci": null,
+   "sfe_health": null,
+   "health_chk": "Y",
+   "vaccination_chk": null,
+   "info_text": null
+  },
+  {
+   "desertion_no": "g5",
+   "status_group": "PROTECTING",
+   "color_raw": "흰색",
+   "color_pattern": null,
+   "birth_year": 2025,
+   "special_mark": null,
+   "sfe_soci": null,
+   "sfe_health": null,
+   "health_chk": null,
+   "vaccination_chk": null,
+   "info_text": null
+  }
+ ],
+ "photos": [
+  {
+   "desertion_no": "g1",
+   "image_slot": 1,
+   "sha256": "p1",
+   "original_s3_key": "k1"
+  },
+  {
+   "desertion_no": "g2",
+   "image_slot": 1,
+   "sha256": "p2",
+   "original_s3_key": "k2"
+  },
+  {
+   "desertion_no": "g3",
+   "image_slot": 1,
+   "sha256": "p3",
+   "original_s3_key": "k3"
+  }
+ ],
+ "photo_tags": {
+  "p1": [
+   "cat_fur.short",
+   "cat_eye.round"
+  ],
+  "p2": [
+   "cat_fur.long"
+  ],
+  "p3": [
+   "cat_eye.almond"
+  ]
+ },
+ "text_tags": {
+  "g1": {
+   "text_personality": [
+    "personality.friendly",
+    "personality.curious"
+   ]
+  },
+  "g2": {
+   "text_personality": [
+    "personality.gentle"
+   ]
+  },
+  "g4": {
+   "text_personality": [
+    "personality.wary"
+   ]
+  }
+ },
+ "card_outputs": {
+  "g1": {
+   "personality": [],
+   "tag_phrases": [
+    "사람에게 호의적",
+    "호기심 많은 아깽이"
+   ],
+   "appearance": [
+    "코에 매력적인 까만점"
+   ],
+   "health_level": "none",
+   "health": [],
+   "other": [],
+   "rewritten": [],
+   "dropped": [
+    {
+     "text": "2개월령 추정",
+     "reason": "age"
+    }
+   ]
+  },
+  "g2": {
+   "personality": [
+    "개냥이"
+   ],
+   "tag_phrases": [
+    "순한 편"
+   ],
+   "appearance": [
+    "털이 긴 편"
+   ],
+   "health_level": "sick",
+   "health": [
+    "결막염"
+   ],
+   "other": [],
+   "rewritten": [],
+   "dropped": []
+  },
+  "g3": {
+   "personality": [],
+   "tag_phrases": [],
+   "appearance": [],
+   "health_level": "none",
+   "health": [],
+   "other": [],
+   "rewritten": [],
+   "dropped": [
+    {
+     "text": ".",
+     "reason": "no_info"
+    }
+   ]
+  },
+  "g4": {
+   "personality": [],
+   "tag_phrases": [
+    "경계심 조금 있음",
+    "낯선 사람에겐 경계하지만 금방 친해짐"
+   ],
+   "appearance": [],
+   "health_level": "recovered",
+   "health": [
+    "허피스"
+   ],
+   "other": [
+    "다른 고양이와 잘 지냄"
+   ],
+   "rewritten": [],
+   "dropped": []
+  }
+ }
+}

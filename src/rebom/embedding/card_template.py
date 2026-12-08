@@ -27,7 +27,8 @@ PARAMS: dict[str, type] = {"size_small_max_inclusive": bool, "note_source": str,
 # species = 카드를 만들 종(dog/cat, 없으면 dog). C1 은 고양이 카드(12-06, embedding/cat_card)
 OPTIONAL_PARAMS: dict[str, type] = {"tag_tasks": list, "card_llm": str, "species": str}
 SPECIES = ("dog", "cat")
-TAG_TASKS = ("photo_trait", "text_personality", "text_health")
+TAG_TASKS = ("photo_trait", "text_personality", "text_health")  # tag_tasks 가 없는 템플릿(A1·A2)의 기본값
+ALLOWED_TAG_TASKS = (*TAG_TASKS, "photo_cat_trait")  # tag_tasks 에 쓸 수 있는 것. photo_cat_trait 는 고양이 C2(12-08)
 TOP_KEYS = {"template_version", "description", "fields", "separator", "tail", "params"}
 
 
@@ -204,8 +205,8 @@ def validate(content: Any, version: str) -> None:
         if params.get("species") == "cat" and "card_llm" not in params:
             problems.append("고양이 템플릿은 params.card_llm 이 있어야 함 (카드는 cat_card.card_text 로 조립)")
         tasks = params.get("tag_tasks", list(TAG_TASKS))
-        if isinstance(tasks, list) and (not tasks or len(set(tasks)) != len(tasks) or set(tasks) - set(TAG_TASKS)):
-            problems.append(f"params.tag_tasks 는 {TAG_TASKS} 중 겹치지 않는 1개 이상")
+        if isinstance(tasks, list) and (not tasks or len(set(tasks)) != len(tasks) or set(tasks) - set(ALLOWED_TAG_TASKS)):
+            problems.append(f"params.tag_tasks 는 {ALLOWED_TAG_TASKS} 중 겹치지 않는 1개 이상")
     if problems:
         raise TemplateError(f"{version}: " + "; ".join(problems))
 

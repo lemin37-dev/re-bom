@@ -29,6 +29,7 @@ TAG_SOURCES = {
     "photo_trait": (("photo",), "photo"),
     "text_personality": (("text", "jev"), "animal"),
     "text_health": (("text", "jev"), "animal"),
+    "photo_cat_trait": (("photo",), "photo"),  # 고양이 털 길이·눈매(C2 생김새, 12-08)
 }
 
 
@@ -140,7 +141,8 @@ def card_species(row, species: str = "dog") -> bool:
 
 
 def llm_prompt(spec) -> card_llm.Prompt:
-    return cat_card.CAT if spec.species == "cat" else card_llm.DOG
+    """템플릿 → LLM 프롬프트. 고양이는 C1(털색·성격) · C2(12-08, 원문 성격 구절·생김새·건강·특징)."""
+    return cat_card.PROMPTS.get(spec.version, cat_card.CAT) if spec.species == "cat" else card_llm.DOG
 
 
 def card_inputs(notices, tags, versions: dict[str, str], species: str = "dog") -> dict[str, dict[str, str]]:
@@ -162,7 +164,8 @@ def build_cards(notices, photos, tags, template: str, versions: dict[str, str],
     A4(card_llm 템플릿): card_outputs = (공고, LLM 입력 해시) → LLM 출력. 출력이 없는 공고는 카드를 만들지 않는다."""
     spec = card_template.load(template)
     if spec.card_llm:
-        return _build_llm_cards(notices, tags, spec, versions, card_outputs or {}, this_year or date.today().year)
+        return _build_llm_cards(notices, tags, spec, versions, card_outputs or {}, this_year or date.today().year,
+                                photos)
     current_photos = representative_photos(photos)
     index = _tag_index(tags, versions)
     cards = []
@@ -203,8 +206,9 @@ def build_cards(notices, photos, tags, template: str, versions: dict[str, str],
     return cards
 
 
-def _build_llm_cards(notices, tags, spec, versions, card_outputs, this_year: int) -> list[Card]:
+def _build_llm_cards(notices, tags, spec, versions, card_outputs, this_year: int, photos=()) -> list[Card]:
     index = _tag_index(tags, versions)
+    current_photos = representative_photos(photos) if "photo_cat_trait" in spec.tag_tasks else {}
     cards = []
     for row in sorted(notices, key=lambda row: str(row["desertion_no"])):
         if row.get("status_group") != "PROTECTING" or not card_species(row, spec.species):
@@ -215,12 +219,22 @@ def _build_llm_cards(notices, tags, spec, versions, card_outputs, this_year: int
         output = card_outputs.get((notice, card_llm.input_hash(payload))) if payload else card_llm.EMPTY_OUTPUT
         if output is None:
             continue  # LLM 정리 결과를 아직 못 받음(다음 실행)
-        if spec.species == "cat":
+        photo_labels: list[str] = []
+        if "photo_cat_trait" in spec.tag_tasks:
+            photo = current_photos.get(notice)
+            sha = str(photo["sha256"]).lower() if photo else ""
+            codes = index.get(("photo_cat_trait", sha, sha), ())
+            photo_labels = [TAGS[c].label for c in cat_card.PHOTO_ORDER if c in codes]
+        if spec.version == "C2":
+            card = cat_card.card_text_c2(row, labels, photo_labels, output)
+        elif spec.species == "cat":
             card = cat_card.card_text(row, labels, output)
         else:
             card = card_llm.card_text(row, labels, output, this_year)
         if card:
             used = {"text_personality": versions["text_personality"]} if labels else {}
+            if photo_labels:
+                used["photo_cat_trait"] = versions["photo_cat_trait"]
             cards.append(Card(notice, card, text_card.text_sha256(card), row.get("source_updated_at_raw"),
                               used | {card_llm.TASK: spec.card_llm}, spec.version))
     return cards
