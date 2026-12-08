@@ -28,6 +28,7 @@ export function ShelterDirectory({ onFind, compact = false }: { onFind: (center:
   const [expandedPlace, setExpandedPlace] = useState<string[] | null>(null)
   const [me, setMe] = useState<(Point & { accuracy: number }) | null>(null)
   const [locating, setLocating] = useState<'idle' | 'busy' | 'denied'>('idle')
+  const [resetVersion, setResetVersion] = useState(0)
   const [focus, setFocus] = useState<{ lat: number; lng: number; zoom?: number } | null>(null)
 
   useEffect(() => {
@@ -242,7 +243,8 @@ export function ShelterDirectory({ onFind, compact = false }: { onFind: (center:
                   setExpandedPlace(null)
                   setMapBase(null)
                   setLimit(LIST_STEP)
-                  setFocus({ lat: 35.85, lng: 127.75, zoom: 7 })
+                  setFocus(null)
+                  setResetVersion(v => v + 1)
                 }}>
                   {'\uc804\uad6d \ubcf4\uae30'}
                 </button>
@@ -276,7 +278,7 @@ export function ShelterDirectory({ onFind, compact = false }: { onFind: (center:
                 if (!place) return
                 setSelected(place.items[0].regNo)
                 setExpandedPlace(place.items.length > 1 ? [id] : null)
-              }} me={me} focus={focus} height={compact ? 350 : 535} />
+              }} me={me} focus={focus} resetVersion={resetVersion} height={compact ? 520 : 720} />
               {locating === 'denied' && <p className="locate-status">위치를 가져오지 못했어요. 브라우저의 위치 권한을 확인해 주세요. 지금은 {DEFAULT_BASE.label} 기준이에요.</p>}
               {current && <div className="selected-center-info"><span className="soft-icon"><Icon name="pin" size={22} /></span><div><strong>{current.name}</strong><p>{current.addr}{away(current.regNo) && ` · ${away(current.regNo)}`}</p><small>{currentPoint?.precision === 'region' ? '지도 위치는 대략이에요 · ' : !currentPoint ? '지도에 위치가 없어요 · ' : ''}운영 시간은 보호소에 확인해 주세요</small></div><button className="icon-button" onClick={() => onFind(current)} disabled={!current.animalCount} aria-label={`${current.name}의 아이들 보기`}><Icon name="arrow" /></button></div>}
               {currentPlace && currentPlace.items.length > 1 && <div className="same-place"><span>같은 곳에 등록된 보호센터 {currentPlace.items.length}곳 · 시·군마다 따로 등록돼요</span>
