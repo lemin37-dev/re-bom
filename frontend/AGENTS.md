@@ -110,6 +110,8 @@ src/
 
 - 사진 검색 업로드: `lib/photo.ts shrinkPhoto` 가 긴 변 1024px 넘는 사진을 JPEG 0.9 로 줄여 보냅니다(EXIF 회전 반영). 서버 전처리(`src/rebom/embedding/prep.py`, 긴 변 1024·JPEG 90)와 같은 크기라 결과는 거의 같고, 1024 이하·GIF·줄이지 못한 사진은 원본 그대로입니다. 같은 사진으로 '더 만나기'를 부르면 줄인 결과를 다시 씁니다. 1024 보다 작게 줄이지 마세요(공고 사진 벡터와 입력 조건이 달라짐).
 
+- 챗봇 패널(`components/chat/ChatDock`): 웹은 오른쪽 아래 팝업이고, 머리를 끌어 옮기고 네 변·모서리를 끌어 크기를 바꾼다(`useFloatingPanel`, 최소 320×380, 화면 밖으로 못 나감, 닫았다 열어도 자리·크기 유지). 머리의 넓게 보기 버튼(또는 머리 두 번 누르기)은 화면 가장자리 16px 만 남기고 덮고, 대화는 가운데 760px 안에 둔다. 넓게 보기에서 Esc 는 먼저 원래 크기로 돌아간다. 앱 시트는 넓게 보기만 있다(화면 전체 높이). 축종은 탭 대신 머리의 바꾸기 버튼(다른 쪽 얼굴·이름) 하나로 바꾼다(대화는 축종마다 따로, 검색창 탭도 같이 바뀜).
+
 - 목록 불러오기: 첫 화면 `FIRST_PAGE_SIZE`(20건, 문장 검색의 기본 노출 최소 20건과 맞춤), 그 뒤 '더 만나기'는 `offset` 으로 `PAGE_SIZE`(8건)씩 불러옵니다.
 
 - 운영 모니터링(`/ops`): 서버 데이터는 `src/lib/ops-api.ts`(쿠키를 보내려고 `credentials: 'include'`)로만 부르고 응답 모양은 `src/types/ops.ts`. API 가 db 모드이고 `REBOM_OPS_PASSWORD_HASH`·`REBOM_OPS_SESSION_SECRET` 가 있어야 열린다(없으면 화면이 안내 문구를 보임). 로컬 http 에서는 루트 `.env` 에 `REBOM_OPS_COOKIE_SECURE=false`. `ExperienceShell` 은 `/ops` 에서 서비스 헤더·탭·푸터를 그리지 않는다.
