@@ -112,7 +112,7 @@ src/
 
 - 챗봇 패널(`components/chat/ChatDock`): 웹은 오른쪽 아래 팝업이고, 머리를 끌어 옮기고 네 변·모서리를 끌어 크기를 바꾼다(`useFloatingPanel`, 최소 320×380, 화면 밖으로 못 나감, 닫았다 열어도 자리·크기 유지). 머리의 넓게 보기 버튼(또는 머리 두 번 누르기)은 화면 가장자리 16px 만 남기고 덮고, 대화는 가운데 760px 안에 둔다. 넓게 보기에서 Esc 는 먼저 원래 크기로 돌아간다. 앱 시트는 넓게 보기만 있다(화면 전체 높이). 축종은 탭 대신 머리의 바꾸기 버튼(다른 쪽 얼굴·이름) 하나로 바꾼다(대화는 축종마다 따로, 검색창 탭도 같이 바뀜).
 
-- 목록 불러오기: 첫 화면 `FIRST_PAGE_SIZE`(20건, 문장 검색의 기본 노출 최소 20건과 맞춤), 그 뒤 '더 만나기'는 `offset` 으로 `PAGE_SIZE`(8건)씩 불러옵니다.
+- 목록 불러오기: 첫 화면 `FIRST_PAGE_SIZE`(20건, 문장 검색의 기본 노출 최소 20건과 맞춤), 그 뒤 '더 만나기'는 `offset` 으로 `PAGE_SIZE`(20건, 첫 화면과 같은 수)씩 불러옵니다(12-08, 8 → 20).
 
 - 운영 모니터링(`/ops`): 서버 데이터는 `src/lib/ops-api.ts`(쿠키를 보내려고 `credentials: 'include'`)로만 부르고 응답 모양은 `src/types/ops.ts`. API 가 db 모드이고 `REBOM_OPS_PASSWORD_HASH`·`REBOM_OPS_SESSION_SECRET` 가 있어야 열린다(없으면 화면이 안내 문구를 보임). 로컬 http 에서는 루트 `.env` 에 `REBOM_OPS_COOKIE_SECURE=false`. `ExperienceShell` 은 `/ops` 에서 서비스 헤더·탭·푸터를 그리지 않는다.
 
