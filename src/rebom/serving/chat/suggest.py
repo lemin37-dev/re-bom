@@ -53,6 +53,17 @@ def breed_like(name: str, with_particle: str) -> Suggestion:
                       f"{with_particle} 비슷한 친구들을 찾아 주세요")
 
 
+# 품종 조건으로 찾은 뒤 '비슷한 아이 더 보기'(search.similar) 대신 보이는 카드. 품종은 지금 조건에서 읽으므로 ID 는 하나다.
+# 누르면 api.run_turn 이 LLM 없이 지금 조건에 '닮은 믹스견도 함께'(breed_mode similar)만 켠다. 순종을 빼지 않는다.
+# '비슷한 아이'라고만 쓰면 무엇이 비슷한지(순종만? 닮은 믹스견만?) 알 수 없었다(12-08)
+WITH_MIX = "search.withmix"
+
+
+def with_mix(name_obj: str) -> Suggestion:
+    """name_obj: 목적격 조사를 붙인 품종 이름 (예: '포메라니안을')."""
+    return Suggestion(WITH_MIX, f"{name_obj} 닮은 믹스견도 함께 보기", f"{name_obj} 닮은 믹스견도 함께 보여 주세요", "shown")
+
+
 def breed_of(suggestion_id: str | None) -> str | None:
     """'search.breed.말티즈' → '말티즈'. 다른 카드면 None."""
     if suggestion_id and suggestion_id.startswith(BREED_PREFIX):

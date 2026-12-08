@@ -181,7 +181,7 @@ class AiNote:
     items: tuple[str, ...]
 
 
-_CARD = re.compile(r"^a(\d+)\.")
+CARD_ID = re.compile(r"^a(\d+)\.")
 # 판단 값 칸(태그·닮은 품종)만. 조건 일치(match.*)·찾은 기준(similar.basis)·품종 자료 범위(breedinfo.*)는 판단 값이 아니다
 _NOTE_ID = re.compile(r"(^|\.)(tag|breed_like)\.")
 _TAG_CODE = re.compile(r"(?:^|\.)tag\.(.+)$")
@@ -222,7 +222,7 @@ def ai_notes(ev: EvidenceSet, keep: Callable[[str], bool] | None = None) -> tupl
     for e in ev.values():
         if not is_note(e) or (keep is not None and not keep(note_code(e))):
             continue
-        m = _CARD.match(e.id)
+        m = CARD_ID.match(e.id)
         basis = "공고 글" if e.label == AI_TEXT else "사진"
         groups.setdefault((int(m.group(1)) if m else None, basis), []).append(e.value)
     order = sorted(groups, key=lambda k: (k[0] or 0, k[1] != "사진"))

@@ -61,7 +61,7 @@ def test_answer_keeps_raw_and_llm_record():
     chat = fake(raw)
     out = an.Answerer(chat).answer("notice", "성별이 뭐예요?", EV)
     assert out.fallback is None and out.raw == raw and out.dropped == 0 and out.suggestion_ids == ("notice.health",)
-    assert out.llm.step == "answer" and out.llm.prompt_version == "chat-answer-v7" and out.llm.prompt_tokens == 100
+    assert out.llm.step == "answer" and out.llm.prompt_version == "chat-answer-v8" and out.llm.prompt_tokens == 100
     prompt = chat.calls[0].prompt
     assert prompt.endswith("사용자 말: 성별이 뭐예요?") and "notice.sex [공고]: 수컷" in prompt and "tag.ear.drop" not in prompt
     assert chat.calls[0].body()["response_format"]["json_schema"]["strict"] is True

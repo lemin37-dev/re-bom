@@ -22,8 +22,8 @@ from rebom.serving import breeds
 from rebom.serving.chat import breed_info, suggest
 from rebom.serving.chat.answer import Answerer, Fallback, Sentence, failed
 from rebom.serving.chat.evidence import (
-    AI_PHOTO, SIZE, Evidence, EvidenceSet, Label, ai_notes, animal_evidence, asked_notes, card_prefix, match_evidence,
-    rank_evidence,
+    AI_PHOTO, CARD_ID, SIZE, Evidence, EvidenceSet, Label, ai_notes, animal_evidence, asked_notes, card_prefix,
+    match_evidence, rank_evidence,
 )
 from rebom.serving.chat.router import ChatRouter, Intent, Route, conditions_from
 from rebom.serving.chat.store import ChatNotReady, ChatStore, SessionNotFound, TurnRecord
@@ -282,6 +282,41 @@ def breed_like_route(name: str, repo: AnimalRepository) -> tuple[Route, Evidence
     return Route("search", True, Rewrite(cond, rest, "suggestion"), "suggestion", None, None), {basis.id: basis}
 
 
+def mix_count(names: tuple[str, ...], repo: AnimalRepository) -> int:
+    """사진으로 이 품종들을 닮았다고 본 보호 중인 믹스견 수(전국, 다른 조건 없이)."""
+    similar = repo.breed_counts("dog")[1]
+    return sum(similar.get(tag_codes.breed_code(n), 0) for n in names)
+
+
+def with_mix_card(cond: Conditions, tab: str | None, repo: AnimalRepository) -> suggest.Suggestion | None:
+    """품종만(exact)으로 찾은 강아지 턴의 '닮은 믹스견도 함께 보기'. 닮은 믹스견이 없거나 이미 함께 보면 None."""
+    if not cond.breeds or cond.breed_mode == "similar" or (cond.species or tab) != "dog":
+        return None
+    if not mix_count(cond.breeds, repo):
+        return None
+    return suggest.with_mix(breed_info.with_particle("·".join(cond.breeds), ("을", "를")))
+
+
+def with_mix_route(previous: Rewrite) -> tuple[Route, EvidenceSet]:
+    """'OO을 닮은 믹스견도 함께 보기' 카드: LLM 없이 지금 조건 그대로 닮은 믹스견만 더한다(순종은 그대로 남는다).
+    무엇을 더했는지를 근거(similar.basis)로 넣어, 답이 '닮은 믹스견도 함께 찾았다'고 말하게 한다."""
+    cond = replace(previous.conditions, breed_mode="similar")
+    names = "·".join(cond.breeds)
+    basis = Evidence("similar.basis", f"기준: 지금 조건 그대로 {names} 공고에, 사진을 보고 AI 가 {names}을(를) 닮았다고 본 "
+                     f"보호 중인 믹스견도 함께 찾음. 순종 {names}도 그대로 포함 (닮은 품종 판정: {tag_codes.BREED_CRITERION})",
+                     AI_PHOTO)
+    return (Route("search", False, Rewrite(cond, previous.rest_text, "suggestion"), "suggestion", None, None),
+            {basis.id: basis})
+
+
+def answer_evidence(intent: Intent, rewrite: Rewrite, traits: tuple[str, ...], ev: EvidenceSet) -> EvidenceSet:
+    """답변 모델에 줄 근거. 조건만 말한 검색 턴('포메라니안')은 카드 근거(a1.…)를 빼고 찾은 수·기준만 준다.
+    카드마다 나이·성별·특징 글을 늘어놓으면 묻지 않은 말이 답을 채운다(12-08). 카드 값은 화면 카드가 보인다."""
+    if intent != "search" or rewrite.rest_text.strip() or traits:
+        return ev
+    return {k: e for k, e in ev.items() if not CARD_ID.match(k)}
+
+
 def trait_route(previous: Rewrite, trait: str, tag: str | None, tab: str | None) -> Route:
     """확인하지 못한 특성 뒤의 카드: LLM 없이 지금 조건에서 그 구절을 남은 문장에서 빼고, 제안 태그가 있으면 더한다.
     태그는 그 축종의 사진 태그일 때만 더한다(카드 ID 는 사용자가 보낸 값이라 다시 확인한다)."""
@@ -389,6 +424,8 @@ def run_turn(body: ChatIn, *, repo: AnimalRepository, store: ChatStore, router: 
         drop, proxy = suggest.drop_of(body.suggestion_id), suggest.proxy_of(body.suggestion_id)
         if friends:
             route = breed_search_route(friends)
+        elif body.suggestion_id == suggest.WITH_MIX and previous.conditions.breeds:
+            route, basis = with_mix_route(previous)
         elif drop or proxy:
             route = trait_route(previous, drop or proxy[1], proxy[0] if proxy else None, body.tab)
         elif like:
@@ -408,7 +445,8 @@ def run_turn(body: ChatIn, *, repo: AnimalRepository, store: ChatStore, router: 
             if basis and not gathered.fallback:  # '비슷한 친구들' 기준을 근거 맨 앞에
                 gathered = replace(gathered, evidence={**basis, **gathered.evidence})
             ans = failed(gathered.fallback) if gathered.fallback else answerer.answer(
-                intent, message, gathered.evidence, applied_of(rewrite) if intent == "search" else "", traits)
+                intent, message, answer_evidence(intent, rewrite, traits, gathered.evidence),
+                applied_of(rewrite) if intent == "search" else "", traits)
             calls += [ans.llm] if ans.llm else []
 
     # 답은 근거 없음인데 목록만 소리 없이 바뀌면 둘이 어긋난다(12-04). 그래서 필터가 그대로인 턴은 직전 목록을 둔다.
@@ -441,6 +479,12 @@ def run_turn(body: ChatIn, *, repo: AnimalRepository, store: ChatStore, router: 
         breed_cards = tuple(c for n in gathered.breeds
                             for c in (suggest.breed_friends(n), suggest.breed_like(n, breed_info.with_particle(n))))
         picks = (*breed_cards, *(p for p in picks if p.id != "breed.info"))[:suggest.MAX]
+    if intent == "search" and shown and rewrite.conditions.breeds and rewrite.conditions.breed_mode != "similar"             and ans.fallback != "turn_limit":
+        # 품종만으로 찾은 턴: '비슷한 아이 더 보기'는 무엇이 비슷한지 알 수 없어 빼고, 닮은 믹스견이 있으면
+        # 'OO을 닮은 믹스견도 함께 보기'를 늘 넣는다(모델이 고르지 않아도)
+        rest = tuple(p for p in picks if p.id != "search.similar")
+        mix = with_mix_card(rewrite.conditions, body.tab, repo)
+        picks = (*rest[:suggest.MAX - 1], mix) if mix else rest
     if unconfirmed and ans.fallback != "turn_limit":  # 확인 못 한 특성: 비슷한 조건으로 바꾸기·빼고 찾기를 먼저
         picks = (*trait_cards(unconfirmed, proxies), *picks)[:suggest.MAX]
     answer = [{"text": s.text, "evidence": list(s.evidence), "label": s.label} for s in sentences]

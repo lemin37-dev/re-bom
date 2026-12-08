@@ -81,12 +81,22 @@ def test_bad_session_id_and_message_are_422(app):
     assert client.post("/chat", json=body(uuid.uuid4(), message="가" * 301)).status_code == 422
 
 
+def test_condition_only_search_gives_count_not_cards(app):
+    """'포메라니안'처럼 조건만 말한 턴: 답변 모델에는 찾은 수만 주고 카드별 근거는 주지 않는다(카드 소개를 늘어놓지 않게)."""
+    answer = AnswerFake()
+    out = wire(app, RouteFake(route_answer(species="dog")), answer).post("/chat", json=body(uuid.uuid4())).json()
+    assert len(out["animals"]) == 5 and out["restText"] == ""
+    ev = answer.evidence()
+    assert ev["search.total"].startswith("조건에 맞는 보호 중인 아이") and not any(k.startswith("a") for k in ev)
+    assert out["aiNotes"] == []  # 카드마다 모든 태그를 늘어놓지 않는다
+
+
 def test_search_returns_five_cards_in_evidence_order(app):
     answer = AnswerFake()
-    client = wire(app, RouteFake(route_answer(species="dog")), answer)
-    out = client.post("/chat", json=body(uuid.uuid4())).json()
+    client = wire(app, RouteFake(route_answer(species="dog", rest_text="갈색")), answer)
+    out = client.post("/chat", json=body(uuid.uuid4(), "갈색 강아지")).json()
     assert out["turn"] == 1 and out["intent"] == "search" and out["fallback"] is None
-    assert len(out["animals"]) == 5 and out["conditions"]["species"] == "dog" and out["restText"] == ""
+    assert len(out["animals"]) == 5 and out["conditions"]["species"] == "dog" and out["restText"] == "갈색"
     ev = answer.evidence()
     assert ev["search.total"].startswith("조건에 맞는 보호 중인 아이")
     for i, a in enumerate(out["animals"], 1):
@@ -96,9 +106,9 @@ def test_search_returns_five_cards_in_evidence_order(app):
     # 여러 마리를 견줄 때는 연락처·주소·발견 장소를 빼고, AI 판단 값은 답변 모델에 주지 않고 따로 보낸다
     assert not any(k.endswith((".shelter_tel", ".shelter_address", ".happen_place", ".notice_end")) for k in ev)
     assert not any(".tag." in k or ".breed_like." in k for k in ev)
-    assert out["aiNotes"] == []  # 조건만 말한 턴: 카드마다 모든 태그를 늘어놓지 않는다
+    assert out["aiNotes"] == []  # 남은 문장이 태그·성격·건강과 닿지 않으면 AI 판단은 보이지 않는다
     assert '"species": "dog"' in answer.requests[-1].prompt.split("적용한 검색 조건: ", 1)[1]
-    assert answer.requests[-1].prompt.rstrip().endswith("사용자 말: " + body(uuid.uuid4())["message"])
+    assert answer.requests[-1].prompt.rstrip().endswith("사용자 말: 갈색 강아지")
     # 없는 ID 를 단 문장은 버리고, label 은 코드가 정한다
     assert out["sentences"] == [{"text": "근거 있는 문장이에요.", "evidence": ["search.total"], "label": "공고"}]
     assert [s["id"] for s in out["suggestions"]] == ["explain.why", "search.similar"]
@@ -327,3 +337,28 @@ def test_proxy_card_adds_this_species_tag_and_removes_the_phrase(app):
     out = client.post("/chat", json=body(uuid.uuid4(), "바꿔 찾기", conditions=left, restText="털이 안 날리는",
                                          suggestionId="search.proxy.cat_fur.short|털이 안 날리는")).json()
     assert out["conditions"]["tags"] == []  # 강아지 탭에서 고양이 태그는 더하지 않는다
+
+
+def test_breed_search_offers_with_mix_card_and_keeps_conditions(app):
+    """품종만으로 찾은 뒤 '비슷한 아이 더 보기'는 'OO을 닮은 믹스견도 함께 보기'로 바뀌고, 누르면 LLM 1 없이
+    지금 조건 그대로 닮은 믹스견만 더한다(순종은 남는다)."""
+    app.state.repo.breed_counts = lambda species: ({}, {"breed.포메라니안": 3})
+    route, answer = RouteFake(route_answer(species="dog", breeds=["포메라니안"], breed_mode="exact")), AnswerFake()
+    client, sid = wire(app, route, answer), uuid.uuid4()
+    first = client.post("/chat", json=body(sid, "포메라니안")).json()
+    card = next(s for s in first["suggestions"] if s["id"] == "search.withmix")
+    assert card["label"] == "포메라니안을 닮은 믹스견도 함께 보기"
+    assert "search.similar" not in [s["id"] for s in first["suggestions"]]
+    second = client.post("/chat", json=body(sid, card["message"], suggestionId="search.withmix",
+                                            conditions=first["conditions"], restText="")).json()
+    c = second["conditions"]
+    assert c["breeds"] == ["포메라니안"] and c["breedMode"] == "similar" and c["species"] == "dog"
+    assert len(route.requests) == 1  # 카드는 의도 분류 모델을 부르지 않는다
+    assert "닮았다고 본 보호 중인 믹스견도 함께" in answer.evidence()["similar.basis"]
+
+
+def test_breed_search_without_resembling_mixes_drops_similar_card(app):
+    app.state.repo.breed_counts = lambda species: ({}, {})
+    out = wire(app, RouteFake(route_answer(species="dog", breeds=["포메라니안"], breed_mode="exact")), AnswerFake()).post(
+        "/chat", json=body(uuid.uuid4(), "포메라니안")).json()
+    assert {s["id"] for s in out["suggestions"]}.isdisjoint({"search.similar", "search.withmix"})
