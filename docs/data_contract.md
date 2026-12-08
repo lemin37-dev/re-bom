@@ -803,6 +803,7 @@ python -m rebom.serving.sync activate --version text_embedding@4 --by <이름> -
 - [2026-12-08] 남은 문장으로도 찾은 검색 턴의 찾은 수 근거(`search.total`)는 배지 `검색 유사도` 로, '필터 조건에 맞는 아이 중 공고 글이 '…'와(과) 가까운 순으로 고른 N마리, 그 말은 필터 조건이 아니고 모두 그런 아이라는 뜻도 아님'이라고 적는다. 전에는 '조건에 맞는 N마리'로 적어 답이 "'순한' 조건에 맞는 51마리"라고 말했다.
 - [2026-12-08] 검색 턴의 찾은 조건은 프롬프트의 따로 된 줄('적용한 검색 조건')이 아니라 `search.total` 근거 값에 사람이 읽는 말로 넣는다(예: '필터 조건(품종 푸들 + 닮은 믹스견, 수컷)에 맞는 보호 중인 아이 331마리'). 모델이 그 줄 이름을 근거 ID 로 달아 맞는 문장이 검증에서 버려지고 '공고에 그 내용이 없어요'로 끝난 일이 있었다. 검색 턴에서 남은 문장이 하나도 없으면 고정 문구 대신 찾은 수 문장(근거 `search.total`)을 낸다. '검색 조건은 그대로 두었어요' 고정 문구는 남은 문장이 있는 턴에만 쓴다.
 - [2026-12-08] 필터 초기화만 한 턴('조건 다 지워 줘', '처음부터 다시': 의도 분류가 reset 이고 남은 조건·문장이 없음)은 검색하지 않는다. 답변 모델 없이 패널 첫 인사·예시와 같은 고정 문장 두 개를 내고, 아이 카드·선택 카드·AI 판단은 비운다. `conditions` 는 빈 값이라 왼쪽 목록도 초기화된다. 세션·턴 번호는 이어진다(`intent` search, `fallback_reason` 없음). '다 지우고 수컷만'처럼 새 조건이 있으면 평소대로 찾는다.
+- [2026-12-08] 챗봇 두 호출(route·answer)은 reasoning effort 를 `low` 로 고정한다(Query Rewrite 는 그대로 보내지 않음 = 모델 기본값). 보내지 않으면 모델 기본값으로 생각을 켜 호출마다 reasoning 0~1,700 토큰을 썼다. 같은 질문 8개 × 2회 비교(dev RDS)에서 low 는 reasoning 토큰 16,311 → 6,984, 지연 중앙값 3.5 → 1.7초, 비용 −33%였다. temperature 는 이 모델(OpenRouter, 공급자 anthropic 고정)이 기본값 밖을 거절해(404) 보내지 않는다. 부정(exclude)은 `search.total` 의 필터 조건 괄호에 넣지 않고 '…이 적힌 공고는 빼지 않고 뒤로 미룸'으로 적는다.
 - `chat_turn.llm` 은 호출마다 `{step, prompt_version, model, provider, prompt_tokens, completion_tokens, cost_usd, latency_ms}` 의 배열(`step` route·answer, `cost_usd` 는 OpenRouter `usage.cost`).
 
 ### 17.2 90일 보관

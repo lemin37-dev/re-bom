@@ -422,3 +422,15 @@ def test_reset_with_new_conditions_still_searches(app):
     out = wire(app, RouteFake(route_answer(reset=True, species="dog", sex="M")), AnswerFake()).post(
         "/chat", json=body(uuid.uuid4(), "다 지우고 수컷만")).json()
     assert len(out["animals"]) == 5 and out["conditions"]["sex"] == "M"
+
+
+def test_chat_calls_fix_reasoning_effort_low_and_exclude_is_not_a_filter(app):
+    """챗봇 두 호출은 reasoning effort low 로 고정한다(temperature 는 이 모델이 거절해 보내지 않는다).
+    부정(exclude)은 필터 조건 괄호에 넣지 않고 '뒤로 미룸'으로 적는다."""
+    route, answer = RouteFake(route_answer(species="dog", size="small", exclude=["피부병"])), AnswerFake()
+    wire(app, route, answer).post("/chat", json=body(uuid.uuid4(), "피부병 없는 소형견"))
+    assert route.requests[-1].reasoning_effort == "low" and answer.requests[-1].reasoning_effort == "low"
+    assert route.requests[-1].body()["reasoning"] == {"effort": "low"} and "temperature" not in route.requests[-1].body()
+    total = answer.evidence()["search.total"]
+    assert total.startswith("필터 조건(소형(10kg 미만))에 맞는 보호 중인 아이") and "피부병" not in total.split("마리")[0]
+    assert "'피부병'이(가) 적힌 공고는 빼지 않고 뒤로 미룸." in total

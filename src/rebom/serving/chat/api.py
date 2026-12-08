@@ -186,8 +186,6 @@ def conditions_text(cond: Conditions) -> str:
         parts.append("털색 " + "·".join(cond.colors))
     if cond.tags:
         parts.append("사진 태그 " + "·".join(tag_codes.get(c).label for c in cond.tags))
-    if cond.exclude:
-        parts.append("뒤로 미룬 말 " + "·".join(f"'{w}'" for w in cond.exclude))
     return ", ".join(p for p in parts if p)
 
 
@@ -202,13 +200,16 @@ def total_evidence(total: int, cond: Conditions, rest_text: str, by_vector: bool
     ('순한' 조건에 맞는 51마리라고 말하면 51마리 모두 순하다는 뜻이 된다, 12-08)."""
     applied = conditions_text(cond)
     base = f"필터 조건({applied})에 맞는 보호 중인 아이" if applied else "보호 중인 아이"
+    # 부정(exclude)은 필터가 아니라 순위만 내린다. 필터 조건 괄호에 넣으면 "'피부병' 조건에 맞는 910마리"가 된다(12-08)
+    demoted = "·".join(f"'{w}'" for w in cond.exclude)
+    note = f" {demoted}이(가) 적힌 공고는 빼지 않고 뒤로 미룸." if demoted else ""
     rest = rest_text.strip()
     if not rest:
-        ev = Evidence("search.total", f"{base} {total}마리", "공고")
+        ev = Evidence("search.total", f"{base} {total}마리.{note}", "공고")
         return ev, Sentence(f"{base} {total}마리를 찾았어요.", (ev.id,), "공고")
     how = f"공고 글이 '{rest}'와(과) 가까운 순으로 고른" if by_vector else f"공고 글에 '{rest}' 낱말이 들어간"
     ev = Evidence("search.total", f"{base} 중 {how} {total}마리. '{rest}'은(는) 필터 조건이 아니고, 모두 그런 아이라는 "
-                  f"뜻도 아님", "검색 유사도")
+                  f"뜻도 아님.{note}", "검색 유사도")
     return ev, Sentence(f"{base} 중 {how} {total}마리를 찾았어요. 모두 '{rest}' 그대로인 아이라는 뜻은 아니에요.",
                         (ev.id,), "검색 유사도")
 

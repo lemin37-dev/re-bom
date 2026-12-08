@@ -59,7 +59,7 @@ def test_request_pins_model_and_prompt_lines():
     req = fake.requests[0]
     body = req.body()
     assert body["model"] == "anthropic/claude-haiku-5.5" and body["provider"]["order"] == ["anthropic"]
-    assert "temperature" not in body and "reasoning" not in body
+    assert "temperature" not in body and body["reasoning"] == {"effort": "low"}  # 챗봇은 effort low 고정, temperature 는 안 보냄
     lines = req.prompt.splitlines()
     assert lines[0] == "[검색 탭: 강아지]"
     prev = json.loads(lines[1].removeprefix("직전 조건: "))

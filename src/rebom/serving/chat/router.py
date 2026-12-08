@@ -1,6 +1,7 @@
 """LLM 1 — 의도 분류 + 조건 갱신 (chat-route-v5, 지시서 4절).
 
 모델·호출 방식은 Query Rewrite 와 같다(Haiku 5.5, 공급자 anthropic 고정, JSON 스키마 강제, temperature 안 보냄).
+다른 점 하나: 챗봇(의도 분류·답변)은 reasoning effort 를 low 로 고정한다(EFFORT).
 출력은 Query Rewrite 스키마(지금 v6)에 intent·reset 을 더한 것이고, 조건은 직전 조건에 이번 말을 합친 전체 값이다.
 조건 값은 query_rewrite.normalize() 로 다시 맞춘다(목록 밖 값 버림). 조건 규칙 글(CONDITION_RULES)은 /query/rewrite 와 같은 것을 쓴다.
 v5: 조건 표·카드 말로 옮길 수 없는 특성(털 빠짐 등)은 traits 로 따로 알리되 rest_text 에서 빼지 않는다. v2~v4 는
@@ -31,7 +32,12 @@ log = logging.getLogger(__name__)
 # v5: unsupported(빼고 찾기) → traits(그대로 찾고 근거로 확인) + proxies(제안할 태그)
 PROMPT_VERSION = "chat-route-v5"
 MAX_TRAITS = 3
-MODEL, PROVIDER, EFFORT, KEY_ENV, TIMEOUT_SEC = qr.MODEL, qr.PROVIDER, qr.EFFORT, qr.KEY_ENV, qr.TIMEOUT_SEC
+MODEL, PROVIDER, KEY_ENV, TIMEOUT_SEC = qr.MODEL, qr.PROVIDER, qr.KEY_ENV, qr.TIMEOUT_SEC
+# 챗봇 두 호출(route·answer)의 reasoning effort. 안 보내면(None, Query Rewrite 는 지금도 그렇다) 모델 기본값으로 생각을
+# 켜서 호출마다 reasoning 0~1,700 토큰을 썼다. low 로 고정하면 같은 질문 8개 × 2회 비교(12-08, dev RDS)에서 reasoning
+# 토큰 16,311 → 6,984, 지연 중앙값 3.5 → 1.7초, 비용 −33%였고 조건·카드는 같은 범위 안에서 흔들렸다.
+# temperature 는 이 모델이 기본값 밖을 거절해(OpenRouter 404) 보낼 수 없다
+EFFORT = "low"
 APP_NAME = "rebom-chat"
 # OpenRouter 는 앱을 HTTP-Referer 로 나누므로 주소도 역할마다 다르게 둔다(common/openrouter.py 머리말)
 APP_URL = "https://github.com/lemin37-dev/re-bom/tree/develop/src/rebom/serving/chat"
