@@ -49,13 +49,12 @@ export function availabilityLabel(a: Animal) {
   return `${next.getMonth() + 1}월 ${next.getDate()}일부터 입양 가능`
 }
 
-/** 구조일 → 공고 종료까지 중 오늘의 위치 (0~100) */
-export function noticeProgress(a: Animal) {
-  const start = parseYmd(a.happenDate) ?? parseYmd(a.noticeStart)
-  const end = parseYmd(a.noticeEnd)
-  if (!start || !end || end <= start) return 100
-  const ratio = (startOfToday().getTime() - start.getTime()) / (end.getTime() - start.getTime())
-  return Math.max(0, Math.min(100, Math.round(ratio * 100)))
+/** 공고 종료 다음 날 'MM.DD' (입양 가능해지는 날). 종료일이 없으면 '-' */
+export function nextDayLabel(ymd: string | null | undefined) {
+  const end = parseYmd(ymd)
+  if (!end) return '-'
+  const next = new Date(end.getTime() + DAY)
+  return `${String(next.getMonth() + 1).padStart(2, '0')}.${String(next.getDate()).padStart(2, '0')}`
 }
 
 /** 공고 문장에서 성격·생활 태그 추출 (태깅 모델이 붙기 전 단순 단어 규칙) */
