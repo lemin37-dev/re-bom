@@ -43,7 +43,7 @@ FIXED: dict[str, str] = {
     "turn_limit": "이 대화에서는 더 답하기 어려워요. 패널을 닫고 다시 열어 새 대화로 물어봐 주세요.",
     "out_of_scope": "저는 보호 중인 아이를 찾고, 추천 이유와 공고 내용, 강아지 품종 정보를 알려 드려요. "
                     "입양 절차나 그 밖의 질문은 보호소에 문의해 주세요.",
-    "breed_unknown": "공개 품종 자료(FCI·The Dog API·국가유산청)에 그 내용이 없어 알 수 없어요. "
+    "breed_unknown": "공개 품종 자료(FCI·국립축산과학원·국가유산청·Wikidata)에 그 내용이 없어 알 수 없어요. "
                      "아이마다 다르니 보호소에 물어보세요.",
     "no_breed": "어느 품종이 궁금한지 알려 주세요. 예: '말티즈 성격', '진도견 수명'. 품종 정보는 강아지 62종만 있어요. "
                 "아이 공고를 열어 두고 물으면 그 아이의 품종(믹스견이면 사진으로 닮은 품종)으로 답해 드려요.",
@@ -92,7 +92,7 @@ class AiNoteOut(_Model):
 
 class ReferenceOut(_Model):
     """답에 쓴 품종 자료의 출처. 남은 문장이 단 근거에서만 모은다"""
-    label: str  # 예: FCI 65 MALTESE · The Dog API · 국가유산청
+    label: str  # 예: FCI 65 MALTESE · 국립축산과학원 · Wikidata
     url: str | None = None
 
 
@@ -314,12 +314,13 @@ def breed_like_route(name: str, repo: AnimalRepository) -> tuple[Route, Evidence
         kg = sim.get("weight_kg")
         cond = Conditions(species="dog", size=size)
         rest = " ".join(words)
-        size_text = f"대표 크기 {SIZE[size]}" if size else "대표 크기가 여러 크기에 걸쳐 크기 조건은 넣지 않음"
-        kg_text = f", 대표 몸무게 {kg[0]:g}~{kg[1]:g}kg" if kg else ""
+        size_text = (f"보호 공고 몸무게로 본 크기 {SIZE[size]}" if size
+                     else "보호 공고 몸무게가 여러 크기에 걸치거나 자료가 없어 크기 조건은 넣지 않음")
+        kg_text = f"(보호 공고 성견 10~90% {kg[0]:g}~{kg[1]:g}kg)" if kg else ""
         basis = Evidence("similar.basis", f"기준: 지금 보호 중인 믹스견 중 사진으로 {name}을(를) 닮았다고 본 아이가 없어, "
-                         f"{name}의 {size_text}{kg_text}와 대표 기질({', '.join(words) or '자료 없음'})이 공고 글과 "
-                         f"비슷한 아이를 찾음. 품종이 같거나 닮았다는 뜻은 아님 (출처 {sim.get('source', 'The Dog API')})",
-                         "품종 자료", sim.get("source"), "https://thedogapi.com" if sim.get("source") == "The Dog API" else None)
+                         f"{name}의 {size_text}{kg_text}와 품종 해설의 성격 단어({', '.join(words) or '자료 없음'})이 공고 글과 "
+                         f"비슷한 아이를 찾음. 품종이 같거나 닮았다는 뜻은 아님 (출처 {sim.get('source') or '자료 없음'})",
+                         "품종 자료", sim.get("source"), None)
     return Route("search", True, Rewrite(cond, rest, "suggestion"), "suggestion", None, None), {basis.id: basis}
 
 

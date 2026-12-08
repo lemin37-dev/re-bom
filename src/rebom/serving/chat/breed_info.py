@@ -1,6 +1,7 @@
 """품종 정보 근거 (의도 breed). 코드만, LLM 없음.
 
-자료는 data/breed_info.json 하나다(scripts/chat/build_breed_info.py 가 FCI 품종 목록·The Dog API·국가유산청에서 만든다).
+자료는 data/breed_info.json 하나다(scripts/chat/build_breed_info.py 가 FCI 품종 목록·국립축산과학원 품종해설·국가유산청·
+Re:봄 보호 공고 몸무게에서 만든다. The Dog API 는 데이터 라이선스 조건(2026-09-20) 때문에 12-08 뺐다).
 칸마다 출처와 링크가 붙고, 모델은 이 근거에 있는 값만 말한다(answer.verify 가 근거 ID 로 강제).
 
 - 묻는 칸이 자료에 없으면 '공개 자료에 없음' 근거를 따로 넣는다. 모델이 지어내지 않고 이 근거를 달아
@@ -26,21 +27,30 @@ FIELDS: dict[str, str] = {
     "fci_standard": "FCI 품종 표준",
     "heritage": "국가유산 지정",
     "weight": "대표 몸무게",
+    "notice_weight": "보호 공고에 적힌 몸무게(품종 대표값 아님)",
     "height": "대표 키(어깨 높이)",
     "heritage_height": "키(국가유산청 설명)",
     "life_span": "대표 수명",
-    "temperament": "대표 기질",
+    "temperament": "성격",
     "heritage_temperament": "성격(국가유산청 설명)",
+    "nias_summary": "품종 해설",
+    "history": "역사와 용도",
+    "purpose": "용도 분류",
+    "appearance": "외모",
+    "coat": "털",
     "heritage_coat": "털·생김새(국가유산청 설명)",
-    "bred_for": "원래 용도",
+    "care": "기를 때 알아 둘 점",
+    "name_origin": "이름의 유래",
 }
 # 자료가 없을 때 '없음' 근거를 넣는 칸. 국가유산청 칸은 국내 품종에만 있으므로 넣지 않는다
-ASKABLE = ("origin", "weight", "height", "life_span", "temperament", "bred_for")
-MISSING = "공개 자료(FCI·The Dog API·국가유산청)에 없음"
+ASKABLE = ("origin", "weight", "height", "life_span", "temperament")
+MISSING = "공개 자료(FCI·국립축산과학원·국가유산청·Wikidata)에 없음"
+# 이 칸이 비어도 다른 칸이 같은 질문에 답하면 '없음'을 내지 않는다(진돗개: 성격은 국가유산청 설명·국립축산과학원 해설에 있음)
+COVERED_BY = {"temperament": ("heritage_temperament", "nias_summary"), "height": ("heritage_height",)}
 NOT_FCI = "FCI 품종 목록에 없음 (FCI 공인 품종이 아님)"
 FCI_LIST_URL = "https://www.fci.be/en/nomenclature/"
 # 표에 없는 질문(털 빠짐·훈련·질병·운동량 등)을 물었을 때 모델이 달 근거. 지어내지 않고 '알 수 없음'으로 답하게 한다
-OTHER = "위에 적힌 칸 밖의 내용(털 빠짐, 훈련, 질병, 운동량, 아이와의 궁합 등)은 이 품종 자료에 없음"
+OTHER = "위에 적힌 칸 밖의 내용(질병, 운동량, 아이와의 궁합 등)은 이 품종 자료에 없음"
 MAX_BREEDS = 2  # 한 턴에 근거로 넣는 품종 수 (닮은 품종 1·2위까지)
 
 
@@ -100,7 +110,7 @@ def breed_evidence(name: str, prefix: str = "") -> dict[str, tuple[str, str, str
         if f:
             out[f"{prefix}breedinfo.{key}"] = (f"{name} {word}: {f['value']} (출처 {f['source']})", "품종 자료",
                                               f["source"], f.get("url"))
-        elif key in ASKABLE:
+        elif key in ASKABLE and not any(fields.get(k) for k in COVERED_BY.get(key, ())):
             out[f"{prefix}breedinfo.{key}"] = (f"{name} {word}: {MISSING}", "품종 자료", None, None)
     if "fci_group" not in fields and "fci_standard" not in fields:
         out[f"{prefix}breedinfo.fci_group"] = (f"{name} FCI 분류: {NOT_FCI}", "품종 자료", "FCI", FCI_LIST_URL)
