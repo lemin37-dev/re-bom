@@ -1,7 +1,6 @@
 'use client'
 
 import { useState } from 'react'
-import { Icon } from '@/components/icons/Icon'
 import { useBreedCatalogs } from '@/hooks/useBreedCatalog'
 import type { BreedOption } from '@/types/breeds'
 import type { SearchSpecies } from '@/types/filters'
@@ -25,7 +24,7 @@ export function BreedSelect({ species, breed, withSimilar, onChange }: {
   const option = (b: Pick<BreedOption, 'name' | 'count'>) => {
     const on = breed === b.name
     return <button key={b.name} type="button" className={on ? 'selected' : ''} disabled={!on && b.count === 0}
-      onClick={() => onChange(b.name, on && withSimilar)}>{b.name}{b.name !== '무관' && <small>{b.count}</small>}{on && <Icon name="check" size={13} />}</button>
+      onClick={() => onChange(b.name, on && withSimilar)}>{b.name}{b.name !== '무관' && <small>{b.count}</small>}</button>
   }
 
   return <div className="breed-select">

@@ -4,7 +4,7 @@ import { useRef } from 'react'
 import { Icon } from '@/components/icons/Icon'
 import { SpeciesTabs } from '@/components/search/SpeciesTabs'
 import { TagPicker } from '@/components/search/TagPicker'
-import { filterKeys, filterLabels, filterText } from '@/data/filters'
+import { filterKeys, filterLabels, filterText, searchPlaceholders } from '@/data/filters'
 import { useSearch } from '@/providers/SearchProvider'
 
 /** 웹 검색 카드: 강아지·고양이 탭 · 문장 입력 · 사진 첨부 · 조건 칩 · 사진 태그 */
@@ -16,7 +16,7 @@ export function SearchCard() {
   return <section className="search-card" aria-label="입양 친구 검색">
     <SpeciesTabs />
     <form className="search-top" onSubmit={e => { e.preventDefault(); search() }}>
-      <div className="sentence-input"><Icon name="search" size={23} /><input aria-label="찾고 싶은 친구를 문장으로 입력" value={query} onChange={e => setQuery(e.target.value)} placeholder="아파트에서 함께 지낼, 조용하고 산책을 좋아하는 중형견" /></div>
+      <div className="sentence-input"><Icon name="search" size={23} /><input aria-label="찾고 싶은 친구를 문장으로 입력" value={query} onChange={e => setQuery(e.target.value)} placeholder={searchPlaceholders[species].web} /></div>
       {photo
         ? <div className="photo-chip">
             {/* eslint-disable-next-line @next/next/no-img-element */}

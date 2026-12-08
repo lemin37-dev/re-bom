@@ -28,13 +28,16 @@ export function FilterDialog({ sheet }: { sheet: boolean }) {
 
   return <dialog ref={dialogRef} className={`filter-dialog ${sheet ? 'app-filter-sheet' : ''}`} aria-label="생활 조건 선택" onCancel={e => { e.preventDefault(); leave() }} onClick={e => { if (e.target === dialogRef.current) leave() }}>
     <div className="dialog-header"><div><span className="eyebrow">나의 일상에 맞춰서</span><h2>어떤 친구를 찾고 있나요?</h2></div><button className="icon-button" onClick={leave} aria-label="조건 창 닫기"><Icon name="close" /></button></div>
+    {/* 본문만 스크롤하고 버튼 줄은 항상 아래에 따로 둡니다. 조건이 버튼 뒤로 가려지지 않게(12-07) */}
+    <div className="dialog-body">
     <p className="dialog-description">꼭 필요한 조건만 골라도 괜찮아요.</p>
     {filterKeys[species].map(key => <fieldset key={key} disabled={covered(key)}><legend>{filterLabels[key]}{covered(key) && <span className="dialog-description"> · 사진으로 찾는 동안은 사진이 대신 봐요</span>}</legend>{key === 'breed'
       ? <BreedSelect species={species} breed={draft.breed} withSimilar={draft.withSimilar === 'Y'}
           onChange={(breed, withSimilar) => setDraft({ ...draft, breed, withSimilar: withSimilar ? 'Y' : '' })} />
       : key === 'region' ? <SidoSelect species={species} value={draft.region} onChange={region => setDraft({ ...draft, region })} />
       : key === 'color' ? <ColorSelect value={draft.color} onChange={color => setDraft({ ...draft, color })} />
-      : <div className="option-buttons">{filterOptions[key].map(option => <button className={draft[key] === option ? 'selected' : ''} key={option} onClick={() => setDraft({ ...draft, [key]: option })}>{option}{draft[key] === option && <Icon name="check" size={13} />}</button>)}</div>}</fieldset>)}
+      : <div className="option-buttons">{filterOptions[key].map(option => <button className={draft[key] === option ? 'selected' : ''} key={option} onClick={() => setDraft({ ...draft, [key]: option })}>{option}</button>)}</div>}</fieldset>)}
+    </div>
     <div className="dialog-actions"><button className="reset-button" onClick={() => setDraft(allFilters)}>조건 초기화</button><button className="primary-button" onClick={() => applyFilters(draft)}>선택한 조건 적용<Icon name="check" size={17} /></button></div>
   </dialog>
 }
@@ -42,7 +45,7 @@ export function FilterDialog({ sheet }: { sheet: boolean }) {
 /** 털색계열 여러 개 고르기. '무관'은 모두 지웁니다 */
 function ColorSelect({ value, onChange }: { value: string[]; onChange: (value: string[]) => void }) {
   const button = (label: string, on: boolean, onClick: () => void) =>
-    <button key={label} type="button" className={on ? 'selected' : ''} aria-pressed={on} onClick={onClick}>{label}{on && <Icon name="check" size={13} />}</button>
+    <button key={label} type="button" className={on ? 'selected' : ''} aria-pressed={on} onClick={onClick}>{label}</button>
   return <div className="option-buttons">
     {button('무관', !value.length, () => onChange([]))}
     {COLOR_GROUPS.map(g => button(colorLabel(g), value.includes(g), () => onChange(value.includes(g) ? value.filter(v => v !== g) : [...value, g])))}

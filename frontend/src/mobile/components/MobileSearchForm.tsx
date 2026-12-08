@@ -4,7 +4,7 @@ import { useRef } from 'react'
 import { Icon } from '@/components/icons/Icon'
 import { SpeciesTabs } from '@/components/search/SpeciesTabs'
 import { TagPicker } from '@/components/search/TagPicker'
-import { filterKeys, filterText } from '@/data/filters'
+import { filterKeys, filterText, searchPlaceholders } from '@/data/filters'
 import { useSearch } from '@/providers/SearchProvider'
 
 /** 앱 검색 박스: 강아지·고양이 탭 · 여러 줄 문장 입력 · 사진 첨부 · 생활 조건 요약 · 사진 태그 */
@@ -16,7 +16,7 @@ export function MobileSearchForm() {
   return <form className="mobile-search-box" onSubmit={e => { e.preventDefault(); search() }}>
     <SpeciesTabs compact />
     <label className="mobile-query-label" htmlFor="mobile-query">어떤 친구와 함께하고 싶나요?</label>
-    <div className="mobile-query"><Icon name="search" size={21} /><textarea id="mobile-query" value={query} onChange={e => setQuery(e.target.value)} rows={2} placeholder="아파트에서 함께 지낼, 조용하고 산책을 좋아하는 친구" /></div>
+    <div className="mobile-query"><Icon name="search" size={21} /><textarea id="mobile-query" value={query} onChange={e => setQuery(e.target.value)} rows={2} placeholder={searchPlaceholders[species].app} /></div>
     <div className="mobile-attachments">
       {photo
         ? <div className="mobile-photo-chip">
