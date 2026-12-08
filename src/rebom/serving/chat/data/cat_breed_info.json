@@ -1,0 +1,632 @@
+{
+ "built": "2026-12-08",
+ "sources": {
+  "Wikidata": "Wikidata (CC0) 원산지 P495",
+  "FIFe": "FIFe(국제고양이연맹) 공식 품종 목록·품종 소개, 사실·요약만",
+  "CFA": "CFA(미국 고양이애호가협회) 품종 페이지, 사실·요약만",
+  "OMIA": "OMIA (Online Mendelian Inheritance in Animals, 시드니대), 원인 변이 분류 P·LP/P 만"
+ },
+ "breeds": {
+  "페르시안": {
+   "aliases": [
+    "페르시안 친칠라",
+    "페르시안-페르시안 친칠라",
+    "페르시안 고양이",
+    "페르시아 고양이"
+   ],
+   "fields": {
+    "origin": {
+     "value": "이란",
+     "source": "Wikidata",
+     "url": "https://www.wikidata.org/wiki/Q42610"
+    },
+    "fife": {
+     "value": "인정 품종(카테고리 1, 1949년 창립 때부터)",
+     "source": "FIFe",
+     "url": "https://fifeweb.org/cats/breeds/persian/"
+    },
+    "cfa": {
+     "value": "인정 품종(CFA 품종 목록에 있음)",
+     "source": "CFA",
+     "url": "https://cfa.org/breed/persian/"
+    },
+    "temperament": {
+     "value": "다정하고 조용하며 순한 편으로 소개됨",
+     "source": "CFA",
+     "url": "https://cfa.org/breed/persian/"
+    },
+    "build": {
+     "value": "중형~대형",
+     "source": "CFA",
+     "url": "https://cfa.org/breed/persian/"
+    },
+    "coat": {
+     "value": "길고 촘촘하며 부드러운 장모",
+     "source": "FIFe",
+     "url": "https://fifeweb.org/cats/breeds/persian/"
+    },
+    "care": {
+     "value": "털이 길고 촘촘해 꾸준한 빗질에 시간을 많이 들여야 함",
+     "source": "CFA",
+     "url": "https://cfa.org/breed/persian/"
+    },
+    "genetic": {
+     "value": "OMIA 에 이 품종 고양이에서 원인 변이가 확인된 유전 질환으로 기록됨: 다낭성 신장병(PKD1), 레버 선천성 흑암시(망막 질환, AIPL1). 그 품종 고양이가 모두 이 질환이 있다는 뜻은 아님",
+     "source": "OMIA",
+     "url": "https://omia.org/OMIA000807/9685/"
+    }
+   }
+  },
+  "터키시 앙고라": {
+   "aliases": [
+    "터키쉬 앙고라",
+    "터키쉬 앙골라",
+    "앙고라"
+   ],
+   "fields": {
+    "origin": {
+     "value": "튀르키예",
+     "source": "Wikidata",
+     "url": "https://www.wikidata.org/wiki/Q42720"
+    },
+    "fife": {
+     "value": "인정 품종(카테고리 2, 1988년부터)",
+     "source": "FIFe",
+     "url": "https://fifeweb.org/cats/breeds/turkish-angora/"
+    },
+    "cfa": {
+     "value": "인정 품종(CFA 품종 목록에 있음)",
+     "source": "CFA",
+     "url": "https://cfa.org/breed/turkish-angora/"
+    },
+    "temperament": {
+     "value": "장난기가 많고 영리하며 활동적인 편으로 소개됨",
+     "source": "FIFe",
+     "url": "https://fifeweb.org/cats/breeds/turkish-angora/"
+    },
+    "coat": {
+     "value": "속털 없는 중간 길이의 홑털",
+     "source": "FIFe",
+     "url": "https://fifeweb.org/cats/breeds/turkish-angora/"
+    },
+    "care": {
+     "value": "한 달에 두세 번 빗어 주면 됨",
+     "source": "CFA",
+     "url": "https://cfa.org/breed/turkish-angora/"
+    },
+    "genetic": {
+     "value": "OMIA 에서 이 품종 이름으로 병원성(P·LP/P)으로 분류된 원인 변이가 있는 유전 질환 기록을 찾지 못함. 질환이 없다는 뜻은 아님",
+     "source": "OMIA",
+     "url": "https://omia.org/browse/"
+    }
+   }
+  },
+  "브리티시 쇼트헤어": {
+   "aliases": [
+    "브리티쉬 쇼트헤어",
+    "브리티시 숏헤어",
+    "브리티쉬 숏헤어"
+   ],
+   "fields": {
+    "origin": {
+     "value": "영국",
+     "source": "Wikidata",
+     "url": "https://www.wikidata.org/wiki/Q29273"
+    },
+    "fife": {
+     "value": "인정 품종(카테고리 3)",
+     "source": "FIFe",
+     "url": "https://fifeweb.org/cats/breeds/british-longhair-shorthair/"
+    },
+    "cfa": {
+     "value": "인정 품종(CFA 품종 목록에 있음)",
+     "source": "CFA",
+     "url": "https://cfa.org/breed/british-shorthair/"
+    },
+    "temperament": {
+     "value": "차분하고 다정하며 느긋한 편이고, 아이·다른 동물과도 잘 지내는 편으로 소개됨",
+     "source": "FIFe",
+     "url": "https://fifeweb.org/cats/breeds/british-longhair-shorthair/"
+    },
+    "weight": {
+     "value": "수컷은 7.7kg(17파운드)까지 크기도 하고 암컷은 그보다 작음",
+     "source": "CFA",
+     "url": "https://cfa.org/breed/british-shorthair/"
+    },
+    "coat": {
+     "value": "짧고 아주 빽빽한 털",
+     "source": "CFA",
+     "url": "https://cfa.org/breed/british-shorthair/"
+    },
+    "care": {
+     "value": "일주일에 한 번 정도 빗어 주면 됨",
+     "source": "CFA",
+     "url": "https://cfa.org/breed/british-shorthair/"
+    },
+    "genetic": {
+     "value": "OMIA 에서 이 품종 이름으로 병원성(P·LP/P)으로 분류된 원인 변이가 있는 유전 질환 기록을 찾지 못함. 질환이 없다는 뜻은 아님",
+     "source": "OMIA",
+     "url": "https://omia.org/browse/"
+    }
+   }
+  },
+  "브리티시 롱헤어": {
+   "aliases": [
+    "브리티쉬롱헤어",
+    "브리티쉬 롱헤어"
+   ],
+   "fields": {
+    "origin": {
+     "value": "영국",
+     "source": "Wikidata",
+     "url": "https://www.wikidata.org/wiki/Q29268"
+    },
+    "fife": {
+     "value": "인정 품종(카테고리 3, 2017년부터)",
+     "source": "FIFe",
+     "url": "https://fifeweb.org/cats/breeds/british-longhair-shorthair/"
+    },
+    "cfa": {
+     "value": "CFA 품종 목록에 없음",
+     "source": "CFA",
+     "url": "https://cfa.org/breeds/"
+    },
+    "temperament": {
+     "value": "차분하고 다정하며 느긋한 편이고, 아이·다른 동물과도 잘 지내는 편으로 소개됨",
+     "source": "FIFe",
+     "url": "https://fifeweb.org/cats/breeds/british-longhair-shorthair/"
+    }
+   }
+  },
+  "러시안 블루": {
+   "aliases": [],
+   "fields": {
+    "origin": {
+     "value": "러시아",
+     "source": "Wikidata",
+     "url": "https://www.wikidata.org/wiki/Q42654"
+    },
+    "fife": {
+     "value": "인정 품종(카테고리 4)",
+     "source": "FIFe",
+     "url": "https://fifeweb.org/cats/breeds/russian-blue/"
+    },
+    "cfa": {
+     "value": "인정 품종(CFA 품종 목록에 있음)",
+     "source": "CFA",
+     "url": "https://cfa.org/breed/russian-blue/"
+    },
+    "temperament": {
+     "value": "우아하고 장난기가 있으며 조용한 편으로 소개됨",
+     "source": "CFA",
+     "url": "https://cfa.org/breed/russian-blue/"
+    },
+    "weight": {
+     "value": "수컷은 4.5kg(10파운드)를 거의 넘지 않고, 암컷은 2.3kg~3.6kg(5~8파운드)",
+     "source": "CFA",
+     "url": "https://cfa.org/breed/russian-blue/"
+    },
+    "coat": {
+     "value": "짧고 촘촘하며 부드러운 털",
+     "source": "CFA",
+     "url": "https://cfa.org/breed/russian-blue/"
+    },
+    "care": {
+     "value": "한 달에 두세 번 빗어 주면 됨",
+     "source": "CFA",
+     "url": "https://cfa.org/breed/russian-blue/"
+    },
+    "genetic": {
+     "value": "OMIA 에서 이 품종 이름으로 병원성(P·LP/P)으로 분류된 원인 변이가 있는 유전 질환 기록을 찾지 못함. 질환이 없다는 뜻은 아님",
+     "source": "OMIA",
+     "url": "https://omia.org/browse/"
+    }
+   }
+  },
+  "스코티시폴드": {
+   "aliases": [
+    "스코티쉬 폴드",
+    "스코티쉬폴드"
+   ],
+   "fields": {
+    "origin": {
+     "value": "스코틀랜드",
+     "source": "Wikidata",
+     "url": "https://www.wikidata.org/wiki/Q42636"
+    },
+    "fife": {
+     "value": "FIFe 인정 품종 목록에 없음",
+     "source": "FIFe",
+     "url": "https://fifeweb.org/cats/breeds/"
+    },
+    "cfa": {
+     "value": "인정 품종(CFA 품종 목록에 있음)",
+     "source": "CFA",
+     "url": "https://cfa.org/breed/scottish-fold/"
+    },
+    "temperament": {
+     "value": "다정하고 느긋한 편으로 소개됨",
+     "source": "CFA",
+     "url": "https://cfa.org/breed/scottish-fold/"
+    },
+    "build": {
+     "value": "중형",
+     "source": "CFA",
+     "url": "https://cfa.org/breed/scottish-fold/"
+    },
+    "coat": {
+     "value": "장모와 단모가 모두 있음",
+     "source": "CFA",
+     "url": "https://cfa.org/breed/scottish-fold/"
+    },
+    "care": {
+     "value": "특별한 털 손질이 필요하지 않음",
+     "source": "CFA",
+     "url": "https://cfa.org/breed/scottish-fold/"
+    },
+    "genetic": {
+     "value": "OMIA 에 이 품종 고양이에서 원인 변이가 확인된 유전 질환으로 기록됨: 골연골이형성증(접힌 귀와 함께 오는 연골 이상, TRPV4), 다낭성 신장병(PKD1), 비대성 심근병증(MYBPC3, 열성), 망막 변성(rdAc, CEP290). 그 품종 고양이가 모두 이 질환이 있다는 뜻은 아님",
+     "source": "OMIA",
+     "url": "https://omia.org/OMIA000319/9685/"
+    }
+   }
+  },
+  "아메리칸 쇼트헤어": {
+   "aliases": [
+    "아메리칸 숏헤어",
+    "아메리칸숏헤어"
+   ],
+   "fields": {
+    "origin": {
+     "value": "북아메리카",
+     "source": "Wikidata",
+     "url": "https://www.wikidata.org/wiki/Q7962"
+    },
+    "fife": {
+     "value": "FIFe 인정 품종 목록에 없음",
+     "source": "FIFe",
+     "url": "https://fifeweb.org/cats/breeds/"
+    },
+    "cfa": {
+     "value": "인정 품종(CFA 품종 목록에 있음)",
+     "source": "CFA",
+     "url": "https://cfa.org/breed/american-shorthair/"
+    },
+    "temperament": {
+     "value": "성격이 고르고 무던한 편으로 소개됨",
+     "source": "CFA",
+     "url": "https://cfa.org/breed/american-shorthair/"
+    },
+    "coat": {
+     "value": "짧고 두껍고 고르며 단단한 털",
+     "source": "CFA",
+     "url": "https://cfa.org/breed/american-shorthair/"
+    },
+    "care": {
+     "value": "매일 빗질해 주기를 권함",
+     "source": "CFA",
+     "url": "https://cfa.org/breed/american-shorthair/"
+    },
+    "genetic": {
+     "value": "OMIA 에 이 품종 고양이에서 원인 변이가 확인된 유전 질환으로 기록됨: 다낭성 신장병(PKD1), 망막 변성(rdAc, CEP290). 그 품종 고양이가 모두 이 질환이 있다는 뜻은 아님",
+     "source": "OMIA",
+     "url": "https://omia.org/OMIA000807/9685/"
+    }
+   }
+  },
+  "레그돌": {
+   "aliases": [
+    "랙돌",
+    "래그돌"
+   ],
+   "fields": {
+    "origin": {
+     "value": "미국",
+     "source": "Wikidata",
+     "url": "https://www.wikidata.org/wiki/Q42688"
+    },
+    "fife": {
+     "value": "인정 품종(카테고리 1, 1991년부터)",
+     "source": "FIFe",
+     "url": "https://fifeweb.org/ragdoll/"
+    },
+    "cfa": {
+     "value": "인정 품종(CFA 품종 목록에 있음)",
+     "source": "CFA",
+     "url": "https://cfa.org/breed/ragdoll/"
+    },
+    "temperament": {
+     "value": "온순하고 차분하며 다정한 편으로 소개됨",
+     "source": "CFA",
+     "url": "https://cfa.org/breed/ragdoll/"
+    },
+    "weight": {
+     "value": "다 자란 수컷은 9.1kg(20파운드) 이상이 되기도 함",
+     "source": "CFA",
+     "url": "https://cfa.org/breed/ragdoll/"
+    },
+    "build": {
+     "value": "가장 큰 고양이 품종 가운데 하나이고, 천천히 자라는 품종",
+     "source": "FIFe",
+     "url": "https://fifeweb.org/ragdoll/"
+    },
+    "coat": {
+     "value": "부드러운 반장모",
+     "source": "FIFe",
+     "url": "https://fifeweb.org/ragdoll/"
+    },
+    "care": {
+     "value": "털 손질이 많이 필요하지 않음",
+     "source": "CFA",
+     "url": "https://cfa.org/breed/ragdoll/"
+    },
+    "genetic": {
+     "value": "OMIA 에 이 품종 고양이에서 원인 변이가 확인된 유전 질환으로 기록됨: 다낭성 신장병(PKD1), 비대성 심근병증(MYBPC3, 우성), 비대성 심근병증(MYBPC3, 열성), 망막 변성(rdAc, CEP290). 그 품종 고양이가 모두 이 질환이 있다는 뜻은 아님",
+     "source": "OMIA",
+     "url": "https://omia.org/OMIA000807/9685/"
+    }
+   }
+  },
+  "먼치킨": {
+   "aliases": [],
+   "fields": {
+    "origin": {
+     "value": "미국",
+     "source": "Wikidata",
+     "url": "https://www.wikidata.org/wiki/Q686698"
+    },
+    "fife": {
+     "value": "FIFe 인정 품종 목록에 없음",
+     "source": "FIFe",
+     "url": "https://fifeweb.org/cats/breeds/"
+    },
+    "cfa": {
+     "value": "CFA 품종 목록에 없음",
+     "source": "CFA",
+     "url": "https://cfa.org/breeds/"
+    },
+    "genetic": {
+     "value": "OMIA 에 이 품종 고양이에서 원인 변이가 확인된 유전 질환으로 기록됨: 골연골이형성증(접힌 귀와 함께 오는 연골 이상, TRPV4), 비대성 심근병증(MYBPC3, 우성), 비대성 심근병증(MYBPC3, 열성), 다낭성 신장병(PKD1), 적혈구 피루브산 키나아제 결핍증(PKLR), 망막 변성(rdAc, CEP290). 그 품종 고양이가 모두 이 질환이 있다는 뜻은 아님",
+     "source": "OMIA",
+     "url": "https://omia.org/OMIA000319/9685/"
+    }
+   }
+  },
+  "샴": {
+   "aliases": [
+    "샴고양이",
+    "샴 고양이",
+    "시암"
+   ],
+   "fields": {
+    "origin": {
+     "value": "태국",
+     "source": "Wikidata",
+     "url": "https://www.wikidata.org/wiki/Q42604"
+    },
+    "fife": {
+     "value": "인정 품종(카테고리 4)",
+     "source": "FIFe",
+     "url": "https://fifeweb.org/cats/breeds/siamese/"
+    },
+    "cfa": {
+     "value": "인정 품종(CFA 품종 목록에 있음)",
+     "source": "CFA",
+     "url": "https://cfa.org/breed/siamese/"
+    },
+    "temperament": {
+     "value": "활발하고 다정하며 소리 내어 자주 우는 편이고, 원하는 것을 끈질기게 조르기도 한다고 소개됨",
+     "source": "CFA",
+     "url": "https://cfa.org/breed/siamese/"
+    },
+    "coat": {
+     "value": "짧고 가늘며 윤기 있는 털",
+     "source": "CFA",
+     "url": "https://cfa.org/breed/siamese/"
+    },
+    "care": {
+     "value": "털이 짧아 특별한 손질 도구가 필요하지 않음",
+     "source": "CFA",
+     "url": "https://cfa.org/breed/siamese/"
+    },
+    "genetic": {
+     "value": "OMIA 에 이 품종 고양이에서 원인 변이가 확인된 유전 질환으로 기록됨: 다낭성 신장병(PKD1), 망막 변성(rdAc, CEP290). 그 품종 고양이가 모두 이 질환이 있다는 뜻은 아님",
+     "source": "OMIA",
+     "url": "https://omia.org/OMIA000807/9685/"
+    }
+   }
+  },
+  "아비시니안": {
+   "aliases": [],
+   "fields": {
+    "fife": {
+     "value": "인정 품종(카테고리 4)",
+     "source": "FIFe",
+     "url": "https://fifeweb.org/cats/breeds/abyssinian/"
+    },
+    "cfa": {
+     "value": "인정 품종(CFA 품종 목록에 있음)",
+     "source": "CFA",
+     "url": "https://cfa.org/breed/abyssinian/"
+    },
+    "temperament": {
+     "value": "활동적이고 늘 무언가를 하며 다정한 편으로 소개됨",
+     "source": "CFA",
+     "url": "https://cfa.org/breed/abyssinian/"
+    },
+    "coat": {
+     "value": "짧은 털, 털 한 올에 여러 색 띠가 있음(틱)",
+     "source": "CFA",
+     "url": "https://cfa.org/breed/abyssinian/"
+    },
+    "care": {
+     "value": "한 달에 몇 번 빗어 주면 됨",
+     "source": "CFA",
+     "url": "https://cfa.org/breed/abyssinian/"
+    },
+    "genetic": {
+     "value": "OMIA 에 이 품종 고양이에서 원인 변이가 확인된 유전 질환으로 기록됨: 적혈구 피루브산 키나아제 결핍증(PKLR), 망막 위축(간상·원추세포 이형성, CRX), 망막 변성(rdAc, CEP290). 그 품종 고양이가 모두 이 질환이 있다는 뜻은 아님",
+     "source": "OMIA",
+     "url": "https://omia.org/OMIA000844/9685/"
+    }
+   }
+  },
+  "스핑크스": {
+   "aliases": [],
+   "fields": {
+    "origin": {
+     "value": "캐나다",
+     "source": "Wikidata",
+     "url": "https://www.wikidata.org/wiki/Q42712"
+    },
+    "fife": {
+     "value": "인정 품종(카테고리 4)",
+     "source": "FIFe",
+     "url": "https://fifeweb.org/sphynx/"
+    },
+    "cfa": {
+     "value": "인정 품종(CFA 품종 목록에 있음)",
+     "source": "CFA",
+     "url": "https://cfa.org/breed/sphynx/"
+    },
+    "temperament": {
+     "value": "사람을 좋아하고 다정하며 영리한 편으로 소개됨",
+     "source": "FIFe",
+     "url": "https://fifeweb.org/sphynx/"
+    },
+    "coat": {
+     "value": "털이 거의 없음(코·귀·꼬리에 짧은 털이 있기도 함)",
+     "source": "CFA",
+     "url": "https://cfa.org/breed/sphynx/"
+    },
+    "care": {
+     "value": "털이 없어 피부를 돌봐야 함. CFA 는 정기적인 목욕이 필요하다고 하고, FIFe 는 목욕은 피부 기름을 없애 권하지 않고 젖은 천으로 부드럽게 닦아 주기를 권함",
+     "source": "CFA·FIFe",
+     "url": "https://fifeweb.org/sphynx/"
+    },
+    "genetic": {
+     "value": "OMIA 에 이 품종 고양이에서 원인 변이가 확인된 유전 질환으로 기록됨: 다낭성 신장병(PKD1), 망막 변성(rdAc, CEP290). 그 품종 고양이가 모두 이 질환이 있다는 뜻은 아님",
+     "source": "OMIA",
+     "url": "https://omia.org/OMIA000807/9685/"
+    }
+   }
+  },
+  "메인쿤": {
+   "aliases": [
+    "메인 쿤"
+   ],
+   "fields": {
+    "origin": {
+     "value": "미국",
+     "source": "Wikidata",
+     "url": "https://www.wikidata.org/wiki/Q42659"
+    },
+    "fife": {
+     "value": "인정 품종(카테고리 2)",
+     "source": "FIFe",
+     "url": "https://fifeweb.org/cats/breeds/maine-coon/"
+    },
+    "cfa": {
+     "value": "인정 품종(CFA 품종 목록에 있음)",
+     "source": "CFA",
+     "url": "https://cfa.org/breed/maine-coon/"
+    },
+    "temperament": {
+     "value": "온화하고 느긋하지만 활동적인 편으로 소개됨",
+     "source": "CFA",
+     "url": "https://cfa.org/breed/maine-coon/"
+    },
+    "weight": {
+     "value": "다 자란 수컷은 9.1kg(20파운드) 이상이 되기도 함",
+     "source": "CFA",
+     "url": "https://cfa.org/breed/maine-coon/"
+    },
+    "coat": {
+     "value": "두껍고 덥수룩한 털",
+     "source": "CFA",
+     "url": "https://cfa.org/breed/maine-coon/"
+    },
+    "care": {
+     "value": "일주일에 두세 번 빗어 주면 됨",
+     "source": "CFA",
+     "url": "https://cfa.org/breed/maine-coon/"
+    },
+    "genetic": {
+     "value": "OMIA 에 이 품종 고양이에서 원인 변이가 확인된 유전 질환으로 기록됨: 척수성 근위축증(LIX1), 비대성 심근병증(MYBPC3, 열성), 다낭성 신장병(PKD1), 엘러스-단로스 증후군(COL5A1), 적혈구 피루브산 키나아제 결핍증(PKLR), 망막 변성(rdAc, CEP290). 그 품종 고양이가 모두 이 질환이 있다는 뜻은 아님",
+     "source": "OMIA",
+     "url": "https://omia.org/OMIA002389/9685/"
+    }
+   }
+  },
+  "노르웨이 숲": {
+   "aliases": [
+    "노르웨이숲",
+    "노르웨이 숲 고양이",
+    "노르웨이지안 포레스트"
+   ],
+   "fields": {
+    "origin": {
+     "value": "노르웨이",
+     "source": "Wikidata",
+     "url": "https://www.wikidata.org/wiki/Q42667"
+    },
+    "fife": {
+     "value": "인정 품종(카테고리 2)",
+     "source": "FIFe",
+     "url": "https://fifeweb.org/cats/breeds/norwegian-forest-cat/"
+    },
+    "cfa": {
+     "value": "인정 품종(CFA 품종 목록에 있음)",
+     "source": "CFA",
+     "url": "https://cfa.org/breed/norwegian-forest-cat/"
+    },
+    "temperament": {
+     "value": "활발하고 다정한 편으로 소개됨",
+     "source": "CFA",
+     "url": "https://cfa.org/breed/norwegian-forest-cat/"
+    },
+    "weight": {
+     "value": "다 자라면 수컷 5.4kg~7.3kg(12~16파운드), 암컷 4.1kg~5.4kg(9~12파운드)",
+     "source": "CFA",
+     "url": "https://cfa.org/breed/norwegian-forest-cat/"
+    },
+    "coat": {
+     "value": "이중모",
+     "source": "CFA",
+     "url": "https://cfa.org/breed/norwegian-forest-cat/"
+    },
+    "genetic": {
+     "value": "OMIA 에 이 품종 고양이에서 원인 변이가 확인된 유전 질환으로 기록됨: 당원병 4형(GBE1), 골연골이형성증(접힌 귀와 함께 오는 연골 이상, TRPV4), 적혈구 피루브산 키나아제 결핍증(PKLR). 그 품종 고양이가 모두 이 질환이 있다는 뜻은 아님",
+     "source": "OMIA",
+     "url": "https://omia.org/OMIA000420/9685/"
+    }
+   }
+  }
+ },
+ "policy": {
+  "한국 고양이": {
+   "value": "한국 고양이(코리안 숏헤어)는 우리나라에서 흔히 함께 사는 집고양이를 부르는 이름. 국제 고양이 단체가 인정한 품종이 아니고 나라에서 정한 품종 기록도 없어 정해진 크기·성격 기준이 없음. 생김새와 성격은 아이마다 다름",
+   "aliases": [
+    "한국고양이",
+    "코리안 숏헤어",
+    "코리안숏헤어",
+    "코숏"
+   ]
+  },
+  "믹스묘": {
+   "value": "믹스묘는 여러 혈통이 섞였거나 혈통을 알 수 없는 고양이라 품종 기준(크기·성격·수명)이 없음. 아이마다 다름",
+   "aliases": [
+    "믹스",
+    "믹스 고양이",
+    "혼합"
+   ]
+  },
+  "품종 미기재": {
+   "value": "공고에 품종이 따로 적혀 있지 않아 품종 기준이 없음. 아이마다 다름",
+   "aliases": [
+    "기타",
+    "고양이"
+   ]
+  }
+ }
+}

@@ -1,4 +1,4 @@
-"""LLM 2 — 답변 생성 (chat-answer-v10) 과 근거 검증 (지시서 6절).
+"""LLM 2 — 답변 생성 (chat-answer-v11) 과 근거 검증 (지시서 6절).
 
 모델 지식은 어떤 경우에도 쓰지 않는다. 그래서 모델 답을 그대로 내보내지 않고 코드가 다시 거른다(verify):
 - 근거 ID 가 비었거나, 하나라도 이번 근거 목록에 없으면 그 문장을 버린다.
@@ -43,8 +43,9 @@ TEL_ID = "notice.shelter_tel"  # 문장에 써도 되는 전화번호는 이 근
 #     search.total 근거 값에 넣었다: 모델이 '적용한 검색 조건'을 근거 ID 로 달아 맞는 문장이 버려지고
 #     '공고에 그 내용이 없어요'로 끝난 일이 있었다(12-08 '푸들')
 # v9: 근거·사용자 말을 <evidence>·<user_message> 구획 안에 넣고, 그 안의 지시는 따르지 않는다(12-08 인젝션)
+# v11: 고양이 품종 자료 — 출처 FIFe·CFA·OMIA, 유전 질환 기록·안내 문구(breedinfo.policy) 규칙(12-08)
 # v10: 품종 자료 — 옛 문체 해설은 말투만 풀어 쓰고, 값 끝 '(범위 없이 한 값)' 설명을 전하고, 출처에 Wikidata(12-08)
-PROMPT_VERSION = "chat-answer-v10"
+PROMPT_VERSION = "chat-answer-v11"
 Fallback = Literal["route_error", "answer_error", "no_evidence", "out_of_scope", "no_focus", "no_breed", "turn_limit"]
 
 
@@ -102,9 +103,10 @@ SYSTEM = """유기동물 입양 상담 챗봇의 답을 쓴다. 아래 <evidence
   찾지 못한 특성은 traits 에 넣지 않고 그 특성에 대한 문장도 쓰지 않는다(화면이 따로 알린다). 확인할 특성이 없으면 traits 는 빈 목록.
 - 물은 특성과 같은 근거만 쓴다. 다른 특성으로 대신하지 않는다(예: 털 빠짐을 물었는데 털 길이·털 모양으로 답하지 않는다).
 - 문장마다 evidence 에 근거 ID 를 1개 이상 단다. ID 는 근거 목록에 적힌 그대로 쓴다.
-- [품종 자료] 근거를 쓴 문장은 값 끝 '(출처 …)'의 출처 이름(FCI, 국립축산과학원, 국가유산청, Wikidata, Re:봄 보호 공고)을 문장 안에 밝힌다.
+- [품종 자료] 근거를 쓴 문장은 값 끝 '(출처 …)'의 출처 이름(FCI, 국립축산과학원, 국가유산청, Wikidata, FIFe, CFA, OMIA, Re:봄 보호 공고)을 문장 안에 밝힌다.
   출처는 그 문장이 단 근거 값 끝 괄호에 적힌 이름만 쓴다. 다른 출처를 덧붙이거나 섞지 않는다.
-  값 끝에 '(출처 …)'가 없는 근거(breedinfo.scope, breedinfo.other, '공개 자료에 없음')만 쓴 문장에는 출처를 붙이지 않는다.
+  값 끝에 '(출처 …)'가 없는 근거(breedinfo.scope, breedinfo.other, breedinfo.policy, breedinfo.unlisted, '공개 자료에 없음')만
+  쓴 문장에는 출처를 붙이지 않는다.
   값은 이미 '한국어(영어 원문)' 꼴이다. 그 꼴 그대로 쓴다: 예 '장난기가 많음(Playful), 온화함(Gentle)'.
   새로 옮기거나 다른 말로 바꾸지 않고, 괄호 속 원문을 빼지 않는다. 숫자·단위도 그대로 쓴다.
   값 끝 괄호의 설명은 빼지 않고 쉬운 말로 전한다: '(범위 없이 한 값)'은 범위가 아니라 자료에 적힌 값 하나라는 뜻
@@ -115,6 +117,9 @@ SYSTEM = """유기동물 입양 상담 챗봇의 답을 쓴다. 아래 <evidence
   ('짜른다' → '자른다'), 긴 문장은 나눈다. 말투만 바꾸고 내용은 바꾸지 않는다: 사실을 더하거나 빼지 않고,
   뜻을 세게 하거나 약하게 하지 않으며, 숫자·단위·범위는 그대로 쓴다. 근거에 없는 말로 덧붙이지 않는다.
   값이 '공개 자료(…)에 없음'이고 사용자가 그 칸을 물었으면 '공개 자료에 없어 알 수 없어요'라고 그 근거 ID 를 달아 말한다.
+  breedinfo.genetic(OMIA 유전 질환 기록)은 기록된 질환 이름을 그대로 전하고 '그 품종 고양이가 모두 이 질환이 있다는
+  뜻은 아님'을 빼지 않는다. 진단·검사·권고를 덧붙이지 않는다. breedinfo.policy(한국 고양이·믹스묘 안내)는 그 문구만 전한다.
+  breedinfo.unlisted 가 있으면 그 품종이 자료에 없다고 말한다.
   breedinfo.scope 근거(품종 일반 정보이지 이 아이 개체의 정보가 아님)는 한 번 꼭 말한다.
   breedinfo.resembled 근거가 있으면 사진을 보고 AI 가 닮았다고 판단한 품종의 자료라는 점을 먼저 말한다.
   사용자가 묻지 않은 칸까지 다 늘어놓지 않는다. 특정 칸을 묻지 않았으면 원산지·크기·기질 위주로 짧게.
@@ -170,6 +175,20 @@ def outside_values(text: str, ids: tuple[str, ...], evidence: EvidenceSet) -> bo
     return any(_digits(p) != allowed for p in PHONE.findall(text))
 
 
+SOURCE_NOTE = re.compile(r"\(출처\s*([^)]*)\)")
+
+
+def fix_source(text: str, ids: tuple[str, ...], evidence: EvidenceSet) -> str:
+    """문장의 '(출처 …)' 중 그 문장이 단 근거의 출처에 없는 이름이 있으면 그 괄호를 지운다. 내용은 근거에 있으니 문장은 둔다.
+    출처 없는 안내 문구(breedinfo.policy)에 'Re:봄 보호 공고'를 붙인 일이 있었다(12-08)."""
+    cited = " ".join(evidence[i].source or "" for i in ids if i in evidence)
+
+    def keep(m: re.Match) -> str:
+        names = [n.strip() for n in re.split(r"[,·]", m.group(1)) if n.strip()]
+        return m.group(0) if names and all(n in cited for n in names) else ""
+    return re.sub(r"\s+([.,!?])", r"\1", " ".join(SOURCE_NOTE.sub(keep, text).split()))
+
+
 def verify(raw: dict, evidence: EvidenceSet) -> tuple[tuple[Sentence, ...], int]:
     """모델 답 → (남은 문장, 버린 문장 수). 모양이 틀리면 ValueError."""
     items = raw.get("sentences") if isinstance(raw, dict) else None
@@ -181,8 +200,8 @@ def verify(raw: dict, evidence: EvidenceSet) -> tuple[tuple[Sentence, ...], int]
         ids = tuple(dict.fromkeys(_id(i) for i in (s.get("evidence") or ()) if isinstance(i, str))) if text else ()
         if ids and all(i in evidence for i in ids):
             label = label_of(ids, evidence)
-            if not contradicts(text, label) and not outside_values(text, ids, evidence):
-                kept.append(Sentence(text, ids, label))
+            if not (contradicts(text, label) or outside_values(text, ids, evidence)):
+                kept.append(Sentence(fix_source(text, ids, evidence), ids, label))
     return tuple(kept), len(items) - len(kept)
 
 

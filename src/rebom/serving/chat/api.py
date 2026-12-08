@@ -18,7 +18,7 @@ from pydantic import UUID4, Field
 from rebom.common.config import DataMode
 from rebom.embedding.text_card import PHONE
 from rebom.serving import breeds
-from rebom.serving.chat import breed_info, suggest
+from rebom.serving.chat import breed_info, cat_breed_info, suggest
 from rebom.serving.chat.answer import Answer, Answerer, Fallback, Sentence, failed
 from rebom.serving.chat.evidence import (
     AI_PHOTO, CARD_ID, NEUTER, SEX, SIZE, Evidence, EvidenceSet, Label, ai_notes, animal_evidence, asked_notes, card_prefix,
@@ -41,11 +41,11 @@ SIZE_KG = {"small": (None, 10), "medium": (10, 25), "large": (25, None)}  # deri
 
 FIXED: dict[str, str] = {
     "turn_limit": "이 대화에서는 더 답하기 어려워요. 패널을 닫고 다시 열어 새 대화로 물어봐 주세요.",
-    "out_of_scope": "저는 보호 중인 아이를 찾고, 추천 이유와 공고 내용, 강아지 품종 정보를 알려 드려요. "
+    "out_of_scope": "저는 보호 중인 아이를 찾고, 추천 이유와 공고 내용, 강아지·고양이 품종 정보를 알려 드려요. "
                     "입양 절차나 그 밖의 질문은 보호소에 문의해 주세요.",
-    "breed_unknown": "공개 품종 자료(FCI·국립축산과학원·국가유산청·Wikidata)에 그 내용이 없어 알 수 없어요. "
+    "breed_unknown": "공개 품종 자료에 그 내용이 없어 알 수 없어요. "
                      "아이마다 다르니 보호소에 물어보세요.",
-    "no_breed": "어느 품종이 궁금한지 알려 주세요. 예: '말티즈 성격', '진도견 수명'. 품종 정보는 강아지 62종만 있어요. "
+    "no_breed": "어느 품종이 궁금한지 알려 주세요. 예: '말티즈 성격', '페르시안 털 관리'. 품종 정보는 강아지 62종과 고양이 14종이 있어요. "
                 "아이 공고를 열어 두고 물으면 그 아이의 품종(믹스견이면 사진으로 닮은 품종)으로 답해 드려요.",
     "no_focus": "어느 아이인지 골라 주세요. 왼쪽에서 공고를 열거나 패널의 카드를 누르면 그 아이 공고로 답해 드려요.",
     "answer_error": "지금은 답을 만들지 못했어요. 잠시 뒤 다시 물어봐 주세요.",
@@ -269,12 +269,42 @@ def _put_breed(ev: EvidenceSet, items: dict[str, tuple[str, str, str | None, str
         ev[eid] = Evidence(eid, value, label, source, url)  # type: ignore[arg-type]
 
 
+CAT_CODE = "422400"
+
+
+def gather_cat_breed(ctx: Context, raw: dict | None) -> Gathered:
+    """고양이 품종 정보(cat_breed_info). 말한 품종이 있으면 그것, 없으면 보고 있는 고양이 공고의 품종 원문.
+    한국 고양이·믹스묘는 안내 문구, 자료에 없는 공고 품종은 '자료에 없음' 근거. 고양이는 '비슷한 친구들' 카드를 만들지 않는다."""
+    ev: EvidenceSet = {}
+    picked = list(cat_breed_info.resolve_all(ctx.about_breeds))
+    if raw is not None and str(raw.get("upKindCd") or "") == CAT_CODE:
+        d = to_detail(raw, raw["_tags"] if "_tags" in raw else ctx.repo.tags_of(ctx.focus))
+        _put(ev, "notice.breed", d.breed)
+        if not picked:
+            own = cat_breed_info.resolve(d.breed)
+            if own:
+                picked = [own]
+            elif d.breed:
+                _put_breed(ev, cat_breed_info.unlisted_evidence(d.breed))
+                return Gathered(ev)
+    if not picked:
+        return Gathered(fallback="no_breed")
+    for i, name in enumerate(picked, 1):
+        _put_breed(ev, cat_breed_info.breed_evidence(name, f"b{i}." if len(picked) > 1 else ""))
+    return Gathered(ev)
+
+
 def gather_breed(ctx: Context) -> Gathered:
     """품종 정보. 말한 품종이 있으면 그것, 없으면 보고 있는 공고의 품종(믹스견이면 사진으로 닮은 품종 1·2위).
-    품종별 접두어 b1., b2. 를 붙인다. 공고를 보고 있으면 그 아이의 품종·닮은 품종 근거도 함께 넣는다."""
+    품종별 접두어 b1., b2. 를 붙인다. 공고를 보고 있으면 그 아이의 품종·닮은 품종 근거도 함께 넣는다.
+    고양이(말한 이름이 강아지 품종이 아니고 고양이 품종이거나, 보고 있는 공고가 고양이)는 gather_cat_breed."""
     ev: EvidenceSet = {}
     picked: list[tuple[str, bool, int | None]] = [(n, False, None) for n in breed_info.resolve_all(ctx.about_breeds)]
     raw = ctx.repo.get(ctx.focus) if ctx.focus else None
+    focus_cat = raw is not None and str(raw.get("upKindCd") or "") == CAT_CODE
+    if not picked and (cat_breed_info.resolve_all(ctx.about_breeds) or focus_cat
+                       or (ctx.tab == "cat" and not ctx.about_breeds)):
+        return gather_cat_breed(ctx, raw)
     if raw is not None:
         rows = ctx.repo.tag_rows([ctx.focus]).get(ctx.focus, [])
         d = to_detail(raw, raw["_tags"] if "_tags" in raw else ctx.repo.tags_of(ctx.focus))
