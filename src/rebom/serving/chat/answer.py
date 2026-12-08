@@ -32,7 +32,9 @@ NOTICE_ID = re.compile(r"^(a\d+\.)?notice\.")  # 공고 원문 칸 근거 (a1.no
 # v6: 둘을 합침. 품종 자료 규칙은 그대로, AI 판단 값은 화면 칸으로만
 # v7: '검색에서 뺀 말' 대신 '확인할 특성'. 보여 준 카드의 공고 글에서 그 특성을 찾아 traits 로 근거를 단다
 # v8: 검색 답은 찾은 수·기준부터. 카드 소개는 사용자가 바란 것을 뒷받침하는 공고 문구가 있는 카드만(12-08).
-#     조건만 말한 턴은 카드 근거 자체를 주지 않는다(api.answer_evidence)
+#     조건만 말한 턴은 카드 근거 자체를 주지 않는다(api.answer_evidence). '적용한 검색 조건' 줄은 없애고 그 조건을
+#     search.total 근거 값에 넣었다: 모델이 '적용한 검색 조건'을 근거 ID 로 달아 맞는 문장이 버려지고
+#     '공고에 그 내용이 없어요'로 끝난 일이 있었다(12-08 '푸들')
 PROMPT_VERSION = "chat-answer-v8"
 Fallback = Literal["route_error", "answer_error", "no_evidence", "out_of_scope", "no_focus", "no_breed", "turn_limit"]
 
@@ -79,7 +81,7 @@ SYSTEM = """유기동물 입양 상담 챗봇의 답을 쓴다. 아래 '근거 �
 - 사진이나 AI 가 판단한 값(털·귀·눈매·닮은 품종·성격 태그)은 화면이 답 아래에 따로 보인다. 문장에 그 값을
   짐작해 쓰지 않는다. 'AI', '사진' 이라는 말은 [AI 판단(사진)] 근거를 단 문장에서만 쓴다.
   공고 원문은 '공고에 적혀 있다'고 말해도 된다.
-- '적용한 검색 조건'은 실제로 찾은 조건이다. 사용자 말을 조건처럼 말하지 않는다(예: 조건에 없는 말을 넣어
+- search.total 근거에 적힌 조건이 실제로 찾은 조건이다. 사용자 말을 조건처럼 말하지 않는다(예: 조건에 없는 말을 넣어
   '털이 안 날리는 조건에 맞는 아이'라고 하지 않는다).
 - '확인할 특성'은 필터로 고를 수 없어 공고 글 비슷함으로만 찾은 말이다. 특성마다 근거 목록의 공고 칸(특징·성격·건강 글 등)에
   그 특성을 직접 말하는 문구가 있는지 본다. 있으면 traits 에 {trait: 특성 그대로, evidence: 그 공고 칸 ID} 를 넣고,
@@ -109,12 +111,9 @@ SYSTEM = """유기동물 입양 상담 챗봇의 답을 쓴다. 아래 '근거 �
 """ + "\n".join(f"  - {s.id}: {s.label}" for s in suggest.REGISTRY.values())
 
 
-def prompt_of(intent: Intent, message: str, evidence: EvidenceSet, applied: str = "",
-              traits: tuple[str, ...] = ()) -> str:
+def prompt_of(intent: Intent, message: str, evidence: EvidenceSet, traits: tuple[str, ...] = ()) -> str:
     """잘 안 바뀌는 것부터 쓰고 사용자 말을 끝에 둔다(입력 캐시가 앞부분에서 맞도록)."""
     out = ["근거 목록:", lines(evidence), ""]
-    if applied:
-        out.append(f"적용한 검색 조건: {applied}")
     if traits:
         out.append("확인할 특성: " + ", ".join(traits))
     out += [f"의도: {INTENT_WORD.get(intent, intent)}", f"사용자 말: {message.strip()}"]
@@ -167,8 +166,7 @@ class Answerer:
     def __init__(self, chat: Chat | None = None):
         self._chat = LazyChat(chat)
 
-    def answer(self, intent: Intent, message: str, evidence: EvidenceSet, applied: str = "",
-               traits: tuple[str, ...] = ()) -> Answer:
+    def answer(self, intent: Intent, message: str, evidence: EvidenceSet, traits: tuple[str, ...] = ()) -> Answer:
         """AI 판단 값은 빼고 묻는다. 근거가 없으면 모델을 부르지 않는다(no_evidence). 남은 문장이 없어도 no_evidence."""
         evidence = {k: e for k, e in evidence.items() if not is_note(e)}
         if not evidence:
@@ -176,7 +174,7 @@ class Answerer:
         chat = self._chat.get()
         if chat is None:
             return failed("answer_error")
-        prompt = prompt_of(intent, message, evidence, applied, traits)
+        prompt = prompt_of(intent, message, evidence, traits)
         # 같은 공고에 이어 묻는 턴은 근거 목록이 같다. 검색 턴은 매번 근거가 달라 캐시를 쓰면 쓰기 값만 더 낸다
         prefix = prompt.index("\n\n") + 2 if intent == "notice" else 0
         req = CachedRequest(model=MODEL, provider=PROVIDER, system=SYSTEM, prompt=prompt, schema=SCHEMA,

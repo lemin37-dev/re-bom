@@ -68,7 +68,8 @@ def test_prefix_and_tag_sources_and_breed_like():
     assert out["a2.tag.personality.gentle"].value == "순함"
     assert out["a2.tag.ear.prick"].value == "선 귀"
     assert out["a2.tag.health.vaccinated"].value == "접종함"
-    assert out["a2.breed_like.1"] == ev.Evidence("a2.breed_like.1", "1위 진도견 (닮은 정도 72/100)", "AI 판단(사진)")
+    assert out["a2.breed_like.1"] == ev.Evidence("a2.breed_like.1", "1위 진도견 (닮은 정도 72/100)", "AI 판단(사진)",
+                                                 name="진도견")
     assert out["a2.breed_like.2"].value.startswith("2위 시바")
     assert "a2.tag.breed.진도견" not in out and all(k.startswith("a2.") for k in out)
 
@@ -144,5 +145,6 @@ def test_ai_notes_show_only_what_was_asked_on_many_card_turns():
     assert items(Conditions(), "털이 안 날리는", (("털이 안 날리는", "eye.round"),)) == {(1, "둥근 눈매"), (2, "둥근 눈매")}
     assert items(Conditions(), "순한 아이") == {(1, "순함"), (2, "순함")}  # 성격 묶음만, 건강정보는 아님
     assert items(Conditions(), "건강한") == {(1, "건강정보 없음"), (2, "건강정보 없음")}
-    assert items(Conditions(breeds=("진도견",), breed_mode="similar")) == {
-        (1, "1위 진도견 (닮은 정도 72/100)"), (2, "1위 진도견 (닮은 정도 72/100)")}
+    # 닮은 믹스견도 함께 찾으면 찾은 품종만 'OO 닮음'으로 (순위·닮은 정도·다른 품종은 보이지 않는다)
+    assert items(Conditions(breeds=("진도견",), breed_mode="similar")) == {(1, "진도견 닮음"), (2, "진도견 닮음")}
+    assert items(Conditions(breeds=("시바",), breed_mode="similar")) == set()

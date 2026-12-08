@@ -35,6 +35,7 @@ class Evidence:
     label: Label
     source: str | None = None  # 품종 자료의 출처 이름 (FCI·The Dog API·국가유산청). 화면 '출처' 줄에 쓴다
     url: str | None = None
+    name: str | None = None  # 닮은 품종(breed_like)의 품종 이름. 여러 마리 턴의 'AI 판단' 칸이 'OO 닮음'으로만 보인다
 
 
 EvidenceSet = dict[str, Evidence]
@@ -104,7 +105,8 @@ def animal_evidence(d: AnimalDetail, rows: Sequence[TagRow], prefix: str = "", b
     for i, r in enumerate(likes, 1):
         rank = r.rank or i
         sim = f" (닮은 정도 {r.similarity}/100)" if r.similarity is not None else ""
-        _put(out, f"{prefix}breed_like.{rank}", f"{rank}위 {r.label}{sim}", AI_PHOTO)
+        eid = f"{prefix}breed_like.{rank}"
+        out[eid] = Evidence(eid, f"{rank}위 {r.label}{sim}", AI_PHOTO, name=r.label)
     return out
 
 
@@ -206,25 +208,39 @@ def note_code(e: Evidence) -> str:
     return m.group(1) if m else LIKE
 
 
-def asked_notes(cond: Conditions, rest_text: str, proxies: Iterable[tuple[str, str]] = ()) -> Callable[[str], bool]:
+NoteView = Callable[[Evidence], str | None]  # 판단 값 → 'AI 판단' 칸에 보일 말. None 이면 보이지 않는다
+
+
+def asked_notes(cond: Conditions, rest_text: str, proxies: Iterable[tuple[str, str]] = ()) -> NoteView:
     """여러 마리를 견주는 턴(검색·설명)에서 'AI 판단' 칸에 보일 값: 사용자가 찾은 것만.
     고른 사진 태그와 확인할 특성의 대신 태그, 남은 문장이 말한 성격·건강정보 묶음, '닮은' 품종으로 찾았을 때의 닮은 품종.
-    '포메라니안'처럼 조건만 말한 턴은 아무것도 보이지 않는다(카드마다 모든 태그를 늘어놓으면 답보다 길고 근거처럼 보였다, 12-08)."""
+    '포메라니안'처럼 조건만 말한 턴은 아무것도 보이지 않는다(카드마다 모든 태그를 늘어놓으면 답보다 길고 근거처럼 보였다, 12-08).
+    닮은 품종은 찾은 품종 하나만 'OO 닮음'으로 보인다. 닮은 믹스견 검색에는 강신호(BREED_CRITERION)만 걸리므로
+    순위·닮은 정도·다른 품종 순위까지 늘어놓을 까닭이 없다(12-08)."""
     codes = {*cond.tags, *(tag for _, tag in proxies)}
     groups = tuple(g for g, words in TEXT_TAG_WORDS.items() if any(w in rest_text for w in words))
-    likes = cond.breed_mode == "similar"
-    return lambda code: code in codes or code.startswith(groups) or (likes and code == LIKE)
+    wanted = set(cond.breeds) if cond.breed_mode == "similar" else set()
+
+    def view(e: Evidence) -> str | None:
+        code = note_code(e)
+        if code == LIKE:
+            return f"{e.name} 닮음" if e.name in wanted else None
+        return e.value if code in codes or code.startswith(groups) else None
+    return view
 
 
-def ai_notes(ev: EvidenceSet, keep: Callable[[str], bool] | None = None) -> tuple[AiNote, ...]:
-    """근거 중 AI 판단 값(태그·닮은 품종)을 카드·출처별로 묶는다. keep 이 있으면 그 코드만(asked_notes)."""
+def ai_notes(ev: EvidenceSet, view: NoteView | None = None) -> tuple[AiNote, ...]:
+    """근거 중 AI 판단 값(태그·닮은 품종)을 카드·출처별로 묶는다. view 가 있으면 그 말로, None 이 된 값은 빼고(asked_notes)."""
     groups: dict[tuple[int | None, str], list[str]] = {}
     for e in ev.values():
-        if not is_note(e) or (keep is not None and not keep(note_code(e))):
+        shown = (view(e) if view is not None else e.value) if is_note(e) else None
+        if not shown:
             continue
         m = CARD_ID.match(e.id)
         basis = "공고 글" if e.label == AI_TEXT else "사진"
-        groups.setdefault((int(m.group(1)) if m else None, basis), []).append(e.value)
+        items = groups.setdefault((int(m.group(1)) if m else None, basis), [])
+        if shown not in items:
+            items.append(shown)
     order = sorted(groups, key=lambda k: (k[0] or 0, k[1] != "사진"))
     return tuple(AiNote(no, basis, tuple(groups[(no, basis)])) for no, basis in order)
 

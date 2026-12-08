@@ -87,7 +87,7 @@ def test_condition_only_search_gives_count_not_cards(app):
     out = wire(app, RouteFake(route_answer(species="dog")), answer).post("/chat", json=body(uuid.uuid4())).json()
     assert len(out["animals"]) == 5 and out["restText"] == ""
     ev = answer.evidence()
-    assert ev["search.total"].startswith("조건에 맞는 보호 중인 아이") and not any(k.startswith("a") for k in ev)
+    assert ev["search.total"].startswith("보호 중인 아이 ") and not any(k.startswith("a") for k in ev)
     assert out["aiNotes"] == []  # 카드마다 모든 태그를 늘어놓지 않는다
 
 
@@ -99,7 +99,7 @@ def test_search_returns_five_cards_in_evidence_order(app):
     assert len(out["animals"]) == 5 and out["conditions"]["species"] == "dog" and out["restText"] == "갈색"
     ev = answer.evidence()
     # 남은 문장은 필터 조건이 아니다. 찾은 수를 '갈색 조건에 맞는 N마리'로 말하지 않게 근거부터 그렇게 적는다
-    assert ev["search.total"].startswith("필터 조건에 맞는 보호 중인 아이 중 공고 글에 '갈색' 낱말이 들어간")
+    assert ev["search.total"].startswith("보호 중인 아이 중 공고 글에 '갈색' 낱말이 들어간")
     assert "필터 조건이 아니고" in ev["search.total"]
     for i, a in enumerate(out["animals"], 1):
         assert ev[f"a{i}.notice.shelter_name"] == a["shelter"]["name"]
@@ -109,7 +109,6 @@ def test_search_returns_five_cards_in_evidence_order(app):
     assert not any(k.endswith((".shelter_tel", ".shelter_address", ".happen_place", ".notice_end")) for k in ev)
     assert not any(".tag." in k or ".breed_like." in k for k in ev)
     assert out["aiNotes"] == []  # 남은 문장이 태그·성격·건강과 닿지 않으면 AI 판단은 보이지 않는다
-    assert '"species": "dog"' in answer.requests[-1].prompt.split("적용한 검색 조건: ", 1)[1]
     assert answer.requests[-1].prompt.rstrip().endswith("사용자 말: 갈색 강아지")
     # 없는 ID 를 단 문장은 버리고, label 은 코드가 정한다
     assert out["sentences"] == [{"text": "근거 있는 문장이에요.", "evidence": ["search.total"], "label": "검색 유사도"}]
@@ -389,3 +388,15 @@ def test_with_mix_search_shows_resembling_mixes_first(monkeypatch):
     out = api.gather_search(api.Context(Repo(), None, cond, "", "dog", None, ()))
     assert out.animals == ("m0", "m1", "p0", "p1", "p2") and "100마리" in out.evidence["search.total"].value
     assert queries[1].breeds == () and queries[1].similar == queries[0].similar
+
+
+def test_search_never_says_notice_lacks_it_when_answer_is_dropped(app):
+    """12-08 '푸들': 모델이 '적용한 검색 조건'을 근거 ID 로 달아 맞는 문장이 버려지자 '공고에 그 내용이 없어요'로 끝났다.
+    검색 턴은 찾은 결과가 있으므로 찾은 수 문장을 낸다. 찾은 조건은 search.total 근거 값에 들어 있다."""
+    answer = AnswerFake(cite="적용한 검색 조건")
+    out = wire(app, RouteFake(route_answer(species="dog", breeds=["푸들"], breed_mode="similar", sex="M")), answer).post(
+        "/chat", json=body(uuid.uuid4(), "수컷 푸들")).json()
+    assert "적용한 검색 조건" not in answer.requests[-1].prompt
+    assert answer.evidence()["search.total"].startswith("필터 조건(품종 푸들 + 닮은 믹스견, 수컷)에 맞는 보호 중인 아이")
+    assert len(out["sentences"]) == 1 and "없어요" not in out["sentences"][0]["text"]
+    assert out["sentences"][0]["text"].endswith("마리를 찾았어요.") and out["sentences"][0]["evidence"] == ["search.total"]
