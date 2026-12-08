@@ -181,12 +181,30 @@ def same_filters(a: Rewrite, b: Rewrite, tab: str | None) -> bool:
     return animal_query(a.conditions, tab) == animal_query(b.conditions, tab) and a.conditions.exclude == b.conditions.exclude
 
 
+def total_evidence(total: int, rest_text: str, by_vector: bool) -> Evidence:
+    """찾은 수. 남은 문장으로도 찾았으면 그 말은 조건이 아니라 공고 글 비슷함으로 고른 것이라고 적는다
+    ('순한' 조건에 맞는 51마리라고 말하면 51마리 모두 순하다는 뜻이 된다, 12-08)."""
+    rest = rest_text.strip()
+    if not rest:
+        return Evidence("search.total", f"조건에 맞는 보호 중인 아이 {total}마리", "공고")
+    how = f"공고 글이 '{rest}'와(과) 가까운 순으로 고른" if by_vector else f"공고 글에 '{rest}' 낱말이 들어간"
+    return Evidence("search.total", f"필터 조건에 맞는 보호 중인 아이 중 {how} {total}마리. "
+                    f"'{rest}'은(는) 필터 조건이 아니고, 모두 그런 아이라는 뜻도 아님", "검색 유사도")
+
+
 def gather_search(ctx: Context) -> Gathered:
-    page = ctx.repo.search(_with_text(ctx, animal_query(ctx.conditions, ctx.tab)))
+    query = _with_text(ctx, animal_query(ctx.conditions, ctx.tab))
+    page = ctx.repo.search(query)
     rows = page.rows[:CARD_LIMIT]
+    if query.similar:
+        # 닮은 믹스견도 함께 찾는 턴: 순종이 먼저 오면 더한 믹스견이 카드에 안 보인다(12-08). 카드는 닮은 믹스견부터,
+        # 남는 자리를 순종으로 채운다. 찾은 수·왼쪽 목록은 함께 찾은 전체 그대로다
+        mixes = ctx.repo.search(replace(query, breeds=())).rows[:CARD_LIMIT]
+        seen = {r["desertionNo"] for r in mixes}
+        rows = (mixes + [r for r in page.rows if r["desertionNo"] not in seen])[:CARD_LIMIT]
     nos = [r["desertionNo"] for r in rows]
     tag_rows = ctx.repo.tag_rows(nos)
-    ev: EvidenceSet = {"search.total": Evidence("search.total", f"조건에 맞는 보호 중인 아이 {page.total}마리", "공고")}
+    ev: EvidenceSet = {"search.total": total_evidence(page.total, ctx.rest_text, query.vector is not None)}
     animals = []
     for i, raw in enumerate(rows, 1):
         tags = raw["_tags"] if "_tags" in raw else ctx.repo.tags_of(raw["desertionNo"])
@@ -264,7 +282,7 @@ def breed_like_route(name: str, repo: AnimalRepository) -> tuple[Route, Evidence
     if mixes:
         cond = Conditions(species="dog", breed=name, breeds=(name,), breed_mode="similar")
         basis = Evidence("similar.basis", f"기준: {name} 공고와, 사진을 보고 AI 가 {name}을(를) 닮았다고 본 보호 중인 "
-                         f"믹스견 {mixes}마리를 함께 찾음 (닮은 품종 판정: {tag_codes.BREED_CRITERION})", AI_PHOTO)
+                         f"믹스견 {mixes}마리를 함께 찾음. 카드는 닮은 믹스견을 먼저 보임 (닮은 품종 판정: {tag_codes.BREED_CRITERION})", AI_PHOTO)
         rest = ""
     else:
         sim = breed_info.similar_of(name)
@@ -303,7 +321,8 @@ def with_mix_route(previous: Rewrite) -> tuple[Route, EvidenceSet]:
     cond = replace(previous.conditions, breed_mode="similar")
     names = "·".join(cond.breeds)
     basis = Evidence("similar.basis", f"기준: 지금 조건 그대로 {names} 공고에, 사진을 보고 AI 가 {names}을(를) 닮았다고 본 "
-                     f"보호 중인 믹스견도 함께 찾음. 순종 {names}도 그대로 포함 (닮은 품종 판정: {tag_codes.BREED_CRITERION})",
+                     f"보호 중인 믹스견도 함께 찾음. 순종 {names}도 그대로 포함하고, 카드는 닮은 믹스견을 먼저 보임 "
+                     f"(닮은 품종 판정: {tag_codes.BREED_CRITERION})",
                      AI_PHOTO)
     return (Route("search", False, Rewrite(cond, previous.rest_text, "suggestion"), "suggestion", None, None),
             {basis.id: basis})
