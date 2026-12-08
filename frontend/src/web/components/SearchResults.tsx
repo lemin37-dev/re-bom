@@ -14,9 +14,9 @@ import { ResultMap } from './ResultMap'
 
 /** 웹 검색 결과: 제목·정렬 도구 + 카드 그리드 또는 지도 */
 export function SearchResults() {
-  const { visible, total, hasMore, searched, searching, finding, loadingMore, error, retry, sort, setSort, availableFirst, toggleAvailableFirst, map, toggleMap, loadMore, resetAndSearch, listPhoto, tags, main, rankDebug, listParams } = useSearch()
+  const { visible, total, hasMore, searched, searching, finding, loadingMore, error, retry, sort, setSort, availableFirst, toggleAvailableFirst, map, toggleMap, loadMore, resetAndSearch, main, rankDebug, appliedSources: applied, centerFilter } = useSearch()
   // 무엇으로 찾았는지: 제목 아래 한 줄 (예: 문장·생활 조건에 맞는 공고예요)
-  const used = [listParams.q?.trim() && '문장', listPhoto && '사진', '생활 조건', tags.length && '태그'].filter(Boolean).join('·')
+  const used = [applied.sentence && '문장', applied.photo && '사진', applied.filters && '생활 조건', applied.tags && '태그'].filter(Boolean).join('·')
   const { openAnimal } = useExperience()
 
   return <section className="results" aria-live="polite">
@@ -25,7 +25,7 @@ export function SearchResults() {
         // 찾는 동안에는 이전 결과의 마릿수를 보여 주지 않습니다(12-07)
         ? <><h2>딱 맞는 친구를 찾고 있어요</h2><span>문장과 조건을 함께 살펴보는 중이에요</span></>
         : searching ? <><h2>새로운 인연을 기다리는 친구들</h2><span>작은 관심이, 한 아이의 봄이 될 수 있어요</span></>
-        : <><h2>{searched ? <>검색 결과 <em>{total}</em>마리</> : <>새로운 인연을 기다리는 친구들 <em>{total}</em></>}</h2><span>{searched ? `${used}에 맞는 공고예요` : '작은 관심이, 한 아이의 봄이 될 수 있어요'}</span></>}</div>
+        : <><h2>{searched ? <>검색 결과 <em>{total}</em>마리</> : <>새로운 인연을 기다리는 친구들 <em>{total}</em></>}</h2><span>{!searched ? '작은 관심이, 한 아이의 봄이 될 수 있어요' : centerFilter ? `${centerFilter.name}에서 기다리는 아이들이에요` : used ? `${used}에 맞는 공고예요` : '보호 중인 모든 공고예요'}</span></>}</div>
       <div className="result-tools">
         <button className={`available-toggle ${availableFirst ? 'on' : ''}`} onClick={toggleAvailableFirst} aria-pressed={availableFirst}><span className="checkbox">{availableFirst && <Icon name="check" size={12} />}</span>입양 가능 먼저</button>
         <select value={sort} onChange={e => setSort(e.target.value as SortOption)} aria-label="결과 정렬">{sortOptions.map(option => <option key={option}>{option}</option>)}</select>
@@ -34,7 +34,8 @@ export function SearchResults() {
     </div>
     {/* 결과 안내는 한 줄로(12-08): 문장·사진·태그에 맞는 말만 */}
     <ResultNote />
-    <StatusLegend />
+    {/* 지도 보기에는 카드가 없어 상태 설명을 두지 않습니다(12-08) */}
+    {!map && <StatusLegend />}
     <RankOrderNote debug={rankDebug} />
     {searching
       ? <MascotState kind="loading" />

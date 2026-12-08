@@ -7,7 +7,7 @@ import { ApiError, fetchAnimals, fetchQueryRewrite, type AnimalSearchParams } fr
 import { applyRewrite, availableFirstOrder, filtersToParams, sortToParam, toRewriteConditions, type SearchConditions } from '@/lib/search'
 import type { Animal } from '@/types/animal'
 import type { PageDebug } from '@/types/rank'
-import type { Filters, SearchSpecies, SortOption } from '@/types/filters'
+import type { FilterKey, Filters, SearchSpecies, SortOption } from '@/types/filters'
 import type { RewriteConditions } from '@/types/rewrite'
 
 /** 보호센터 조건: 등록번호로 찾고, 이름은 화면 표시용 */
@@ -71,6 +71,8 @@ type SearchState = {
   resetAndSearch: () => void
   /** 조건이 하나라도 '무관'이 아님 (검색 영역의 '조건 초기화' 버튼을 보일지) */
   filtersChanged: boolean
+  /** 지금 목록에 실제로 반영된 검색 수단(찾아보기·조건 적용 후). 입력만 하고 찾기 전에는 false (12-08) */
+  appliedSources: { sentence: boolean; photo: boolean; filters: boolean; tags: boolean }
   /** 조건만 처음으로 되돌리고 바로 다시 찾음. 문장·사진·태그·탭은 그대로 */
   resetFilters: () => void
   /** 로고를 눌렀을 때: 새로고침(F5)과 같이 탭·문장·사진·조건·태그·정렬·보기를 모두 처음으로(12-08) */
@@ -86,7 +88,10 @@ type SearchState = {
   chatContext: () => { conditions: RewriteConditions; restText: string }
   /** 조건 선택 창 */
   filterOpen: boolean
-  openFilters: () => void
+  /** 조건 창 열기. key 를 주면 그 조건 줄로 바로 이동합니다(12-08) */
+  openFilters: (key?: FilterKey) => void
+  /** 조건 창을 열 때 바로 보여 줄 조건 줄 */
+  filterFocus: FilterKey | null
   closeFilters: () => void
   applyFilters: (value: Filters) => void
 }
@@ -103,6 +108,7 @@ export function SearchProvider({ children }: { children: ReactNode }) {
   const [filters, setFilters] = useState<Filters>(initialFilters)
   const [tags, setTags] = useState<string[]>([])
   const [filterOpen, setFilterOpen] = useState(false)
+  const [filterFocus, setFilterFocus] = useState<FilterKey | null>(null)
   const [sort, setSort] = useState<SortOption>('최신 공고 순')
   const [availableFirst, setAvailableFirst] = useState(false)
   const [map, setMap] = useState(false)
@@ -256,6 +262,12 @@ export function SearchProvider({ children }: { children: ReactNode }) {
     chatContext,
     resetAndSearch: () => search('', allFilters, []),
     filtersChanged: JSON.stringify(filters) !== JSON.stringify(allFilters),
+    appliedSources: {
+      sentence: !!params.q?.trim(),
+      photo: !!searchPhoto,
+      filters: searched && !centerFilter && JSON.stringify(submitted.filters) !== JSON.stringify(allFilters),
+      tags: (params.tags?.length ?? 0) > 0,
+    },
     resetFilters: () => refine(tags, allFilters),
     resetAll: () => {
       cancelRewrite(); setCenterFilter(null)
@@ -268,7 +280,8 @@ export function SearchProvider({ children }: { children: ReactNode }) {
     clearCenter: () => { setCenterFilter(null); setFilters(initialFilters); setTags([]); setSearched(false) },
     setCenterFilter,
     filterOpen,
-    openFilters: () => setFilterOpen(true),
+    openFilters: key => { setFilterFocus(key ?? null); setFilterOpen(true) },
+    filterFocus,
     closeFilters: () => setFilterOpen(false),
     applyFilters: next => { setFilterOpen(false); refine(tags, next) },
   }

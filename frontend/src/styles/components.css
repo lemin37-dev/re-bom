@@ -82,6 +82,8 @@ blockquote.card-intro { white-space: normal; display: -webkit-box; -webkit-box-o
 .mobile-pet-title .card-title > span.mobile-pet-meta { font-size: 11px; color: #9ba48d; }
 /* 카드 해시태그 (인스타그램처럼 상자 없이 글로): 조건은 붉은 계열, 사진 특징은 초록 계열. 고른 조건·태그는 밑줄 */
 .card-hashtags { margin-top: 10px; line-height: 1.75; }
+/* 웹 그리드 카드: 태그가 모두 있을 때(생활 조건 2줄 + 사진 태그 1줄) 높이를 늘 잡아 두어, 사진 태그가 없는 카드도 아래 글이 같은 높이에서 시작(12-08) */
+.animal-card .card-hashtags { font-size: 13px; min-height: 5.25em; }
 /* 조건 줄과 사진 특징 줄을 나눔: 각 묶음이 한 줄(넘치면 그 안에서 줄바꿈) */
 .card-hashtags .filter-tags, .card-hashtags .photo-tags { display: block; margin: 0; }
 .card-hashtags .filter-tags > span, .card-hashtags .photo-tags > span { display: inline; padding: 0; margin-right: 9px; border: 0; border-radius: 0; background: none; font-size: 13px; font-weight: 750; letter-spacing: -.3px; white-space: nowrap; }
@@ -96,3 +98,5 @@ blockquote.card-intro { white-space: normal; display: -webkit-box; -webkit-box-o
 .filter-dialog .dialog-header, .filter-dialog .dialog-actions { flex-shrink: 0; }
 .filter-dialog .dialog-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; margin-inline: -4px; padding-inline: 4px; }
 .filter-dialog .dialog-body fieldset:last-child { margin-bottom: 4px; }
+/* 조건 칩을 눌러 열었을 때 그 조건의 제목 앞에 주황 세로 막대를 두고 굵게 강조(12-08) */
+.filter-dialog fieldset.focused legend { color: var(--color-forest); font-size: 13px; font-weight: 800; padding-left: 9px; border-left: 3px solid var(--color-peach-deep); }
