@@ -134,6 +134,7 @@ class Context:
     focus: str | None
     prev_shown: tuple[str, ...]  # 앞 턴에 카드로 보여 준 공고, 카드 순서대로
     about_breeds: tuple[str, ...] = ()  # breed 의도에서 사용자가 말한 품종 이름
+    message: str = ""  # 사용자 말 원문. 고양이 유전 질환 근거는 건강을 물었을 때만 넣는다
 
 
 @dataclass(frozen=True)
@@ -290,7 +291,8 @@ def gather_cat_breed(ctx: Context, raw: dict | None) -> Gathered:
     if not picked:
         return Gathered(fallback="no_breed")
     for i, name in enumerate(picked, 1):
-        _put_breed(ev, cat_breed_info.breed_evidence(name, f"b{i}." if len(picked) > 1 else ""))
+        _put_breed(ev, cat_breed_info.breed_evidence(name, f"b{i}." if len(picked) > 1 else "",
+                                                     health=cat_breed_info.asks_health(ctx.message)))
     return Gathered(ev)
 
 
@@ -532,7 +534,7 @@ def run_turn(body: ChatIn, *, repo: AnimalRepository, store: ChatStore, router: 
             ans = cleared = cleared_answer(rewrite.conditions.species or body.tab)
         else:
             ctx = Context(repo, embed_text, rewrite.conditions, rewrite.rest_text, body.tab, focus, prev_shown,
-                          route.about_breeds)
+                          route.about_breeds, body.message)
             gathered = FLOWS[intent](ctx)
             if basis and not gathered.fallback:  # '비슷한 친구들' 기준을 근거 맨 앞에
                 gathered = replace(gathered, evidence={**basis, **gathered.evidence})

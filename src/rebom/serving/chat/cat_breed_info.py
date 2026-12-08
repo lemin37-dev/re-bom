@@ -11,6 +11,7 @@
 from __future__ import annotations
 
 import json
+import re
 from collections.abc import Iterable
 from functools import lru_cache
 from importlib import resources
@@ -68,13 +69,24 @@ def is_policy(name: str) -> bool:
     return name in table()["policy"]
 
 
-def breed_evidence(name: str, prefix: str = "") -> dict[str, tuple[str, str, str | None, str | None]]:
-    """품종 하나 → {근거 ID: (값, label, 출처, 링크)}. 안내 대상이면 안내 문구 하나."""
+HEALTH = re.compile(r"건강|질환|질병|유전|병|아프|아파|주의|조심|특이|취약|약한|약해|검사")
+
+
+def asks_health(message: str) -> bool:
+    """건강·질환·주의할 점을 묻는 말인지. 유전 질환 기록(OMIA)은 이때만 근거에 넣는다(12-08 결정:
+    기본 소개에는 질환 이름을 늘어놓지 않고, 구체적으로 물을 때 '이런 부분이 약할 수 있어 살펴 주세요'로 안내)."""
+    return bool(HEALTH.search(message or ""))
+
+
+def breed_evidence(name: str, prefix: str = "", health: bool = False) -> dict[str, tuple[str, str, str | None, str | None]]:
+    """품종 하나 → {근거 ID: (값, label, 출처, 링크)}. 안내 대상이면 안내 문구 하나. health 가 아니면 유전 질환 칸은 뺀다."""
     if is_policy(name):
         return {f"{prefix}breedinfo.policy": (f"{name}: {table()['policy'][name]['value']}", "품종 자료", None, None)}
     fields = table()["breeds"][name]["fields"]
     out: dict[str, tuple[str, str, str | None, str | None]] = {}
     for key, word in FIELDS.items():
+        if key == "genetic" and not health:
+            continue
         f = fields.get(key)
         if f:
             out[f"{prefix}breedinfo.{key}"] = (f"{name} {word}: {f['value']} (출처 {f['source']})", "품종 자료",

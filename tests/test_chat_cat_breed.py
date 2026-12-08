@@ -47,11 +47,18 @@ def test_evidence_has_sources_missing_fields_and_scope():
     assert ev["breedinfo.life_span"][0] == f"먼치킨 대표 수명: {cat_breed_info.MISSING}"
     assert ev["breedinfo.fife"][0].startswith("먼치킨 FIFe(국제고양이연맹) 인정: FIFe 인정 품종 목록에 없음")
     assert "breedinfo.scope" in ev and "breedinfo.other" in ev
-    fold = cat_breed_info.breed_evidence("스코티시폴드")["breedinfo.genetic"]
-    assert "골연골이형성증" in fold[0] and "모두 이 질환이 있다는 뜻은 아님" in fold[0] and fold[2] == "OMIA"
-    blue = cat_breed_info.breed_evidence("러시안 블루")
+    fold = cat_breed_info.breed_evidence("스코티시폴드", health=True)["breedinfo.genetic"]
+    assert "골연골이형성증" in fold[0] and "모두 이 질환이 있다는 뜻은 아니지만" in fold[0] and fold[2] == "OMIA"
+    blue = cat_breed_info.breed_evidence("러시안 블루", health=True)
     assert "찾지 못함" in blue["breedinfo.genetic"][0] and "kg" in blue["breedinfo.weight"][0]
     assert "breedinfo.weight" not in cat_breed_info.breed_evidence("페르시안")  # 체격(중형~대형)이 대신 답한다
+
+
+def test_cat_health_question_brings_genetic_records(app):  # noqa: F811
+    answer = AnswerFake(cite="breedinfo.genetic")
+    client = wire(app, RouteFake(route_answer(intent="breed", about_breeds=["스코티시폴드"])), answer)
+    client.post("/chat", json=body(uuid.uuid4(), "스코티시폴드는 건강 괜찮아?", tab="cat"))
+    assert "골연골이형성증" in answer.evidence()["breedinfo.genetic"]
 
 
 def test_policy_breeds_get_only_the_guidance_text():
@@ -65,7 +72,7 @@ def test_cat_breed_question_by_name(app):  # noqa: F811
     out = client.post("/chat", json=body(uuid.uuid4(), "러시안 블루 성격은?", tab="cat")).json()
     assert out["intent"] == "breed" and out["fallback"] is None
     ev = answer.evidence()
-    assert ev["breedinfo.temperament"].endswith("(출처 CFA)") and "breedinfo.genetic" in ev
+    assert ev["breedinfo.temperament"].endswith("(출처 CFA)") and "breedinfo.genetic" not in ev  # 건강을 묻지 않음
     assert out["references"] == [{"label": "CFA", "url": "https://cfa.org/breed/russian-blue/"}]
     assert not any(s.startswith("search.breed") for s in out.get("suggestionIds") or [])
 
@@ -105,3 +112,13 @@ def test_common_dog_names_resolve():
     from rebom.serving.chat import breed_info
     assert breed_info.resolve("진돗개") == "진도견" and breed_info.resolve("허스키") == "시베리안 허스키"
     assert breed_info.resolve("웰시코기") is None  # 두 품종에 걸쳐 넣지 않음
+
+
+def test_genetic_records_only_when_health_is_asked():
+    from rebom.serving.chat import cat_breed_info as cb
+    assert "breedinfo.genetic" not in cb.breed_evidence("스코티시폴드")
+    ev = cb.breed_evidence("스코티시폴드", health=True)
+    assert "골연골이형성증" in ev["breedinfo.genetic"][0] and "주의 깊게 살피고 보살펴" in ev["breedinfo.genetic"][0]
+    assert cb.asks_health("스코티시폴드는 건강 괜찮아?") and cb.asks_health("메인쿤 유전병 있어?")
+    assert cb.asks_health("먼치킨 키울 때 조심할 특이사항은?")
+    assert not cb.asks_health("페르시안은 어떤 고양이야?")

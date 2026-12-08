@@ -243,7 +243,8 @@ def build() -> dict:
             fields["genetic"] = {
                 "value": "OMIA 에 이 품종 고양이에서 원인 변이가 확인된 유전 질환으로 기록됨: "
                          + ", ".join(DISEASE[i] for i in ids)
-                         + ". 그 품종 고양이가 모두 이 질환이 있다는 뜻은 아님",
+                         + ". 그 품종 고양이가 모두 이 질환이 있다는 뜻은 아니지만, 이런 부분이 약할 수 있으니"
+                         " 평소 주의 깊게 살피고 보살펴 주면 좋음",
                 "source": OMIA, "url": omia(ids[0])}
         elif name in OMIA_NONE:
             fields["genetic"] = {"value": OMIA_NONE_TEXT, "source": OMIA, "url": "https://omia.org/browse/"}
