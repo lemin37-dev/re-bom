@@ -97,16 +97,13 @@ def test_unlisted_cat_breed_says_so():
 
 
 def test_verify_removes_source_note_its_evidence_does_not_have():
-    from rebom.serving.chat.answer import verify
+    from rebom.serving.chat.answer import fix_source
     from rebom.serving.chat.evidence import Evidence
     ev = {"breedinfo.policy": Evidence("breedinfo.policy", "한국 고양이: 품종 기준 없음", "품종 자료"),
           "breedinfo.temperament": Evidence("breedinfo.temperament", "샴 성격: 활발 (출처 CFA)", "품종 자료", "CFA")}
-    kept, dropped = verify({"sentences": [
-        {"text": "정해진 기준이 없어요 (출처 Re:봄 보호 공고).", "evidence": ["breedinfo.policy"]},
-        {"text": "활발한 편이에요 (출처 CFA).", "evidence": ["breedinfo.temperament"]},
-        {"text": "활발한 편이에요 (출처 FIFe).", "evidence": ["breedinfo.temperament"]}]}, ev)
-    assert [s.text for s in kept] == ["정해진 기준이 없어요.", "활발한 편이에요 (출처 CFA).", "활발한 편이에요."]
-    assert dropped == 0
+    assert fix_source("정해진 기준이 없어요 (출처 Re:봄 보호 공고).", ("breedinfo.policy",), ev) == "정해진 기준이 없어요."
+    assert fix_source("활발한 편이에요 (출처 CFA).", ("breedinfo.temperament",), ev) == "활발한 편이에요 (출처 CFA)."
+    assert fix_source("활발한 편이에요 (출처 FIFe).", ("breedinfo.temperament",), ev) == "활발한 편이에요."
 
 
 def test_common_dog_names_resolve():
@@ -176,3 +173,43 @@ def test_notice_guide_sentence_only_kept_with_a_missing_field_answer():
     kept, _ = verify({"sentences": [{"text": "수명은 공개 자료에 없어 알 수 없어요.", "evidence": ["breedinfo.life_span"]},
                                     guide]}, ev)
     assert len(kept) == 2
+
+
+def test_breed_sentences_get_topic_badges_and_merged_sources():
+    """품종 자료 문장마다 주제 배지(12-08). 같은 주제의 두 출처를 한 문장에 합치면 출처 둘 다 남는다."""
+    from rebom.serving.chat.answer import verify
+    from rebom.serving.chat.evidence import Evidence, topic_of
+    ev = {"breedinfo.fife": Evidence("breedinfo.fife", "페르시안 FIFe 인정: 인정 (출처 FIFe)", "품종 자료", "FIFe"),
+          "breedinfo.cfa": Evidence("breedinfo.cfa", "페르시안 CFA 인정: 목록에 있음 (출처 CFA)", "품종 자료", "CFA"),
+          "breedinfo.scope": Evidence("breedinfo.scope", "페르시안 자료는 품종 일반 정보", "품종 자료")}
+    kept, _ = verify({"sentences": [
+        {"text": "FIFe 와 CFA 모두 인정한 품종이에요 (출처 FIFe, CFA).", "evidence": ["breedinfo.fife", "breedinfo.cfa"]},
+        {"text": "품종 일반 정보예요.", "evidence": ["breedinfo.scope"]}]}, ev)
+    assert [(s.text, s.topic) for s in kept] == [("FIFe 와 CFA 모두 인정한 품종이에요 (출처 FIFe, CFA).", "품종 정보"),
+                                                 ("품종 일반 정보예요.", "안내")]
+    assert topic_of(["b1.breedinfo.coat", "b1.breedinfo.care"]) == "품종 특징"
+    assert topic_of(["breedinfo.weight", "breedinfo.scope"]) == "품종 크기"
+    assert topic_of(["notice.breed"]) is None
+
+
+def test_api_sends_topic_only_for_breed_sentences(app):  # noqa: F811
+    answer = AnswerFake(cite="breedinfo.temperament")
+    out = wire(app, RouteFake(route_answer(intent="breed", about_breeds=["러시안 블루"])), answer).post(
+        "/chat", json=body(uuid.uuid4(), "러시안 블루 성격은?", tab="cat")).json()
+    assert out["sentences"][0]["label"] == "품종 자료" and out["sentences"][0]["topic"] == "품종 성격"
+
+
+def test_same_topic_sentences_are_merged_into_one_row_in_topic_order():
+    from rebom.serving.chat.answer import verify
+    from rebom.serving.chat.evidence import Evidence
+    ev = {"breedinfo.coat": Evidence("breedinfo.coat", "페르시안 털: 장모 (출처 FIFe)", "품종 자료", "FIFe"),
+          "breedinfo.care": Evidence("breedinfo.care", "페르시안 손질: 빗질 (출처 CFA)", "품종 자료", "CFA"),
+          "breedinfo.origin": Evidence("breedinfo.origin", "페르시안 원산지: 이란 (출처 Wikidata)", "품종 자료", "Wikidata")}
+    kept, dropped = verify({"sentences": [
+        {"text": "털은 길고 부드러운 장모예요 (출처 FIFe).", "evidence": ["breedinfo.coat"]},
+        {"text": "이란이 원산지예요 (출처 Wikidata).", "evidence": ["breedinfo.origin"]},
+        {"text": "꾸준히 빗질해 줘야 해요 (출처 CFA).", "evidence": ["breedinfo.care"]}]}, ev)
+    assert [(s.topic, s.text) for s in kept] == [
+        ("원산지", "이란이 원산지예요 (출처 Wikidata)."),
+        ("품종 특징", "털은 길고 부드러운 장모예요. 꾸준히 빗질해 줘야 해요 (출처 FIFe, CFA).")]
+    assert kept[1].evidence == ("breedinfo.coat", "breedinfo.care") and dropped == 0

@@ -11,7 +11,8 @@ export type ChatFallback = 'route_error' | 'answer_error' | 'no_evidence' | 'out
 export type ChatEntry = 'panel' | 'detail'
 export type ChatEventName = 'card_open' | 'suggestion_click' | 'tel_click' | 'panel_close'
 
-export type ChatSentence = { text: string; evidence: string[]; label: ChatLabel }
+/** topic: 품종 자료 문장의 주제(원산지·품종 정보·품종 크기·품종 성격·품종 특징·품종 역사·품종 건강·안내). 있으면 배지에 label 대신 보인다 */
+export type ChatSentence = { text: string; evidence: string[]; label: ChatLabel; topic?: string | null }
 /** 'AI 판단' 칸 한 줄. 태깅 AI 가 공고 사진·글을 보고 미리 정리한 값으로, 챗봇 답과 별개다 */
 export type ChatAiNote = {
   /** 카드 번호(1..5). 열린 공고 하나에 대한 답이면 null */

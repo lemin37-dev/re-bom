@@ -13,6 +13,7 @@ Re:봄 보호 공고 몸무게에서 만든다. The Dog API 는 데이터 라이
 from __future__ import annotations
 
 import json
+import re
 from collections.abc import Iterable, Sequence
 from functools import lru_cache
 from importlib import resources
@@ -110,8 +111,28 @@ def names() -> tuple[str, ...]:
     return tuple(table()["breeds"])
 
 
-def breed_evidence(name: str, prefix: str = "") -> dict[str, tuple[str, str, str | None, str | None]]:
-    """품종 하나 → {근거 ID: (값, label, 출처, 링크)}. 값 앞에 품종 이름을 붙여 여러 품종이어도 헷갈리지 않게 한다."""
+# '공개 자료에 없음' 근거는 사용자가 그 칸을 물었을 때만 넣는다. 품종을 통째로 물었는데 '수명은 알 수 없어요'가
+# 끼어드는 일이 있어서(12-08). 패턴이 없는 칸은 늘 넣는다
+ASKED_WORDS: dict[str, str] = {
+    "origin": r"원산지|어디서|어디 출신|고향|출신",
+    "weight": r"몸무게|무게|kg|킬로|크기|커|큰|작은|작아|덩치|체격|체중",
+    "height": r"키는|키가|키도|키 |키\?|키$|크기|커|큰|작은|작아|체고|높이",
+    "life_span": r"수명|몇 ?살|오래 ?살|얼마나 ?살",
+    "temperament": r"성격|성질|기질|순해|순한|온순|사나|공격|활발|얌전|짖|친화|사람 ?좋아|시끄",
+}
+
+
+def asks_field(message: str | None, key: str) -> bool:
+    """사용자 말이 그 칸을 묻는지. message 가 None 이면(말을 모를 때) 늘 True."""
+    if message is None or key not in ASKED_WORDS:
+        return True
+    return bool(re.search(ASKED_WORDS[key], message))
+
+
+def breed_evidence(name: str, prefix: str = "", message: str | None = None
+                   ) -> dict[str, tuple[str, str, str | None, str | None]]:
+    """품종 하나 → {근거 ID: (값, label, 출처, 링크)}. 값 앞에 품종 이름을 붙여 여러 품종이어도 헷갈리지 않게 한다.
+    '공개 자료에 없음' 칸은 message 가 그 칸을 물을 때만(asks_field)."""
     fields = table()["breeds"][name]["fields"]
     out: dict[str, tuple[str, str, str | None, str | None]] = {}
     for key, word in FIELDS.items():
@@ -119,7 +140,7 @@ def breed_evidence(name: str, prefix: str = "") -> dict[str, tuple[str, str, str
         if f:
             out[f"{prefix}breedinfo.{key}"] = (f"{name} {word}: {f['value']} (출처 {f['source']})", "품종 자료",
                                               f["source"], f.get("url"))
-        elif key in ASKABLE and not any(fields.get(k) for k in COVERED_BY.get(key, ())):
+        elif key in ASKABLE and not any(fields.get(k) for k in COVERED_BY.get(key, ())) and asks_field(message, key):
             out[f"{prefix}breedinfo.{key}"] = (f"{name} {word}: {MISSING}", "품종 자료", None, None)
     if "fci_group" not in fields and "fci_standard" not in fields:
         out[f"{prefix}breedinfo.fci_group"] = (f"{name} FCI 분류: {NOT_FCI}", "품종 자료", "FCI", FCI_LIST_URL)

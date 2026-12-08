@@ -252,6 +252,33 @@ def ai_notes(ev: EvidenceSet, view: NoteView | None = None) -> tuple[AiNote, ...
     return tuple(AiNote(no, basis, tuple(groups[(no, basis)])) for no, basis in order)
 
 
+# 품종 자료 문장의 주제(화면 배지). 칸 이름 → 주제. 개(breed_info)·고양이(cat_breed_info) 칸을 함께 둔다(12-08).
+# 같은 주제는 출처가 달라도 한 문장으로 합쳐 쓰게 한다(answer.py 지시문). 범위·안내 근거(scope·other·notices·policy·
+# unlisted)는 '안내'.
+TOPIC_ORDER = ("원산지", "품종 정보", "품종 크기", "품종 성격", "품종 특징", "품종 역사", "품종 건강", "안내")
+TOPICS: dict[str, str] = {
+    "origin": "원산지",
+    "fci_group": "품종 정보", "fci_standard": "품종 정보", "heritage": "품종 정보", "purpose": "품종 정보",
+    "fife": "품종 정보", "cfa": "품종 정보", "life_span": "품종 정보",
+    "weight": "품종 크기", "notice_weight": "품종 크기", "height": "품종 크기", "heritage_height": "품종 크기",
+    "build": "품종 크기",
+    "temperament": "품종 성격", "heritage_temperament": "품종 성격",
+    "appearance": "품종 특징", "coat": "품종 특징", "heritage_coat": "품종 특징", "care": "품종 특징",
+    "nias_summary": "품종 특징",
+    "history": "품종 역사", "name_origin": "품종 역사",
+    "genetic": "품종 건강",
+    "scope": "안내", "other": "안내", "notices": "안내", "policy": "안내", "unlisted": "안내",
+}
+BREED_FIELD = re.compile(r"(?:^|\.)breedinfo\.([a-z_]+)$")
+
+
+def topic_of(ids: Iterable[str]) -> str | None:
+    """품종 자료 문장의 주제. 칸 주제가 여럿이면 '안내'가 아닌 것 중 가장 많은 것(같으면 TOPIC_ORDER 앞). 품종 칸이 없으면 None."""
+    found = [TOPICS[m.group(1)] for i in ids if (m := BREED_FIELD.search(i)) and m.group(1) in TOPICS]
+    real = [t for t in found if t != "안내"] or found
+    return min(set(real), key=lambda t: (-real.count(t), TOPIC_ORDER.index(t))) if real else None
+
+
 def label_of(ids: Iterable[str], ev: EvidenceSet) -> Label:
     """문장 배지: AI 판단(무엇을 보고) > 품종 자료 > 검색 유사도 > 공고."""
     have = {ev[i].label for i in ids if i in ev}
