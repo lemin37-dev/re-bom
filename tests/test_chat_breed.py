@@ -103,7 +103,7 @@ def test_verify_drops_breed_claims_without_evidence():
 
 
 def test_answer_prompt_requires_sources_and_unknown():
-    assert "출처 이름(FCI, 국립축산과학원, 국가유산청, Wikidata, Re:봄 보호 공고)" in SYSTEM and "알 수 없어요" in SYSTEM
+    assert "출처 이름(FCI, 국립축산과학원, 국가유산청, Wikidata, FIFe, CFA, OMIA, Re:봄 보호 공고)" in SYSTEM and "알 수 없어요" in SYSTEM
 
 
 def test_breed_question_by_name_returns_sources(app):  # noqa: F811
