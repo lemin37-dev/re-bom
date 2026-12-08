@@ -1,4 +1,4 @@
-﻿from datetime import timedelta
+from datetime import timedelta
 
 import pendulum
 from airflow.providers.cncf.kubernetes.operators.pod import KubernetesPodOperator
@@ -126,6 +126,15 @@ with DAG(
             "--xcom-output", XCOM_PATH,
             "--apply",
         ],
+        env_vars={
+            **ENV,
+            "REBOM_SHELTER_RECOVERY_ENABLED":
+                "{{ var.value.get('rebom_shelter_recovery_enabled', '0') }}",
+            "REBOM_SHELTER_RECOVERY_SHA256":
+                "{{ var.value.get('rebom_shelter_recovery_sha256', '') }}",
+            "REBOM_SHELTER_RECOVERY_PUBLIC_KEY":
+                "{{ var.value.get('rebom_shelter_recovery_public_key', '') }}",
+        },
     )
 
     gold = shelter_pod(
