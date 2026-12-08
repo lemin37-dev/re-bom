@@ -1,6 +1,7 @@
 /**
  * 입양 절차 안내 화면 문구. 국가동물보호정보시스템 '입양 안내'를 참고해 우리 말로 새로 썼습니다.
- * 원문 문장·자료는 옮기지 않고, 외부 사이트 링크는 붙이지 않습니다(팀 회의 전까지, docs/front_fix_v2_20261123.md 2장).
+ * 원문 문장·자료는 옮기지 않습니다. 외부 링크는 docs/front_fix_v2_20261123.md 2장 표에서 허용한 곳만 붙입니다
+ * (지금은 동물사랑배움터 입양 전 교육 두 과정).
  */
 
 /** 단계 설명 아래 안내. action.target 이 '/'로 시작하면 페이지 이동, 아니면 같은 화면의 id 로 이동 */
@@ -12,6 +13,8 @@ export type AdoptionStep = {
   note?: string
   list?: { title: string; items: string[] }
   action?: { label: string; target: string }
+  /** 새 탭으로 여는 외부 자료 */
+  links?: { label: string; href: string }[]
 }
 
 export const adoptionSteps: AdoptionStep[] = [
@@ -23,7 +26,11 @@ export const adoptionSteps: AdoptionStep[] = [
   },
   {
     title: '입양 전 교육', text: '동물사랑배움터 온라인 교육', detail: '동물사랑배움터에서 입양 전 교육을 통해 반려동물의 행동과 건강, 책임 있는 돌봄을 배워요. 필요한 교육 과정과 수료증 제출 여부는 보호센터에 확인해 주세요.', tip: '동물사랑배움터에서 입양 예정자 교육을 찾아보세요.',
-    note: '동물사랑배움터 누리집의 온라인 교육에서 ‘반려견 입양 전 교육’ 또는 ‘반려묘 입양 전 교육’을 찾아 들어요. 지역에 따라 입양비를 신청할 때 수료증이 필요해요.',
+    note: '동물사랑배움터 온라인 교육의 ‘반려견 입양 전 교육’ 또는 ‘반려묘 입양 전 교육’을 들어요. 아래 버튼으로 바로 갈 수 있어요. 지역에 따라 입양비를 신청할 때 수료증이 필요해요.',
+    links: [
+      { label: '반려견 입양 전 교육', href: 'https://apms.epis.or.kr/home/kor/learn/online/view.do?menuPos=5&idx=304' },
+      { label: '반려묘 입양 전 교육', href: 'https://apms.epis.or.kr/home/kor/learn/online/view.do?menuPos=5&idx=303' },
+    ],
   },
   {
     title: '입양', text: '상담·서류 작성 후 데려와요.', detail: '보호센터의 절차에 따라 상담과 입양 서류를 작성해요. 함께 사는 가족의 동의를 확인하고, 집에는 조용한 휴식 공간과 물, 먹이, 기본 용품을 미리 준비해 주세요.', tip: '아이의 식사·약·산책 습관도 인계받아 주세요.',
