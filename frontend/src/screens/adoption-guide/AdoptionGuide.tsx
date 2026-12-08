@@ -22,6 +22,7 @@ function AdoptionStepper() {
       <div className="step-tip"><Icon name="check" size={16} />{current.tip}</div>
       {current.note && <p className="step-note"><Icon name="leaf" size={15} />{current.note}</p>}
       {current.list && <div className="step-promise"><strong>{current.list.title}</strong><ul>{current.list.items.map(item => <li key={item}>{item}</li>)}</ul></div>}
+      {current.links && <div className="step-links">{current.links.map(l => <a key={l.href} className="step-action" href={l.href} target="_blank" rel="noopener noreferrer" aria-label={`${l.label} (동물사랑배움터, 새 창)`}>{l.label}<Icon name="arrow" size={15} /></a>)}</div>}
       {current.action && <button type="button" className="step-action" onClick={() => act(current.action!.target)}>{current.action.label}<Icon name="arrow" size={15} /></button>}
     </div></div>
   </>
