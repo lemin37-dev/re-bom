@@ -326,3 +326,7 @@ def test_wikidata_uses_only_fci_or_kennel_club_referenced_statements():
     assert bbi.trusted({"refs": ["https://www.thekennelclub.org.uk/breed-standards/toy/maltese/"]})
     assert not bbi.trusted({"refs": ["American Kennel Club dog breeds database"]})
     assert not bbi.trusted({"refs": ["https://www.dogbible.com/x"]}) and not bbi.trusted({"refs": []})
+
+
+def test_fixed_texts_do_not_name_dog_api():
+    assert "Dog API" not in api.FIXED["breed_unknown"]
