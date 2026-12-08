@@ -14,7 +14,7 @@ import { ResultMap } from './ResultMap'
 
 /** 웹 검색 결과: 제목·정렬 도구 + 카드 그리드 또는 지도 */
 export function SearchResults() {
-  const { visible, total, hasMore, searched, searching, finding, loadingMore, error, retry, sort, setSort, availableFirst, toggleAvailableFirst, map, toggleMap, loadMore, resetAndSearch, main, rankDebug, appliedSources: applied, centerFilter } = useSearch()
+  const { visible, total, hasMore, searched, searching, finding, loadingMore, error, retry, sort, setSort, availableFirst, toggleAvailableFirst, map, toggleMap, loadMore, resetAndSearch, main, rankDebug, appliedSources: applied, centerFilter, matched } = useSearch()
   // 무엇으로 찾았는지: 제목 아래 한 줄 (예: 문장·생활 조건에 맞는 공고예요)
   const used = [applied.sentence && '문장', applied.photo && '사진', applied.filters && '생활 조건', applied.tags && '태그'].filter(Boolean).join('·')
   const { openAnimal } = useExperience()
@@ -25,7 +25,7 @@ export function SearchResults() {
         // 찾는 동안에는 이전 결과의 마릿수를 보여 주지 않습니다(12-07)
         ? <><h2>딱 맞는 친구를 찾고 있어요</h2><span>문장과 조건을 함께 살펴보는 중이에요</span></>
         : searching ? <><h2>새로운 인연을 기다리는 친구들</h2><span>작은 관심이, 한 아이의 봄이 될 수 있어요</span></>
-        : <><h2>{searched ? <>검색 결과 <em>{total}</em>마리</> : <>새로운 인연을 기다리는 친구들 <em>{total}</em></>}</h2><span>{!searched ? '작은 관심이, 한 아이의 봄이 될 수 있어요' : centerFilter ? `${centerFilter.name}에서 기다리는 아이들이에요` : used ? `${used}에 맞는 공고예요` : '보호 중인 모든 공고예요'}</span></>}</div>
+        : <><h2>{searched ? <>검색 결과 <em>{total}</em>마리</> : <>새로운 인연을 기다리는 친구들 <em>{total}</em></>}{/* 태그로 찾았을 때 태그 정보가 없는 아이도 남으므로, 고른 태그에 모두 맞는 수를 함께(12-08) */}{applied.tags && matched !== null && matched < total && <small className="results-matched">고른 태그에 모두 맞는 아이 {matched}마리</small>}</h2><span>{!searched ? '작은 관심이, 한 아이의 봄이 될 수 있어요' : centerFilter ? `${centerFilter.name}에서 기다리는 아이들이에요` : used ? `${used}에 맞는 공고예요` : '보호 중인 모든 공고예요'}</span></>}</div>
       <div className="result-tools">
         <button className={`available-toggle ${availableFirst ? 'on' : ''}`} onClick={toggleAvailableFirst} aria-pressed={availableFirst}><span className="checkbox">{availableFirst && <Icon name="check" size={12} />}</span>입양 가능 먼저</button>
         <select value={sort} onChange={e => setSort(e.target.value as SortOption)} aria-label="결과 정렬">{sortOptions.map(option => <option key={option}>{option}</option>)}</select>
