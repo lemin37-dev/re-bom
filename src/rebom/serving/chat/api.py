@@ -22,7 +22,7 @@ from rebom.serving import breeds
 from rebom.serving.chat import breed_info, suggest
 from rebom.serving.chat.answer import Answerer, Fallback, Sentence, failed
 from rebom.serving.chat.evidence import (
-    AI_PHOTO, SIZE, Evidence, EvidenceSet, Label, ai_notes, animal_evidence, card_prefix, match_evidence,
+    AI_PHOTO, SIZE, Evidence, EvidenceSet, Label, ai_notes, animal_evidence, asked_notes, card_prefix, match_evidence,
     rank_evidence,
 )
 from rebom.serving.chat.router import ChatRouter, Intent, Route, conditions_from
@@ -417,7 +417,9 @@ def run_turn(body: ChatIn, *, repo: AnimalRepository, store: ChatStore, router: 
             and same_filters(rewrite, previous, body.tab))
     if kept:
         rewrite, gathered = previous, Gathered()
-    notes = ai_notes(gathered.evidence)
+    # 공고 하나(notice·breed)는 그 아이의 판단 값을 다 보이고, 여러 마리(search·explain)는 사용자가 찾은 것만 보인다
+    many = intent in ("search", "explain")
+    notes = ai_notes(gathered.evidence, asked_notes(rewrite.conditions, rewrite.rest_text, proxies) if many else None)
     shown = tuple(a.desertion_no for a in gathered.animals)
     unconfirmed = tuple(t for t in traits if t not in ans.traits) if intent == "search" and shown else ()
     if kept:

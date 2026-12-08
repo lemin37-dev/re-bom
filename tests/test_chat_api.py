@@ -96,14 +96,21 @@ def test_search_returns_five_cards_in_evidence_order(app):
     # 여러 마리를 견줄 때는 연락처·주소·발견 장소를 빼고, AI 판단 값은 답변 모델에 주지 않고 따로 보낸다
     assert not any(k.endswith((".shelter_tel", ".shelter_address", ".happen_place", ".notice_end")) for k in ev)
     assert not any(".tag." in k or ".breed_like." in k for k in ev)
-    assert out["aiNotes"] and {n["animal"] for n in out["aiNotes"]} <= {1, 2, 3, 4, 5}
-    assert all(n["basis"] in ("사진", "공고 글") and n["items"] for n in out["aiNotes"])
+    assert out["aiNotes"] == []  # 조건만 말한 턴: 카드마다 모든 태그를 늘어놓지 않는다
     assert '"species": "dog"' in answer.requests[-1].prompt.split("적용한 검색 조건: ", 1)[1]
     assert answer.requests[-1].prompt.rstrip().endswith("사용자 말: " + body(uuid.uuid4())["message"])
     # 없는 ID 를 단 문장은 버리고, label 은 코드가 정한다
     assert out["sentences"] == [{"text": "근거 있는 문장이에요.", "evidence": ["search.total"], "label": "공고"}]
     assert [s["id"] for s in out["suggestions"]] == ["explain.why", "search.similar"]
     assert out["suggestions"][0]["message"] == "왜 이 아이들이 추천됐어요?"
+
+
+def test_search_ai_notes_only_for_asked_tags(app):
+    out = wire(app, RouteFake(route_answer(species="dog", tags=["ear.drop"])), AnswerFake()).post(
+        "/chat", json=body(uuid.uuid4(), "귀 처진 강아지")).json()
+    notes = out["aiNotes"]
+    assert notes and {n["animal"] for n in notes} <= {1, 2, 3, 4, 5}
+    assert all(n["basis"] == "사진" and n["items"] == ["늘어진 귀"] for n in notes)
 
 
 def test_second_turn_reads_previous_conditions_and_shown(app):

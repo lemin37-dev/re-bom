@@ -126,3 +126,23 @@ def test_sentence_badge_says_what_ai_looked_at():
          "n": ev.Evidence("n", "수컷", "공고"), "r": ev.Evidence("r", "1번째", "검색 유사도")}
     assert ev.label_of(["n", "t"], s) == "AI 판단(공고 글)" and ev.label_of(["n", "p"], s) == "AI 판단(사진)"
     assert ev.label_of(["p", "t"], s) == "AI 판단(사진·공고 글)" and ev.label_of(["n", "r"], s) == "검색 유사도"
+
+
+def test_ai_notes_show_only_what_was_asked_on_many_card_turns():
+    rows = [TagRow("ear.prick", "선 귀", "photo", "photo_trait"), TagRow("eye.round", "둥근 눈매", "photo", "photo_trait"),
+            TagRow("personality.gentle", "순함", "text", "text_trait"),
+            TagRow("health.none", "건강정보 없음", "text", "text_health"),
+            TagRow("breed.진도견", "진도견", "photo", "photo_breed", rank=1, similarity=72)]
+    s = ev.animal_evidence(detail(PHONE_NO), rows, ev.card_prefix(1)) | ev.animal_evidence(detail(PHONE_NO), rows, ev.card_prefix(2))
+
+    def items(cond: Conditions, rest: str = "", proxies=()) -> set[tuple[int | None, str]]:
+        return {(n.animal, i) for n in ev.ai_notes(s, ev.asked_notes(cond, rest, proxies)) for i in n.items}
+
+    assert len(ev.ai_notes(s)) == 4  # 거르지 않으면 카드마다 사진·공고 글 두 줄
+    assert items(Conditions(breeds=("포메라니안",), breed_mode="exact")) == set()  # 조건만 말한 턴은 비운다
+    assert items(Conditions(tags=("ear.prick",))) == {(1, "선 귀"), (2, "선 귀")}
+    assert items(Conditions(), "털이 안 날리는", (("털이 안 날리는", "eye.round"),)) == {(1, "둥근 눈매"), (2, "둥근 눈매")}
+    assert items(Conditions(), "순한 아이") == {(1, "순함"), (2, "순함")}  # 성격 묶음만, 건강정보는 아님
+    assert items(Conditions(), "건강한") == {(1, "건강정보 없음"), (2, "건강정보 없음")}
+    assert items(Conditions(breeds=("진도견",), breed_mode="similar")) == {
+        (1, "1위 진도견 (닮은 정도 72/100)"), (2, "1위 진도견 (닮은 정도 72/100)")}

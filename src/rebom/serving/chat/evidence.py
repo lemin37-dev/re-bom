@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import re
 
-from collections.abc import Iterable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
 from typing import Literal
 
@@ -184,6 +184,15 @@ class AiNote:
 _CARD = re.compile(r"^a(\d+)\.")
 # 판단 값 칸(태그·닮은 품종)만. 조건 일치(match.*)·찾은 기준(similar.basis)·품종 자료 범위(breedinfo.*)는 판단 값이 아니다
 _NOTE_ID = re.compile(r"(^|\.)(tag|breed_like)\.")
+_TAG_CODE = re.compile(r"(?:^|\.)tag\.(.+)$")
+LIKE = "breed_like"  # 닮은 품종 값의 코드 자리 (note_code)
+# 공고 글에서 뽑은 태그(성격·건강정보)는 조건 표에 없어, 남은 문장에 이 말이 있을 때 그 묶음을 보인다
+TEXT_TAG_WORDS: dict[str, tuple[str, ...]] = {
+    "personality.": ("성격", "순하", "순한", "순함", "순둥", "온순", "얌전", "차분", "조용", "착하", "착한", "친화",
+                     "사람을 좋아", "사람을 잘 따", "애교", "활발", "호기심", "겁", "소심", "경계", "사나", "공격",
+                     "입질", "예민", "까칠"),
+    "health.": ("건강", "아프", "아픈", "질병", "병력", "피부", "접종", "검진", "치료"),
+}
 
 
 def is_note(e: Evidence) -> bool:
@@ -191,11 +200,27 @@ def is_note(e: Evidence) -> bool:
     return is_ai(e) and bool(_NOTE_ID.search(e.id))
 
 
-def ai_notes(ev: EvidenceSet) -> tuple[AiNote, ...]:
-    """근거 중 AI 판단 값(태그·닮은 품종)을 카드·출처별로 묶는다."""
+def note_code(e: Evidence) -> str:
+    """판단 값의 태그 코드(ear.prick·personality.gentle). 닮은 품종은 LIKE."""
+    m = _TAG_CODE.search(e.id)
+    return m.group(1) if m else LIKE
+
+
+def asked_notes(cond: Conditions, rest_text: str, proxies: Iterable[tuple[str, str]] = ()) -> Callable[[str], bool]:
+    """여러 마리를 견주는 턴(검색·설명)에서 'AI 판단' 칸에 보일 값: 사용자가 찾은 것만.
+    고른 사진 태그와 확인할 특성의 대신 태그, 남은 문장이 말한 성격·건강정보 묶음, '닮은' 품종으로 찾았을 때의 닮은 품종.
+    '포메라니안'처럼 조건만 말한 턴은 아무것도 보이지 않는다(카드마다 모든 태그를 늘어놓으면 답보다 길고 근거처럼 보였다, 12-08)."""
+    codes = {*cond.tags, *(tag for _, tag in proxies)}
+    groups = tuple(g for g, words in TEXT_TAG_WORDS.items() if any(w in rest_text for w in words))
+    likes = cond.breed_mode == "similar"
+    return lambda code: code in codes or code.startswith(groups) or (likes and code == LIKE)
+
+
+def ai_notes(ev: EvidenceSet, keep: Callable[[str], bool] | None = None) -> tuple[AiNote, ...]:
+    """근거 중 AI 판단 값(태그·닮은 품종)을 카드·출처별로 묶는다. keep 이 있으면 그 코드만(asked_notes)."""
     groups: dict[tuple[int | None, str], list[str]] = {}
     for e in ev.values():
-        if not is_note(e):
+        if not is_note(e) or (keep is not None and not keep(note_code(e))):
             continue
         m = _CARD.match(e.id)
         basis = "공고 글" if e.label == AI_TEXT else "사진"
