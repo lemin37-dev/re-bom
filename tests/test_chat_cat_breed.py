@@ -74,7 +74,8 @@ def test_cat_breed_question_by_name(app):  # noqa: F811
     ev = answer.evidence()
     assert ev["breedinfo.temperament"].endswith("(출처 CFA)") and "breedinfo.genetic" not in ev  # 건강을 묻지 않음
     assert out["references"] == [{"label": "CFA", "url": "https://cfa.org/breed/russian-blue/"}]
-    assert not any(s.startswith("search.breed") for s in out.get("suggestionIds") or [])
+    ids = [x["id"] for x in out["suggestions"]]
+    assert "search.breed.러시안 블루" in ids and not any(s.startswith("search.breedlike.") for s in ids)
 
 
 def test_cat_focus_uses_notice_breed_or_guidance(app):  # noqa: F811
@@ -122,3 +123,56 @@ def test_genetic_records_only_when_health_is_asked():
     assert cb.asks_health("스코티시폴드는 건강 괜찮아?") and cb.asks_health("메인쿤 유전병 있어?")
     assert cb.asks_health("먼치킨 키울 때 조심할 특이사항은?")
     assert not cb.asks_health("페르시안은 어떤 고양이야?")
+
+
+def test_breed_answer_brings_notice_guide_and_cat_friends_card(app):  # noqa: F811
+    """공개 자료에 없는 칸을 물으면 실제 공고로 안내할 근거(보호 중 n마리)와 '같은 품종 친구들' 카드. 고양이도(12-08)."""
+    answer = AnswerFake(cite="breedinfo.life_span")
+    client = wire(app, RouteFake(route_answer(intent="breed", about_breeds=["러시안 블루"])), answer)
+    out = client.post("/chat", json=body(uuid.uuid4(), "러시안 블루 수명은?", tab="cat")).json()
+    ev = answer.evidence()
+    assert "보호 중인 러시안 블루 아이가 1마리" in ev["breedinfo.notices"]
+    assert "러시안 블루 친구들 만나기" in ev["breedinfo.notices"]
+    assert "search.breed.러시안 블루" in [x["id"] for x in out["suggestions"]]
+    assert not any(s.startswith("search.breedlike.") for s in [x["id"] for x in out["suggestions"]])  # 고양이는 닮은 품종 태그 없음
+
+
+def test_no_notice_guide_when_no_protecting_cat_of_that_breed(app):  # noqa: F811
+    answer = AnswerFake(cite="breedinfo.temperament")
+    client = wire(app, RouteFake(route_answer(intent="breed", about_breeds=["페르시안"])), answer)
+    out = client.post("/chat", json=body(uuid.uuid4(), "페르시안 성격은?", tab="cat")).json()
+    assert "breedinfo.notices" not in answer.evidence()
+    assert not any(s.startswith("search.breed") for s in [x["id"] for x in out["suggestions"]])
+
+
+def test_cat_friends_card_searches_notice_breed_names(app):  # noqa: F811
+    route = RouteFake(route_answer(intent="out_of_scope"))  # 불리면 범위 밖이 되므로, 안 불려야 한다
+    out = wire(app, route, AnswerFake()).post("/chat", json=body(
+        uuid.uuid4(), "브리티시 롱헤어 친구들 보여 주세요", tab="cat", suggestionId="search.breed.브리티시 롱헤어")).json()
+    assert route.requests == [] and out["intent"] == "search"
+    c = out["conditions"]
+    assert c["species"] == "cat" and c["breeds"] == ["브리티쉬롱헤어"] and c["breedMode"] == "exact"
+    assert [a["breed"] for a in out["animals"]] == ["브리티쉬롱헤어"]
+
+
+def test_dog_breed_answer_has_notice_guide(app):  # noqa: F811
+    answer = AnswerFake(cite="breedinfo.temperament")
+    wire(app, RouteFake(route_answer(intent="breed", about_breeds=["말티즈"])), answer).post(
+        "/chat", json=body(uuid.uuid4(), "말티즈 성격은?"))
+    assert "보호 중인 말티즈 아이가 1마리" in answer.evidence()["breedinfo.notices"]
+
+
+def test_notice_guide_sentence_only_kept_with_a_missing_field_answer():
+    from rebom.serving.chat.answer import verify
+    from rebom.serving.chat.evidence import Evidence
+    ev = {"breedinfo.temperament": Evidence("breedinfo.temperament", "말티즈 성격: 온순 (출처 국립축산과학원)", "품종 자료",
+                                            "국립축산과학원"),
+          "breedinfo.life_span": Evidence("breedinfo.life_span", "말티즈 대표 수명: 공개 자료(FCI)에 없음", "품종 자료"),
+          "breedinfo.notices": Evidence("breedinfo.notices", "지금 보호 중인 말티즈 아이가 3마리 있음", "품종 자료")}
+    guide = {"text": "보호 중인 말티즈가 3마리 있어요.", "evidence": ["breedinfo.notices"]}
+    kept, _ = verify({"sentences": [{"text": "온순한 편이에요 (출처 국립축산과학원).", "evidence": ["breedinfo.temperament"]},
+                                    guide]}, ev)
+    assert [s.text for s in kept] == ["온순한 편이에요 (출처 국립축산과학원)."]  # 자료가 있는 칸에는 안내를 안 붙임
+    kept, _ = verify({"sentences": [{"text": "수명은 공개 자료에 없어 알 수 없어요.", "evidence": ["breedinfo.life_span"]},
+                                    guide]}, ev)
+    assert len(kept) == 2

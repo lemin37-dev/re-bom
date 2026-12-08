@@ -143,7 +143,8 @@ class Gathered:
     animals: tuple[AnimalSummary, ...] = ()
     shelter: Shelter | None = None  # 근거 없음 문구에 넣을 보호소 (공고 하나를 볼 때만)
     fallback: Fallback | None = None
-    breeds: tuple[str, ...] = ()  # breed 의도에서 답한 품종. '같은 품종 친구들 만나기' 카드를 만든다
+    breeds: tuple[str, ...] = ()  # breed 의도에서 답한 품종. 강아지는 '비슷한 친구들 보기' 카드를 만든다
+    friends: tuple[str, ...] = ()  # 그중 지금 보호 중인 아이가 있는 품종. '같은 품종 친구들 만나기' 카드를 만든다
     found: Sentence | None = None  # 검색 턴의 찾은 수 문장. 답 문장이 하나도 남지 않으면 '공고에 없음' 대신 낸다
 
 
@@ -273,6 +274,31 @@ def _put_breed(ev: EvidenceSet, items: dict[str, tuple[str, str, str | None, str
 CAT_CODE = "422400"
 
 
+def breed_friends_conditions(name: str, repo: AnimalRepository) -> Conditions | None:
+    """'OO 친구들 만나기' 조건. 강아지는 62종 이름 그대로, 고양이는 그 품종으로 읽히는 보호중 공고 품종 원문들."""
+    if breed_info.resolve(name) == name:
+        return Conditions(species="dog", breed=name, breeds=(name,), breed_mode="exact")
+    if cat_breed_info.resolve(name) == name:
+        raws = tuple(sorted(r for r in repo.breed_counts("cat")[0] if cat_breed_info.resolve(r) == name))
+        return Conditions(species="cat", breed=raws[0], breeds=raws, breed_mode="exact") if raws else None
+    return None
+
+
+def protecting_count(name: str, repo: AnimalRepository) -> int:
+    """그 품종으로 지금 보호 중인 아이 수('OO 친구들 만나기'를 누르면 나오는 수와 같은 질의)."""
+    cond = breed_friends_conditions(name, repo)
+    return repo.search(animal_query(cond, cond.species)).total if cond else 0
+
+
+def notices_evidence(name: str, n: int, prefix: str = "") -> dict[str, tuple[str, str, str | None, str | None]]:
+    """공개 자료에 없는 칸(성격·수명 등)을 물었을 때 이어 줄 안내. 성격·건강은 아이마다 달라 품종 대표값으로 묶지 않고
+    실제 공고로 안내한다(12-08 결정: 공고 성격 태그는 품종과 상관없이 '순함'에 몰려 품종을 대표하지 못함)."""
+    return {f"{prefix}breedinfo.notices": (
+        f"지금 보호 중인 {name} 아이가 {n}마리 있음. 성격·건강 같은 정보는 아이마다 달라 각 아이의 공고에서 확인할 수 있음. "
+        f"아래 '{name} 친구들 만나기'를 누르면 그 아이들을 볼 수 있음",
+        "품종 자료", None, None)}
+
+
 def gather_cat_breed(ctx: Context, raw: dict | None) -> Gathered:
     """고양이 품종 정보(cat_breed_info). 말한 품종이 있으면 그것, 없으면 보고 있는 고양이 공고의 품종 원문.
     한국 고양이·믹스묘는 안내 문구, 자료에 없는 공고 품종은 '자료에 없음' 근거. 고양이는 '비슷한 친구들' 카드를 만들지 않는다."""
@@ -290,10 +316,14 @@ def gather_cat_breed(ctx: Context, raw: dict | None) -> Gathered:
                 return Gathered(ev)
     if not picked:
         return Gathered(fallback="no_breed")
+    friends = []
     for i, name in enumerate(picked, 1):
-        _put_breed(ev, cat_breed_info.breed_evidence(name, f"b{i}." if len(picked) > 1 else "",
-                                                     health=cat_breed_info.asks_health(ctx.message)))
-    return Gathered(ev)
+        p = f"b{i}." if len(picked) > 1 else ""
+        _put_breed(ev, cat_breed_info.breed_evidence(name, p, health=cat_breed_info.asks_health(ctx.message)))
+        if n := protecting_count(name, ctx.repo):
+            _put_breed(ev, notices_evidence(name, n, p))
+            friends.append(name)
+    return Gathered(ev, breeds=tuple(friends), friends=tuple(friends))
 
 
 def gather_breed(ctx: Context) -> Gathered:
@@ -320,11 +350,15 @@ def gather_breed(ctx: Context) -> Gathered:
                                              [(r.label, r.similarity) for r in likes])
     if not picked:
         return Gathered(fallback="no_breed")
+    friends = []
     for i, (name, resembled, sim) in enumerate(picked, 1):
         p = f"b{i}." if len(picked) > 1 else ""
         _put_breed(ev, breed_info.breed_evidence(name, p))
         _put_breed(ev, breed_info.scope_evidence(name, p, resembled=resembled, similarity=sim))
-    return Gathered(ev, breeds=tuple(name for name, _, _ in picked))
+        if n := protecting_count(name, ctx.repo):
+            _put_breed(ev, notices_evidence(name, n, p))
+            friends.append(name)
+    return Gathered(ev, breeds=tuple(name for name, _, _ in picked), friends=tuple(friends))
 
 
 def breed_like_route(name: str, repo: AnimalRepository) -> tuple[Route, EvidenceSet]:
@@ -426,10 +460,9 @@ def trait_cards(unconfirmed: tuple[str, ...], proxies: tuple[tuple[str, str], ..
     return tuple(c for c in out if c)
 
 
-def breed_search_route(name: str) -> Route:
+def breed_search_route(cond: Conditions) -> Route:
     """'OO 친구들 만나기' 카드: LLM 없이 강아지 탭, 그 품종만(exact)으로 처음부터 찾는다(앞 조건은 버림).
     화면은 응답 conditions 를 그대로 왼쪽 목록에 적용하므로 품종 필터에 이 품종이 들어간다."""
-    cond = Conditions(species="dog", breed=name, breeds=(name,), breed_mode="exact")
     return Route("search", True, Rewrite(cond, "", "suggestion"), "suggestion", None, None)
 
 
@@ -511,11 +544,13 @@ def run_turn(body: ChatIn, *, repo: AnimalRepository, store: ChatStore, router: 
     if turn > TURN_LIMIT:
         ans = failed("turn_limit")
     else:
-        friends = breed_info.resolve(suggest.breed_of(body.suggestion_id))
+        named = suggest.breed_of(body.suggestion_id) or ""
+        own = breed_info.resolve(named) or cat_breed_info.resolve(named)
+        friends = breed_friends_conditions(own, repo) if own else None
         like = breed_info.resolve(suggest.breed_like_of(body.suggestion_id))
         drop, proxy = suggest.drop_of(body.suggestion_id), suggest.proxy_of(body.suggestion_id)
         if friends:
-            route = breed_search_route(friends)
+            route = breed_search_route(friends)  # 강아지 62종 또는 고양이 품종
         elif body.suggestion_id == suggest.WITH_MIX and previous.conditions.breeds:
             route, basis = with_mix_route(previous)
         elif drop or proxy:
@@ -570,8 +605,10 @@ def run_turn(body: ChatIn, *, repo: AnimalRepository, store: ChatStore, router: 
         None if ans.fallback else ans.suggestion_ids, focus=bool(focus), shown=bool(shown or prev_shown),
         empty=intent == "search" and not gathered.fallback and not shown and not kept)
     if intent == "breed" and gathered.breeds and ans.fallback != "turn_limit":  # 품종 답 뒤에는 같은 품종 친구들 먼저
+        # 같은 품종 친구들은 지금 보호 중인 아이가 있을 때만. '비슷한 친구들'은 강아지만(고양이는 사진 닮은 품종 태그 없음)
         breed_cards = tuple(c for n in gathered.breeds
-                            for c in (suggest.breed_friends(n), suggest.breed_like(n, breed_info.with_particle(n))))
+                            for c in ((suggest.breed_friends(n),) if n in gathered.friends else ())
+                            + ((suggest.breed_like(n, breed_info.with_particle(n)),) if breed_info.resolve(n) == n else ()))
         picks = (*breed_cards, *(p for p in picks if p.id != "breed.info"))[:suggest.MAX]
     if intent == "search" and shown and rewrite.conditions.breeds and rewrite.conditions.breed_mode != "similar"             and ans.fallback != "turn_limit":
         # 품종만으로 찾은 턴: '비슷한 아이 더 보기'는 무엇이 비슷한지 알 수 없어 빼고, 닮은 믹스견이 있으면

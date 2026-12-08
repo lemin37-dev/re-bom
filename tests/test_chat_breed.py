@@ -224,11 +224,18 @@ def test_particle_follows_last_hangul():
 
 
 def test_breed_answer_offers_friends_then_similar(app):  # noqa: F811
+    client = wire(app, RouteFake(route_answer(intent="breed", about_breeds=["말티즈"])), AnswerFake())
+    out = client.post("/chat", json=body(uuid.uuid4(), "말티즈에 대해 알려줘")).json()
+    assert [s["id"] for s in out["suggestions"]][:2] == ["search.breed.말티즈", "search.breedlike.말티즈"]
+    assert out["suggestions"][1]["label"] == "말티즈와 비슷한 친구들 보기"
+    assert out["suggestions"][1]["message"] == "말티즈와 비슷한 친구들을 찾아 주세요"
+
+
+def test_no_friends_card_when_no_protecting_dog_of_that_breed(app):  # noqa: F811
+    """샘플에 보호 중인 요크셔 테리어가 없다: 빈 목록으로 가는 '친구들 만나기'는 빼고 '비슷한 친구들'만(12-08)."""
     client = wire(app, RouteFake(route_answer(intent="breed", about_breeds=["요크셔 테리어"])), AnswerFake())
     out = client.post("/chat", json=body(uuid.uuid4(), "요크셔 테리어에 대해 알려줘")).json()
-    assert [s["id"] for s in out["suggestions"]][:2] == ["search.breed.요크셔 테리어", "search.breedlike.요크셔 테리어"]
-    assert out["suggestions"][1]["label"] == "요크셔 테리어와 비슷한 친구들 보기"
-    assert out["suggestions"][1]["message"] == "요크셔 테리어와 비슷한 친구들을 찾아 주세요"
+    assert [s["id"] for s in out["suggestions"]][:1] == ["search.breedlike.요크셔 테리어"]
 
 
 def test_similar_with_resembling_mixes_uses_breed_similar_mode(app):  # noqa: F811
