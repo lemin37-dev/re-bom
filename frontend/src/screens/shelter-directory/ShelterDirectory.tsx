@@ -7,6 +7,7 @@ import { MascotState } from '@/components/mascot/MascotState'
 import { ApiError, fetchShelters } from '@/lib/api'
 import { DEFAULT_BASE, distanceKm, distanceLabel, groupByPlace, placeId, placeMarker, type Point, readMyLocation, apiShelterPoint } from '@/lib/shelter-map'
 import type { ShelterSummary } from '@/types/animal'
+import { groupShelterFacilities, type ShelterFacility } from '@/lib/shelter-facility'
 import { searchShelters } from '@/lib/shelter-search'
 
 const LIST_STEP = 8
@@ -14,8 +15,8 @@ const ALL = '전체 지역'
 const ALL_DISTRICT = '시·군·구 전체'
 
 /** 보호센터 화면 (웹·앱 공통 본문). 앱(compact)에서는 목록/지도 전환 버튼을 추가로 보여 줍니다. */
-export function ShelterDirectory({ onFind, compact = false }: { onFind: (center: ShelterSummary) => void; compact?: boolean }) {
-  const [shelters, setShelters] = useState<ShelterSummary[] | null>(null)
+export function ShelterDirectory({ onFind, compact = false }: { onFind: (center: ShelterFacility) => void; compact?: boolean }) {
+  const [shelters, setShelters] = useState<ShelterFacility[] | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [retry, setRetry] = useState(0)
   const [mapView, setMapView] = useState(false)
@@ -32,7 +33,7 @@ export function ShelterDirectory({ onFind, compact = false }: { onFind: (center:
   useEffect(() => {
     const controller = new AbortController()
     fetchShelters(controller.signal)
-      .then(list => { setShelters(list); setError(null) })
+      .then(list => { setShelters(groupShelterFacilities(list)); setError(null) })
       .catch(e => { if (!controller.signal.aborted) setError(e instanceof ApiError ? e.message : '보호센터를 불러오지 못했어요.') })
     return () => controller.abort()
   }, [retry])
