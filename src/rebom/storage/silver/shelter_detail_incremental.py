@@ -1,4 +1,5 @@
 from rebom.storage.silver.shelter_coordinate_quality import mark_coordinate_conflicts
+from rebom.storage.silver.shelter_coordinate_recovery import propose_coordinate_recovery
 
 DETAIL_FIELDS = (
     "latitude",
@@ -27,7 +28,12 @@ COORD_FIELDS = (
 )
 
 
-def prepare_shelter_detail_delta(merged_rows, previous_rows):
+def prepare_shelter_detail_delta(
+    merged_rows,
+    previous_rows,
+    *,
+    recovery_evidence=None,
+):
     previous = {}
 
     for row in previous_rows:
@@ -123,6 +129,26 @@ def prepare_shelter_detail_delta(merged_rows, previous_rows):
         list(projected.values())
     )
 
+    recovery = {
+        "recovery_candidates": [],
+        "blocked": [],
+    }
+
+    if recovery_evidence is not None:
+        recovery = propose_coordinate_recovery(
+            checked,
+            recovery_evidence,
+        )
+
+        recovered_keys = {
+            row["care_reg_no"]
+            for row in recovery["recovery_candidates"]
+        }
+
+        for row in checked:
+            if row["care_reg_no"] in recovered_keys:
+                row["coordinate_status"] = "range_valid"
+
     inserts = []
     updates = []
 
@@ -148,6 +174,7 @@ def prepare_shelter_detail_delta(merged_rows, previous_rows):
 
     return {
         "coordinate_conflicts": coordinate_conflicts,
+        "coordinate_recovery": recovery,
         "insert_rows": inserts,
         "update_rows": updates,
         "delta_rows": inserts + updates,
@@ -155,3 +182,35 @@ def prepare_shelter_detail_delta(merged_rows, previous_rows):
         "deferred_keys": deferred,
         "deleted_count": 0,
     }
+
+
+def prepare_approved_shelter_detail_delta(
+    merged_rows,
+    previous_rows,
+    *,
+    recovery_evidence=None,
+    now,
+    max_age_days=30,
+):
+    from rebom.storage.silver.shelter_recovery_approval import (
+        filter_approved_evidence,
+    )
+
+    accepted, rejected = filter_approved_evidence(
+        recovery_evidence or {},
+        now,
+        max_age_days,
+    )
+
+    result = prepare_shelter_detail_delta(
+        merged_rows,
+        previous_rows,
+        recovery_evidence=accepted,
+    )
+
+    result["recovery_approval"] = {
+        "accepted_keys": sorted(accepted),
+        "rejected": rejected,
+    }
+
+    return result

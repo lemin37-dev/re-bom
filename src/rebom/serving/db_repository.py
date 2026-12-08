@@ -19,6 +19,7 @@ from collections import Counter, defaultdict
 from datetime import date
 from typing import Any, Callable, Sequence
 
+from rebom.serving.shelter_fallback import shelter_fallback_join
 from rebom.serving.repository import (
     MATCH_RANK, SPECIES_CODES, STATS_NTH, AnimalQuery, count_places, shelter_list, QueryVector, SearchPage, TagRow,
     VectorKind, VectorSpec, VectorStats, VectorUnavailable, _words,
@@ -248,12 +249,16 @@ class DbRepository:
             "SELECT to_regclass('public.service_shelter_detail') IS NOT NULL AS available"
         )[0]["available"]:
             details = self._rows(
-                "SELECT n.desertion_no, d.latitude, d.longitude, d.coordinate_status, "
+                "SELECT n.desertion_no, "
+                "COALESCE(d.latitude, fallback.latitude) AS latitude, "
+                "COALESCE(d.longitude, fallback.longitude) AS longitude, "
+                "COALESCE(d.coordinate_status, fallback.coordinate_status) AS coordinate_status, "
                 "d.facility_type, d.weekday_open_time, d.weekday_close_time, "
                 "d.weekend_open_time, d.weekend_close_time, d.closed_days "
-                "FROM service_notice n JOIN service_shelter_detail d "
+                "FROM service_notice n LEFT JOIN service_shelter_detail d "
                 "ON n.care_reg_no = d.care_reg_no "
                 "AND n.care_address = d.care_address "
+                f"{shelter_fallback_join('n')} "
                 "WHERE n.desertion_no = ANY(%s)",
                 [list(rows)],
             )
@@ -447,12 +452,16 @@ class DbRepository:
             f"FROM service_notice n WHERE {VISIBLE} "
             "AND n.care_reg_no IS NOT NULL GROUP BY n.care_reg_no"
             ") "
-            "SELECT c.*, d.latitude, d.longitude, d.coordinate_status, "
+            "SELECT c.*, "
+            "COALESCE(d.latitude, fallback.latitude) AS latitude, "
+            "COALESCE(d.longitude, fallback.longitude) AS longitude, "
+            "COALESCE(d.coordinate_status, fallback.coordinate_status) AS coordinate_status, "
             "d.facility_type, d.weekday_open_time, d.weekday_close_time, "
             "d.weekend_open_time, d.weekend_close_time, d.closed_days "
             "FROM centers c LEFT JOIN service_shelter_detail d "
             "ON c.care_reg_no = d.care_reg_no "
             "AND c.care_address = d.care_address "
+            f"{shelter_fallback_join('c')} "
             "ORDER BY c.protected DESC, c.care_name"
         )
 

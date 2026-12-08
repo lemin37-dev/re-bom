@@ -320,3 +320,303 @@ def test_animal_shelter_coordinates(client):
     assert shelter["lat"] is None
     assert shelter["lng"] is None
     assert shelter["coordinateStatus"] is None
+
+@pytest.mark.parametrize(
+    "scenario,expected",
+    [
+        ("exact_identity", True),
+        ("phone_only", False),
+        ("multiple_candidates", False),
+        ("inconsistent_notice", False),
+        ("invalid_coordinate", False),
+        ("existing_id", False),
+        ("phone_format", True),
+        ("missing_phone", False),
+    ],
+)
+def test_shelter_coordinate_fallback(client, scenario, expected):
+    with psycopg.connect(DSN, autocommit=True) as c:
+        for migration in (
+            "013_service_shelter_detail.sql",
+            "016_service_shelter_gold.sql",
+        ):
+            c.execute(
+                (MIGRATIONS / migration).read_text(
+                    encoding="utf-8"
+                )
+            )
+
+        c.execute("""
+            INSERT INTO service_shelter_detail (
+                care_reg_no, care_name, care_address, care_tel,
+                latitude, longitude, coordinate_status,
+                content_hash, silver_snapshot_id,
+                gold_snapshot_id, policy_version, map_displayable,
+                weekday_open_time
+            )
+            SELECT '999', care_name, care_address, care_tel,
+                   37.5, 127.1, 'range_valid',
+                   repeat('a', 64), 123,
+                   456, 'test-v1', true, '09:00'
+            FROM service_notice WHERE desertion_no = '1001'
+        """)
+
+        if scenario == "phone_only":
+            c.execute("""
+                UPDATE service_shelter_detail
+                SET care_name = 'Different',
+                    care_address = 'Different address'
+            """)
+        elif scenario == "multiple_candidates":
+            c.execute("""
+                INSERT INTO service_shelter_detail (
+                    care_reg_no, care_name, care_address, care_tel,
+                    latitude, longitude, coordinate_status,
+                    content_hash, silver_snapshot_id,
+                    gold_snapshot_id, policy_version, map_displayable
+                )
+                SELECT '998', care_name, care_address, care_tel,
+                       latitude, longitude, coordinate_status,
+                       content_hash, silver_snapshot_id,
+                       gold_snapshot_id, policy_version, map_displayable
+                FROM service_shelter_detail WHERE care_reg_no = '999'
+            """)
+        elif scenario == "inconsistent_notice":
+            c.execute("""
+                UPDATE service_notice
+                SET care_address = 'Different address'
+                WHERE desertion_no = '1003'
+            """)
+        elif scenario == "invalid_coordinate":
+            c.execute("""
+                UPDATE service_shelter_detail
+                SET latitude = NULL, longitude = NULL,
+                    coordinate_status = 'coordinate_conflict',
+                    map_displayable = false
+            """)
+        elif scenario == "existing_id":
+            c.execute("""
+                INSERT INTO service_shelter_detail (
+                    care_reg_no, care_address,
+                    coordinate_status,
+                    content_hash, silver_snapshot_id
+                )
+                VALUES (
+                    '311', 'Different address',
+                    'coordinate_conflict',
+                    repeat('b', 64), 123
+                )
+            """)
+        elif scenario == "phone_format":
+            c.execute("""
+                UPDATE service_shelter_detail SET care_tel = '02000'
+            """)
+        elif scenario == "missing_phone":
+            c.execute("""
+                UPDATE service_shelter_detail SET care_tel = ''
+            """)
+            c.execute("""
+                UPDATE service_notice SET care_tel = ''
+                WHERE care_reg_no = '311'
+            """)
+
+    detail = client.get("/animals/1001").json()["shelter"]
+
+    animals = client.get("/animals").json()["items"]
+    animal = next(
+        a["shelter"] for a in animals
+        if a["desertionNo"] == "1001"
+    )
+
+    shelters = client.get("/shelters").json()["items"]
+    center = next(s for s in shelters if s["regNo"] == "311")
+
+    for result in (detail, animal, center):
+        assert result["regNo"] == "311"
+        assert result["lat"] == (37.5 if expected else None)
+        assert result["lng"] == (127.1 if expected else None)
+        assert result.get("weekdayOpenTime") is None
+
+
+def test_shelter_recovery_end_to_end(client):
+    from rebom.storage.silver.shelter_detail_incremental import (
+        prepare_shelter_detail_delta,
+    )
+    from rebom.storage.gold.shelter_serving import (
+        transform_shelter,
+    )
+    from rebom.serving.sync.shelter_gold import (
+        sync_gold_shelters,
+    )
+
+    from psycopg.conninfo import conninfo_to_dict
+
+    info = conninfo_to_dict(DSN)
+    assert info.get("host") == "127.0.0.1"
+    assert info.get("port") == "15439"
+
+    with psycopg.connect(DSN, autocommit=True) as c:
+        for migration in (
+            "013_service_shelter_detail.sql",
+            "016_service_shelter_gold.sql",
+        ):
+            c.execute(
+                (MIGRATIONS / migration).read_text(
+                    encoding="utf-8"
+                )
+            )
+
+    with psycopg.connect(DSN) as c:
+        c.execute(
+            "UPDATE service_notice SET care_address = %s "
+            "WHERE care_reg_no = %s",
+            ("\uc11c\uc6b8\ud2b9\ubcc4\uc2dc \uc911\uad6c \uc138\uc885\ub300\ub85c 110", "311"),
+        )
+
+        name, address, tel = c.execute("""
+            SELECT care_name, care_address, care_tel
+            FROM service_notice
+            WHERE desertion_no = '1001'
+        """).fetchone()
+
+    rows = [
+        {
+            "care_reg_no": key,
+            "care_name": name,
+            "care_address": address,
+            "care_tel": tel,
+            "latitude": lat,
+            "longitude": 127.1,
+            "coordinate_status": "coordinate_conflict",
+        }
+        for key, lat in [
+            ("311", 37.5),
+            ("999", 37.53),
+        ]
+    ]
+
+    from rebom.storage.cleaning.shelter_coordinate_quality import (
+        clean_address,
+    )
+
+    query, reason = clean_address(address)
+    assert not reason
+
+    evidence = {
+        row["care_reg_no"]: {
+            "api_error": "",
+            "match_count": 1,
+            "address_check": "MATCH",
+            "query_address": query,
+            "latitude": row["latitude"],
+            "longitude": row["longitude"],
+            "kakao_latitude": 37.5,
+            "kakao_longitude": 127.1,
+        }
+        for row in rows
+    }
+
+    def sync(source, number, apply=True):
+        run_id = f"20261208T00000{number}-abcdef12"
+
+        gold = [
+            transform_shelter(row, 100 + number, run_id)
+            for row in source
+        ]
+
+        state = {
+            "silver_run_id": run_id,
+            "gold_run_id": run_id,
+            "silver_snapshot_id": 100 + number,
+            "gold_snapshot_id": 200 + number,
+        }
+
+        with psycopg.connect(DSN) as c:
+            return sync_gold_shelters(
+                c, gold, state, apply=apply
+            )
+
+    def db_state():
+        with psycopg.connect(DSN) as c:
+            return {
+                row[0]: tuple(row[1:])
+                for row in c.execute("""
+                    SELECT care_reg_no,
+                           coordinate_status,
+                           latitude,
+                           longitude,
+                           map_displayable
+                    FROM service_shelter_detail
+                """).fetchall()
+            }
+
+    def apply_delta(source, result):
+        state = {
+            row["care_reg_no"]: dict(row)
+            for row in source
+        }
+
+        for row in result["delta_rows"]:
+            state[row["care_reg_no"]] = row
+
+        return list(state.values())
+
+    def api_shelter():
+        response = client.get("/animals/1001")
+        assert response.status_code == 200
+        return response.json()["shelter"]
+
+    initial = sync(rows, 1)
+    assert initial["inserted"] == 2
+    assert initial["committed"] is True
+    assert db_state()["311"] == (
+        "coordinate_conflict", None, None, False
+    )
+    assert api_shelter()["lat"] is None
+
+    recovery = prepare_shelter_detail_delta(
+        [], rows, recovery_evidence=evidence
+    )
+
+    recovered = apply_delta(rows, recovery)
+
+    preview = sync(recovered, 2, apply=False)
+    assert preview["updated"] == 1
+    assert preview["committed"] is False
+    assert db_state()["311"][3] is False
+
+    applied = sync(recovered, 2)
+    assert applied["updated"] == 1
+    assert applied["stored_content_verified"] is True
+    assert applied["sync_state_verified"] is True
+
+    assert db_state()["311"] == (
+        "range_valid", 37.5, 127.1, True
+    )
+
+    assert db_state()["999"] == (
+        "coordinate_conflict", None, None, False
+    )
+
+    assert api_shelter()["lat"] == 37.5
+    assert api_shelter()["lng"] == 127.1
+
+    replay = sync(recovered, 2)
+    assert replay["updated"] == 0
+    assert replay["inserted"] == 0
+
+    revoked = prepare_shelter_detail_delta(
+        [], recovered
+    )
+
+    restored = apply_delta(recovered, revoked)
+
+    rollback = sync(restored, 3)
+    assert rollback["updated"] == 1
+
+    assert db_state()["311"] == (
+        "coordinate_conflict", None, None, False
+    )
+
+    assert api_shelter()["lat"] is None
+    assert api_shelter()["lng"] is None
