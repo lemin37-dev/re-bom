@@ -3,7 +3,10 @@ from rebom.storage.silver.shelter_detail_state import check_run_order, save_run_
 import boto3
 from contextlib import nullcontext
 import json
+import base64
+import os
 from pathlib import Path
+from datetime import datetime, timezone
 
 from rebom.ingestion.storage import S3Store
 from rebom.ingestion.shelter_environment import validate_shelter_environment
@@ -11,11 +14,57 @@ from rebom.storage.silver.shelter_detail_writer_lock import shelter_detail_write
 from rebom.storage.silver.aws_catalog import get_aws_catalog
 from rebom.storage.silver.environment_config import get_silver_environment
 from rebom.storage.silver.load_shelter_collection import prepare_shelter_details
-from rebom.storage.silver.shelter_detail_incremental import prepare_shelter_detail_delta
+from rebom.storage.silver.shelter_detail_incremental import (
+    prepare_approved_shelter_detail_delta,
+)
 from rebom.storage.silver.shelter_detail_apply import (
     validate_detail_table,
     apply_shelter_detail_delta,
 )
+
+
+def load_recovery_evidence(path):
+    if path is None:
+        return {}
+
+    data = json.loads(
+        Path(path).read_text(encoding="utf-8-sig")
+    )
+
+    if not isinstance(data, dict):
+        raise ValueError("INVALID_RECOVERY_EVIDENCE")
+
+    for key, record in data.items():
+        if not key or not isinstance(record, dict):
+            raise ValueError("INVALID_RECOVERY_RECORD")
+
+    return data
+
+
+def load_signed_recovery_evidence(
+    path, environment, public_key
+):
+    from rebom.storage.silver.shelter_recovery_signature import (
+        verify_signed_evidence,
+    )
+
+    if not public_key:
+        raise ValueError("RECOVERY_PUBLIC_KEY_MISSING")
+
+    envelope = json.loads(
+        Path(path).read_text(encoding="utf-8-sig")
+    )
+
+    key = base64.b64decode(
+        public_key, validate=True
+    )
+
+    if len(key) != 32:
+        raise ValueError("INVALID_RECOVERY_PUBLIC_KEY")
+
+    return verify_signed_evidence(
+        envelope, key, environment
+    )
 
 
 def main():
@@ -26,7 +75,33 @@ def main():
     parser.add_argument("--xcom-output", default=None)
     parser.add_argument("--environment", choices=["test", "prod"], default="test")
     parser.add_argument("--apply", action="store_true")
+    parser.add_argument("--recovery-evidence", default=None)
+    parser.add_argument("--signed-recovery-evidence", default=None)
     args = parser.parse_args()
+
+    if args.recovery_evidence and args.apply:
+        parser.error(
+            "Recovery evidence is currently dry-run only"
+        )
+
+    if args.recovery_evidence and args.signed_recovery_evidence:
+        parser.error("RECOVERY_EVIDENCE_SOURCE_CONFLICT")
+
+    if args.signed_recovery_evidence and args.apply:
+        parser.error(
+            "Signed recovery evidence is currently dry-run only"
+        )
+
+    if args.signed_recovery_evidence:
+        recovery_evidence = load_signed_recovery_evidence(
+            args.signed_recovery_evidence,
+            args.environment,
+            os.getenv("REBOM_SHELTER_RECOVERY_PUBLIC_KEY"),
+        )
+    else:
+        recovery_evidence = load_recovery_evidence(
+            args.recovery_evidence
+        )
 
     bucket, prefix = validate_shelter_environment(args.environment)
     config = get_silver_environment(args.environment)
@@ -107,9 +182,11 @@ def main():
 
         run_order = check_run_order(store, prepared["source_run_id"])
 
-        delta = prepare_shelter_detail_delta(
+        delta = prepare_approved_shelter_detail_delta(
             prepared["merged"],
             previous_rows,
+            recovery_evidence=recovery_evidence,
+            now=datetime.now(timezone.utc),
         )
 
         result = apply_shelter_detail_delta(
@@ -147,6 +224,8 @@ def main():
             "unchanged": len(delta["unchanged_keys"]),
             "deferred": len(delta["deferred_keys"]),
             "deleted": delta["deleted_count"],
+            "coordinate_recovery": delta["coordinate_recovery"],
+            "recovery_approval": delta["recovery_approval"],
             "write_result": result,
         }
 

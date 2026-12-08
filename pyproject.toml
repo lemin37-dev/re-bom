@@ -30,6 +30,7 @@ photos = [
     "Pillow>=10",
 ]
 storage = [
+    "cryptography>=44",
     "pyiceberg[glue,pyarrow]==0.12.0",
     "pyarrow==26.0.1",
     "boto3==1.43.71",
