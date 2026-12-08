@@ -13,6 +13,7 @@ import type { Animal } from '@/types/animal'
 import type { ChatMessage, ChatReply, ChatSuggestion } from '@/types/chat'
 import type { SearchSpecies } from '@/types/filters'
 import { ChatReplyView } from './ChatReplyView'
+import { useFloatingPanel, type Edge } from './useFloatingPanel'
 
 const MAX_MESSAGE = 300
 /** 품종 답 뒤의 '친구들 만나기'(search.breed.)·'비슷한 친구들 보기'(search.breedlike.) 카드 ID 접두어 (serving/chat/suggest.py) */
@@ -29,7 +30,9 @@ const BOTS: Record<SearchSpecies, { mascot: 'remeong' | 'bomnyang'; title: strin
     example: '예: 경기도에 있는 순한 아기 고양이 보여 줘',
     focusHint: '지금 열린 아이의 건강·성격·보호소를 물어볼 수 있어요.' },
 }
-const SPECIES: SearchSpecies[] = ['dog', 'cat']
+const SPECIES_NAME: Record<SearchSpecies, string> = { dog: '강아지', cat: '고양이' }
+/** 크기 바꾸는 손잡이: 네 변(얇은 띠)과 네 모서리 */
+const EDGES: Edge[] = ['n', 's', 'e', 'w', 'nw', 'ne', 'sw', 'se']
 const EMPTY: Record<SearchSpecies, ChatMessage[]> = { dog: [], cat: [] }
 
 /** 지금 왼쪽에 열린 공고 번호. 목록이면 null */
@@ -56,8 +59,12 @@ export function ChatDock({ sheet }: { sheet: boolean }) {
   const session = sessions[species]
   const messages = byTab[species]
   const bot = BOTS[species]
+  const other: SearchSpecies = species === 'dog' ? 'cat' : 'dog'
   const [draft, setDraft] = useState('')
   const [waiting, setWaiting] = useState(false)
+  // 웹 팝업은 머리를 끌어 옮기고 네 변·모서리로 크기를 바꾼다. 넓게 보기는 웹·앱 모두(앱 시트는 화면 전체 높이)
+  const panelRef = useRef<HTMLElement>(null)
+  const panel = useFloatingPanel(!sheet, panelRef)
   // state 는 다시 그린 뒤에야 바뀌어 같은 틱의 두 번째 입력(Enter 연타)을 못 막는다. 응답이 올 때까지 ref 로 막는다
   const sending = useRef(false)
   const logRef = useRef<HTMLDivElement>(null)
@@ -150,19 +157,31 @@ export function ChatDock({ sheet }: { sheet: boolean }) {
       <Icon name="chat" size={22} /><span>물어보기</span>
     </button>}
     {open && sheet && <div className="chat-backdrop" onClick={closePanel} aria-hidden="true" />}
-    {open && <section className={`chat-panel ${sheet ? 'sheet' : 'popup'}`} role="dialog" aria-modal={sheet} aria-labelledby="chat-panel-title"
-      onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); closePanel() } }}>
-      <header className="chat-header">
+    {open && <section ref={panelRef} style={panel.style} aria-labelledby="chat-panel-title"
+      className={`chat-panel ${sheet ? 'sheet' : 'popup'} ${panel.expanded ? 'expanded' : ''} ${panel.moving ? 'moving' : ''}`}
+      role="dialog" aria-modal={sheet || panel.expanded}
+      onKeyDown={e => {
+        if (e.key !== 'Escape') return
+        e.stopPropagation()
+        if (panel.expanded) panel.collapse() // 넓게 보기면 Esc 는 먼저 원래 크기로
+        else closePanel()
+      }}>
+      {panel.canMove && EDGES.map(c => <span key={c} className={`chat-resize ${c}`} onPointerDown={panel.startResize(c)} aria-hidden="true" />)}
+      <header className={`chat-header ${panel.canMove ? 'movable' : ''}`} onPointerDown={panel.startMove}
+        onDoubleClick={e => { if (!(e.target as HTMLElement).closest('button')) panel.toggleExpanded() }}>
         <span className={`chat-avatar ${bot.mascot}`}><MascotArt mascot={bot.mascot} pose="portrait" /></span>
         <div className="chat-title"><span className="eyebrow">대화로 찾기</span><h2 id="chat-panel-title">{bot.title}</h2></div>
+        {/* 축종 바꾸기: 지금이 아닌 쪽 얼굴을 보인다. 대화는 축종마다 따로 남고, 검색창 탭도 같이 바뀐다(switchTab) */}
+        <button type="button" className="chat-switch" onClick={() => switchTab(other)} disabled={waiting}
+          aria-label={`${SPECIES_NAME[other]} 대화로 바꾸기`} title={`${SPECIES_NAME[other]} 대화로 바꾸기`}>
+          <MascotArt mascot={BOTS[other].mascot} pose="portrait" className="chat-tab-face" />{SPECIES_NAME[other]}<Icon name="swap" size={14} />
+        </button>
+        <button type="button" className="icon-button" onClick={panel.toggleExpanded} aria-pressed={panel.expanded}
+          aria-label={panel.expanded ? '원래 크기로' : '넓게 보기'} title={panel.expanded ? '원래 크기로 (Esc)' : '넓게 보기'}>
+          <Icon name={panel.expanded ? 'shrink' : 'expand'} />
+        </button>
         <button type="button" className="icon-button" onClick={closePanel} aria-label="챗봇 닫기"><Icon name="close" /></button>
       </header>
-      <div className="chat-tabs" role="tablist" aria-label="축종 고르기">
-        {SPECIES.map(s => <button key={s} type="button" role="tab" aria-selected={s === species} disabled={waiting && s !== species}
-          className={s === species ? 'active' : ''} onClick={() => switchTab(s)}>
-          <MascotArt mascot={BOTS[s].mascot} pose="portrait" className="chat-tab-face" />{BOTS[s].tab}
-        </button>)}
-      </div>
       <div className="chat-log" ref={logRef} role="log" aria-live="polite" aria-busy={waiting}>
         {messages.length === 0 && <div className="chat-bot chat-hello">
           <p>{bot.hello}</p>

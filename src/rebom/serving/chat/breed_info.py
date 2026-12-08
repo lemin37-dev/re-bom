@@ -78,12 +78,13 @@ def similar_of(name: str) -> dict:
     return table()["breeds"][name].get("similar") or {}
 
 
-def with_particle(name: str) -> str:
-    """'요크셔 테리어와' / '진도견과'. 괄호 이름은 괄호 앞 마지막 한글로 받침을 본다."""
+def with_particle(name: str, pair: tuple[str, str] = ("과", "와")) -> str:
+    """'요크셔 테리어와' / '진도견과'. pair=(받침 있을 때, 없을 때), 예 ('을', '를') → '포메라니안을'.
+    괄호 이름은 괄호 앞 마지막 한글로 받침을 본다."""
     hangul = [c for c in name.split("(")[0] if "가" <= c <= "힣"]
     if not hangul:
-        return f"{name}와(과)"
-    return f"{name}{'과' if (ord(hangul[-1]) - 0xAC00) % 28 else '와'}"
+        return f"{name}{pair[1]}({pair[0]})"
+    return f"{name}{pair[0] if (ord(hangul[-1]) - 0xAC00) % 28 else pair[1]}"
 
 
 def names() -> tuple[str, ...]:

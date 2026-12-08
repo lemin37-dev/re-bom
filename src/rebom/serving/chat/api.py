@@ -6,7 +6,6 @@
 """
 from __future__ import annotations
 
-import json
 import logging
 import time
 from collections.abc import Callable
@@ -20,10 +19,10 @@ from rebom.common.config import DataMode
 from rebom.embedding.text_card import PHONE
 from rebom.serving import breeds
 from rebom.serving.chat import breed_info, suggest
-from rebom.serving.chat.answer import Answerer, Fallback, Sentence, failed
+from rebom.serving.chat.answer import Answer, Answerer, Fallback, Sentence, failed
 from rebom.serving.chat.evidence import (
-    AI_PHOTO, SIZE, Evidence, EvidenceSet, Label, ai_notes, animal_evidence, card_prefix, match_evidence,
-    rank_evidence,
+    AI_PHOTO, CARD_ID, NEUTER, SEX, SIZE, Evidence, EvidenceSet, Label, ai_notes, animal_evidence, asked_notes, card_prefix,
+    clean, match_evidence, rank_evidence,
 )
 from rebom.serving.chat.router import ChatRouter, Intent, Route, conditions_from
 from rebom.serving.chat.store import ChatNotReady, ChatStore, SessionNotFound, TurnRecord
@@ -51,6 +50,11 @@ FIXED: dict[str, str] = {
     "no_focus": "어느 아이인지 골라 주세요. 왼쪽에서 공고를 열거나 패널의 카드를 누르면 그 아이 공고로 답해 드려요.",
     "answer_error": "지금은 답을 만들지 못했어요. 잠시 뒤 다시 물어봐 주세요.",
     "search_kept": "공고에서 그 내용을 찾지 못해 검색 조건은 그대로 두었어요. 보호소에 확인해 보세요.",
+    # 필터 초기화만 한 턴. 패널을 처음 열 때의 인사·예시와 같은 말로 다시 묻는다(화면 ChatDock BOTS 와 맞춘다)
+    "reset_dog": "조건을 모두 지웠어요. 어떤 강아지를 찾고 있는지 말로 알려 주세요.",
+    "reset_cat": "조건을 모두 지웠어요. 어떤 고양이를 찾고 있는지 말로 알려 주세요.",
+    "reset_dog_example": "예: 얌전한 소형견 찾아줘 · 활발한 말티즈 찾아줘.",
+    "reset_cat_example": "예: 순한 아기 고양이 찾아줘",
     # 확인할 특성을 보여 준 카드의 공고에서 찾지 못했을 때. 목록은 그 말로 찾은 그대로 두고, 무엇을 뜻하는지 밝힌다
     "traits_unconfirmed": "{phrases} 같은 내용은 보여 드린 {n}마리 공고에서 찾지 못했어요. 목록은 공고 글이 그 말과 "
                           "비슷한 순서일 뿐이라 그런 아이라는 뜻은 아니에요. 보호소에 확인해 보세요.",
@@ -139,6 +143,7 @@ class Gathered:
     shelter: Shelter | None = None  # 근거 없음 문구에 넣을 보호소 (공고 하나를 볼 때만)
     fallback: Fallback | None = None
     breeds: tuple[str, ...] = ()  # breed 의도에서 답한 품종. '같은 품종 친구들 만나기' 카드를 만든다
+    found: Sentence | None = None  # 검색 턴의 찾은 수 문장. 답 문장이 하나도 남지 않으면 '공고에 없음' 대신 낸다
 
 
 def animal_query(cond: Conditions, tab: str | None) -> AnimalQuery:
@@ -169,11 +174,19 @@ def _with_text(ctx: Context, query: AnimalQuery) -> AnimalQuery:
         return query
 
 
-def applied_of(rw: Rewrite) -> str:
-    """답변 모델에 줄 '실제로 찾은 조건'. 빈 칸은 뺀다."""
-    cond = {k: list(v) if isinstance(v, tuple) else v for k, v in asdict(rw.conditions).items()
-            if v not in (None, (), [], "")}
-    return json.dumps({**cond, "rest_text": rw.rest_text}, ensure_ascii=False)
+def conditions_text(cond: Conditions) -> str:
+    """실제로 찾은 필터 조건을 사람이 읽는 말로 (예: '지역 서울, 품종 푸들 + 닮은 믹스견, 수컷'). 없으면 ''."""
+    parts = []
+    if cond.regions:
+        parts.append("지역 " + "·".join(cond.regions))
+    if cond.breeds:
+        parts.append("품종 " + "·".join(cond.breeds) + (" + 닮은 믹스견" if cond.breed_mode == "similar" else ""))
+    parts += [SIZE.get(cond.size or ""), SEX.get(cond.sex or ""), NEUTER.get(cond.neuter or "")]
+    if cond.colors:
+        parts.append("털색 " + "·".join(cond.colors))
+    if cond.tags:
+        parts.append("사진 태그 " + "·".join(tag_codes.get(c).label for c in cond.tags))
+    return ", ".join(p for p in parts if p)
 
 
 def same_filters(a: Rewrite, b: Rewrite, tab: str | None) -> bool:
@@ -181,18 +194,46 @@ def same_filters(a: Rewrite, b: Rewrite, tab: str | None) -> bool:
     return animal_query(a.conditions, tab) == animal_query(b.conditions, tab) and a.conditions.exclude == b.conditions.exclude
 
 
+def total_evidence(total: int, cond: Conditions, rest_text: str, by_vector: bool) -> tuple[Evidence, Sentence]:
+    """찾은 수 근거와, 답 문장이 하나도 남지 않았을 때 대신 낼 문장. 찾은 조건을 값에 함께 적는다.
+    남은 문장으로도 찾았으면 그 말은 조건이 아니라 공고 글 비슷함으로 고른 것이라고 적는다
+    ('순한' 조건에 맞는 51마리라고 말하면 51마리 모두 순하다는 뜻이 된다, 12-08)."""
+    applied = conditions_text(cond)
+    base = f"필터 조건({applied})에 맞는 보호 중인 아이" if applied else "보호 중인 아이"
+    # 부정(exclude)은 필터가 아니라 순위만 내린다. 필터 조건 괄호에 넣으면 "'피부병' 조건에 맞는 910마리"가 된다(12-08)
+    demoted = "·".join(f"'{w}'" for w in cond.exclude)
+    note = f" {demoted}이(가) 적힌 공고는 빼지 않고 뒤로 미룸." if demoted else ""
+    rest = rest_text.strip()
+    if not rest:
+        ev = Evidence("search.total", f"{base} {total}마리.{note}", "공고")
+        return ev, Sentence(f"{base} {total}마리를 찾았어요.", (ev.id,), "공고")
+    how = f"공고 글이 '{rest}'와(과) 가까운 순으로 고른" if by_vector else f"공고 글에 '{rest}' 낱말이 들어간"
+    ev = Evidence("search.total", f"{base} 중 {how} {total}마리. '{rest}'은(는) 필터 조건이 아니고, 모두 그런 아이라는 "
+                  f"뜻도 아님.{note}", "검색 유사도")
+    return ev, Sentence(f"{base} 중 {how} {total}마리를 찾았어요. 모두 '{rest}' 그대로인 아이라는 뜻은 아니에요.",
+                        (ev.id,), "검색 유사도")
+
+
 def gather_search(ctx: Context) -> Gathered:
-    page = ctx.repo.search(_with_text(ctx, animal_query(ctx.conditions, ctx.tab)))
+    query = _with_text(ctx, animal_query(ctx.conditions, ctx.tab))
+    page = ctx.repo.search(query)
     rows = page.rows[:CARD_LIMIT]
+    if query.similar:
+        # 닮은 믹스견도 함께 찾는 턴: 순종이 먼저 오면 더한 믹스견이 카드에 안 보인다(12-08). 카드는 닮은 믹스견부터,
+        # 남는 자리를 순종으로 채운다. 찾은 수·왼쪽 목록은 함께 찾은 전체 그대로다
+        mixes = ctx.repo.search(replace(query, breeds=())).rows[:CARD_LIMIT]
+        seen = {r["desertionNo"] for r in mixes}
+        rows = (mixes + [r for r in page.rows if r["desertionNo"] not in seen])[:CARD_LIMIT]
     nos = [r["desertionNo"] for r in rows]
     tag_rows = ctx.repo.tag_rows(nos)
-    ev: EvidenceSet = {"search.total": Evidence("search.total", f"조건에 맞는 보호 중인 아이 {page.total}마리", "공고")}
+    total, found = total_evidence(page.total, ctx.conditions, ctx.rest_text, query.vector is not None)
+    ev: EvidenceSet = {total.id: total}
     animals = []
     for i, raw in enumerate(rows, 1):
         tags = raw["_tags"] if "_tags" in raw else ctx.repo.tags_of(raw["desertionNo"])
         animals.append(to_summary(raw, tags))
         ev |= animal_evidence(to_detail(raw, tags), tag_rows.get(raw["desertionNo"], []), card_prefix(i), brief=True)
-    return Gathered(ev, tuple(animals))
+    return Gathered(ev, tuple(animals), found=found)
 
 
 def gather_explain(ctx: Context) -> Gathered:
@@ -264,7 +305,7 @@ def breed_like_route(name: str, repo: AnimalRepository) -> tuple[Route, Evidence
     if mixes:
         cond = Conditions(species="dog", breed=name, breeds=(name,), breed_mode="similar")
         basis = Evidence("similar.basis", f"기준: {name} 공고와, 사진을 보고 AI 가 {name}을(를) 닮았다고 본 보호 중인 "
-                         f"믹스견 {mixes}마리를 함께 찾음 (닮은 품종 판정: {tag_codes.BREED_CRITERION})", AI_PHOTO)
+                         f"믹스견 {mixes}마리를 함께 찾음. 카드는 닮은 믹스견을 먼저 보임 (닮은 품종 판정: {tag_codes.BREED_CRITERION})", AI_PHOTO)
         rest = ""
     else:
         sim = breed_info.similar_of(name)
@@ -280,6 +321,55 @@ def breed_like_route(name: str, repo: AnimalRepository) -> tuple[Route, Evidence
                          f"비슷한 아이를 찾음. 품종이 같거나 닮았다는 뜻은 아님 (출처 {sim.get('source', 'The Dog API')})",
                          "품종 자료", sim.get("source"), "https://thedogapi.com" if sim.get("source") == "The Dog API" else None)
     return Route("search", True, Rewrite(cond, rest, "suggestion"), "suggestion", None, None), {basis.id: basis}
+
+
+def cleared_only(route: Route) -> bool:
+    """필터 초기화만 한 말('조건 다 지워 줘', '처음부터 다시'): reset 이고 남은 조건·문장이 없다(축종은 탭이라 보지 않는다)."""
+    cond = replace(route.rewrite.conditions, species=None)
+    return route.reset and route.intent == "search" and cond == Conditions() and not route.rewrite.rest_text.strip()
+
+
+def cleared_answer(species: str | None) -> Answer:
+    """필터 초기화 턴의 답: 검색·카드 없이 처음 검색처럼 다시 묻는다. 답변 모델을 부르지 않는다."""
+    s = "cat" if species == "cat" else "dog"
+    return Answer((Sentence(FIXED[f"reset_{s}"], (), "공고"), Sentence(FIXED[f"reset_{s}_example"], (), "공고")),
+                  (), 0, None, None, None)
+
+
+def mix_count(names: tuple[str, ...], repo: AnimalRepository) -> int:
+    """사진으로 이 품종들을 닮았다고 본 보호 중인 믹스견 수(전국, 다른 조건 없이)."""
+    similar = repo.breed_counts("dog")[1]
+    return sum(similar.get(tag_codes.breed_code(n), 0) for n in names)
+
+
+def with_mix_card(cond: Conditions, tab: str | None, repo: AnimalRepository) -> suggest.Suggestion | None:
+    """품종만(exact)으로 찾은 강아지 턴의 '닮은 믹스견도 함께 보기'. 닮은 믹스견이 없거나 이미 함께 보면 None."""
+    if not cond.breeds or cond.breed_mode == "similar" or (cond.species or tab) != "dog":
+        return None
+    if not mix_count(cond.breeds, repo):
+        return None
+    return suggest.with_mix(breed_info.with_particle("·".join(cond.breeds), ("을", "를")))
+
+
+def with_mix_route(previous: Rewrite) -> tuple[Route, EvidenceSet]:
+    """'OO을 닮은 믹스견도 함께 보기' 카드: LLM 없이 지금 조건 그대로 닮은 믹스견만 더한다(순종은 그대로 남는다).
+    무엇을 더했는지를 근거(similar.basis)로 넣어, 답이 '닮은 믹스견도 함께 찾았다'고 말하게 한다."""
+    cond = replace(previous.conditions, breed_mode="similar")
+    names = "·".join(cond.breeds)
+    basis = Evidence("similar.basis", f"기준: 지금 조건 그대로 {names} 공고에, 사진을 보고 AI 가 {names}을(를) 닮았다고 본 "
+                     f"보호 중인 믹스견도 함께 찾음. 순종 {names}도 그대로 포함하고, 카드는 닮은 믹스견을 먼저 보임 "
+                     f"(닮은 품종 판정: {tag_codes.BREED_CRITERION})",
+                     AI_PHOTO)
+    return (Route("search", False, Rewrite(cond, previous.rest_text, "suggestion"), "suggestion", None, None),
+            {basis.id: basis})
+
+
+def answer_evidence(intent: Intent, rewrite: Rewrite, traits: tuple[str, ...], ev: EvidenceSet) -> EvidenceSet:
+    """답변 모델에 줄 근거. 조건만 말한 검색 턴('포메라니안')은 카드 근거(a1.…)를 빼고 찾은 수·기준만 준다.
+    카드마다 나이·성별·특징 글을 늘어놓으면 묻지 않은 말이 답을 채운다(12-08). 카드 값은 화면 카드가 보인다."""
+    if intent != "search" or rewrite.rest_text.strip() or traits:
+        return ev
+    return {k: e for k, e in ev.items() if not CARD_ID.match(k)}
 
 
 def trait_route(previous: Rewrite, trait: str, tag: str | None, tab: str | None) -> Route:
@@ -311,8 +401,8 @@ def breed_search_route(name: str) -> Route:
 
 
 def _put(ev: EvidenceSet, eid: str, value: str | None) -> None:
-    if value and value.strip():
-        ev[eid] = Evidence(eid, " ".join(value.split()), "공고")
+    if value and clean(value):
+        ev[eid] = Evidence(eid, value, "공고")  # Evidence 가 값을 다듬는다(clean)
 
 
 FLOWS: dict[Intent, Callable[[Context], Gathered]] = {
@@ -347,6 +437,8 @@ def fixed_sentences(reason: Fallback, gathered: Gathered, intent: Intent | None 
     if intent == "breed":
         return (Sentence(FIXED["breed_unknown"], (), "품종 자료"),)
     s = gathered.shelter
+    if gathered.found is not None:  # 검색 턴: 찾은 결과는 있다. '공고에 그 내용이 없어요'는 거짓이다(12-08 '푸들')
+        return (gathered.found,)
     if s is None or not s.name:
         return (Sentence("공고에 그 내용이 없어요. 보호소에 확인해 보세요.", (), "공고"),)
     where = f"{s.name}({s.tel})" if s.tel else s.name
@@ -360,7 +452,7 @@ def previous_of(body: ChatIn, recent: list[TurnRecord], cat_breeds) -> Rewrite:
         c = body.conditions
         answer = {"species": c.species, "regions": c.regions, "sex": c.sex, "neuter": c.neuter, "size": c.size,
                   "breeds": c.breeds or ([c.breed] if c.breed else []), "breed_mode": c.breed_mode,
-                  "colors": c.colors, "tags": c.tags, "exclude": c.exclude, "rest_text": body.rest_text or ""}
+                  "colors": c.colors, "tags": c.tags, "exclude": c.exclude, "rest_text": clean(body.rest_text or "")}
         return replace(normalize(answer, cat_breeds, body.tab), source="previous")
     if recent:
         return Rewrite(conditions_from(recent[-1].conditions), recent[-1].rest_text, "previous")
@@ -370,7 +462,8 @@ def previous_of(body: ChatIn, recent: list[TurnRecord], cat_breeds) -> Rewrite:
 def run_turn(body: ChatIn, *, repo: AnimalRepository, store: ChatStore, router: ChatRouter, answerer: Answerer,
              embed_text: Callable | None) -> ChatOut:
     t0 = time.perf_counter()
-    message = PHONE.sub("[번호]", " ".join(body.message.split()))
+    # 전화번호를 가린 뒤 다듬는다(llm_io.clean: 특수 토큰 꼴 제거, < > → ‹ ›). 저장(user_text)도 이 값이다
+    message = clean(PHONE.sub("[번호]", " ".join(body.message.split())))
     focus = body.focus_desertion_no
     turn = store.open_session(body.session_id, body.entry, focus if body.entry == "detail" else None, body.tab) + 1
     recent = store.recent_turns(body.session_id, RECENT)
@@ -380,6 +473,7 @@ def run_turn(body: ChatIn, *, repo: AnimalRepository, store: ChatStore, router: 
 
     intent: Intent = "out_of_scope"
     basis: EvidenceSet = {}
+    cleared: Answer | None = None
     rewrite, gathered, route_failed, calls, traits, proxies = previous, Gathered(), False, [], (), ()
     if turn > TURN_LIMIT:
         ans = failed("turn_limit")
@@ -389,6 +483,8 @@ def run_turn(body: ChatIn, *, repo: AnimalRepository, store: ChatStore, router: 
         drop, proxy = suggest.drop_of(body.suggestion_id), suggest.proxy_of(body.suggestion_id)
         if friends:
             route = breed_search_route(friends)
+        elif body.suggestion_id == suggest.WITH_MIX and previous.conditions.breeds:
+            route, basis = with_mix_route(previous)
         elif drop or proxy:
             route = trait_route(previous, drop or proxy[1], proxy[0] if proxy else None, body.tab)
         elif like:
@@ -401,6 +497,8 @@ def run_turn(body: ChatIn, *, repo: AnimalRepository, store: ChatStore, router: 
         traits, proxies = route.traits, route.proxies
         if intent == "out_of_scope":
             ans = failed("out_of_scope")
+        elif cleared_only(route):  # 왼쪽 목록은 빈 조건으로 돌아가고, 챗봇은 아이 카드·선택 카드 없이 처음처럼 묻는다
+            ans = cleared = cleared_answer(rewrite.conditions.species or body.tab)
         else:
             ctx = Context(repo, embed_text, rewrite.conditions, rewrite.rest_text, body.tab, focus, prev_shown,
                           route.about_breeds)
@@ -408,16 +506,19 @@ def run_turn(body: ChatIn, *, repo: AnimalRepository, store: ChatStore, router: 
             if basis and not gathered.fallback:  # '비슷한 친구들' 기준을 근거 맨 앞에
                 gathered = replace(gathered, evidence={**basis, **gathered.evidence})
             ans = failed(gathered.fallback) if gathered.fallback else answerer.answer(
-                intent, message, gathered.evidence, applied_of(rewrite) if intent == "search" else "", traits)
+                intent, message, answer_evidence(intent, rewrite, traits, gathered.evidence), traits)
             calls += [ans.llm] if ans.llm else []
 
     # 답은 근거 없음인데 목록만 소리 없이 바뀌면 둘이 어긋난다(12-04). 그래서 필터가 그대로인 턴은 직전 목록을 둔다.
     # 필터 조건이 바뀐 턴('서울로')과 확인할 특성이 있는 턴은 바꾼 목록을 두고, 특성은 아래 문장으로 무엇인지 밝힌다
-    kept = (intent == "search" and ans.fallback == "no_evidence" and not traits
+    # 남은 문장 없이 조건만 같은 턴('푸들'을 다시 보냄)은 물은 내용이 없으니 '그 내용을 찾지 못했다'가 아니라 찾은 수를 말한다
+    kept = (intent == "search" and ans.fallback == "no_evidence" and not traits and rewrite.rest_text.strip() != ""
             and same_filters(rewrite, previous, body.tab))
     if kept:
         rewrite, gathered = previous, Gathered()
-    notes = ai_notes(gathered.evidence)
+    # 공고 하나(notice·breed)는 그 아이의 판단 값을 다 보이고, 여러 마리(search·explain)는 사용자가 찾은 것만 보인다
+    many = intent in ("search", "explain")
+    notes = ai_notes(gathered.evidence, asked_notes(rewrite.conditions, rewrite.rest_text, proxies) if many else None)
     shown = tuple(a.desertion_no for a in gathered.animals)
     unconfirmed = tuple(t for t in traits if t not in ans.traits) if intent == "search" and shown else ()
     if kept:
@@ -439,8 +540,16 @@ def run_turn(body: ChatIn, *, repo: AnimalRepository, store: ChatStore, router: 
         breed_cards = tuple(c for n in gathered.breeds
                             for c in (suggest.breed_friends(n), suggest.breed_like(n, breed_info.with_particle(n))))
         picks = (*breed_cards, *(p for p in picks if p.id != "breed.info"))[:suggest.MAX]
+    if intent == "search" and shown and rewrite.conditions.breeds and rewrite.conditions.breed_mode != "similar"             and ans.fallback != "turn_limit":
+        # 품종만으로 찾은 턴: '비슷한 아이 더 보기'는 무엇이 비슷한지 알 수 없어 빼고, 닮은 믹스견이 있으면
+        # 'OO을 닮은 믹스견도 함께 보기'를 늘 넣는다(모델이 고르지 않아도)
+        rest = tuple(p for p in picks if p.id != "search.similar")
+        mix = with_mix_card(rewrite.conditions, body.tab, repo)
+        picks = (*rest[:suggest.MAX - 1], mix) if mix else rest
     if unconfirmed and ans.fallback != "turn_limit":  # 확인 못 한 특성: 비슷한 조건으로 바꾸기·빼고 찾기를 먼저
         picks = (*trait_cards(unconfirmed, proxies), *picks)[:suggest.MAX]
+    if cleared is not None:
+        picks = ()
     answer = [{"text": s.text, "evidence": list(s.evidence), "label": s.label} for s in sentences]
     store.save_turn(TurnRecord(
         session_id=body.session_id, turn_no=turn, user_text=message, suggestion_id=body.suggestion_id,
