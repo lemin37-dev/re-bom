@@ -280,3 +280,14 @@
 .directory-page .directory-list {
   padding-top: 0;
 }
+
+/* 검색 버튼(12-08, I2): 사이트 색에 맞춰 짙은 초록. 지도에서 고른 핀·선택 상태와 같은 색 */
+.directory-page .directory-search-button { flex-shrink: 0; padding: 10px 22px; border-radius: 8px; background: var(--color-forest); color: #fff; font-size: 14px; font-weight: 600; }
+.directory-page .directory-search-button:hover:not(:disabled) { background: #34452f; }
+.directory-page .directory-search-button:disabled { opacity: .5; }
+
+/* 휴대폰(12-08, I3): 검색 버튼을 줄여 안내 문구가 잘리지 않게, 지역 선택 두 칸은 같은 폭으로 한 줄 가득 */
+.mobile-app .directory-page .directory-search-button { padding: 10px 14px; }
+.mobile-app .directory-page .directory-filters { padding: 12px 0 0; }
+.mobile-app .directory-page .directory-filters > label { display: grid; grid-template-columns: auto 1fr 1fr; align-items: center; gap: 8px; width: 100%; }
+.mobile-app .directory-page .directory-filters select { width: 100%; min-width: 0; padding-left: 8px; padding-right: 4px; }

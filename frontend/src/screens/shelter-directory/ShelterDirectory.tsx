@@ -180,7 +180,7 @@ export function ShelterDirectory({ onFind, compact = false }: { onFind: (center:
                 setExpandedPlace(null)
                 setLimit(LIST_STEP)
               }}
-              placeholder={'\ubcf4\ud638\uc18c \uc774\ub984 \ub610\ub294 \uc8fc\uc18c \uac80\uc0c9'}
+              placeholder="이름이나 주소로 검색"
               aria-label={'\ubcf4\ud638\uc18c \uac80\uc0c9'}
 
             />
@@ -188,7 +188,7 @@ export function ShelterDirectory({ onFind, compact = false }: { onFind: (center:
               type="button"
               onClick={submitSearch}
               disabled={!filtered.length}
-              style={{ background: '#334155', color: '#fff', borderRadius: 8, padding: '10px 22px', fontSize: 14, fontWeight: 600, flexShrink: 0, opacity: filtered.length ? 1 : 0.5 }}
+              className="directory-search-button"
             >
               {'\uac80\uc0c9'}
             </button>
@@ -280,7 +280,7 @@ export function ShelterDirectory({ onFind, compact = false }: { onFind: (center:
                 setExpandedPlace(place.items.length > 1 ? [id] : null)
               }} me={me} focus={focus} resetVersion={resetVersion} height={compact ? 520 : 720} />
               {locating === 'denied' && <p className="locate-status">위치를 가져오지 못했어요. 브라우저의 위치 권한을 확인해 주세요. 지금은 {DEFAULT_BASE.label} 기준이에요.</p>}
-              {current && <div className="selected-center-info"><span className="soft-icon"><Icon name="pin" size={22} /></span><div><strong>{current.name}</strong><p>{current.addr}{away(current.regNo) && ` · ${away(current.regNo)}`}</p><small>{currentPoint?.precision === 'region' ? '지도 위치는 대략이에요 · ' : !currentPoint ? '지도에 위치가 없어요 · ' : ''}운영 시간은 보호소에 확인해 주세요</small></div><button className="icon-button" onClick={() => onFind(current)} disabled={!current.animalCount} aria-label={`${current.name}의 아이들 보기`}><Icon name="arrow" /></button></div>}
+              {current && <div className="selected-center-info"><span className="soft-icon"><Icon name="pin" size={22} /></span><div><strong>{current.name}</strong><p>{current.addr}{away(current.regNo) && ` · ${away(current.regNo)}`}</p><small>{currentPoint?.precision === 'region' ? '지도 위치는 대략이에요 · ' : !currentPoint ? '지도에 위치가 없어요 · ' : ''}운영 시간은 보호센터에 확인해 주세요</small></div><button className="icon-button" onClick={() => onFind(current)} disabled={!current.animalCount} aria-label={`${current.name}의 아이들 보기`}><Icon name="arrow" /></button></div>}
               {currentPlace && currentPlace.items.length > 1 && <div className="same-place"><span>같은 곳에 등록된 보호센터 {currentPlace.items.length}곳 · 시·군마다 따로 등록돼요</span>
                 {currentPlace.items.map(s => <button key={s.regNo} onClick={() => onFind(s)} disabled={!s.animalCount}>{s.name}<small>{s.animalCount}마리</small><Icon name="arrow" size={13} /></button>)}
               </div>}

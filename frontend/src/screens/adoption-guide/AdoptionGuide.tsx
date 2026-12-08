@@ -43,6 +43,9 @@ function GuideHeading({ eyebrow, title, text }: { eyebrow: string; title: string
   </>
 }
 
+/** 국가동물보호정보시스템 '입양 안내' 페이지 (12-08 확인, I8) */
+const ANIMAL_GO_KR_ADOPTION = 'https://www.animal.go.kr/front/community/show.do?boardId=contents&seq=53&menuNo=1000000058'
+
 /** /guide — 01 입양 절차 안내 (웹·앱 공통 본문) */
 export function AdoptionGuide() {
   const [checked, setChecked] = useState<string[]>([])
@@ -52,7 +55,7 @@ export function AdoptionGuide() {
       <SectionTitle number="01" title="입양 절차 안내" sub="각 단계를 눌러 준비할 일을 알아보세요." />
       <AdoptionStepper />
       <div className="guide-checklist" id="visit-checklist"><h3 className="tier-title"><span className="tier-dot sage" />방문 전 체크리스트</h3><Checklist checked={checked} onChange={setChecked} /></div>
-      <p className="reference-note">입양 절차와 약속할 것은 국가동물보호정보시스템의 ‘입양 안내’를 참고해 정리했어요. 자세한 내용은 국가동물보호정보시스템 누리집의 입양 안내에서 볼 수 있어요.</p>
+      <p className="reference-note">입양 절차와 약속할 것은 국가동물보호정보시스템의 ‘입양 안내’를 참고해 정리했어요. 자세한 내용은 <a href={ANIMAL_GO_KR_ADOPTION} target="_blank" rel="noopener noreferrer">국가동물보호정보시스템 ‘입양 안내’ (새 창)</a>에서 볼 수 있어요.</p>
     </section>
     <section className="guide-section"><SectionTitle title="자주 묻는 질문" /><FaqList /></section>
   </section>

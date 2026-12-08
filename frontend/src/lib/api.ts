@@ -250,7 +250,7 @@ export function toAnimal(a: ApiAnimal): Animal {
     happenPlace: a.happenPlace,
     noticeStart: a.noticeStart,
     noticeEnd: a.noticeEnd,
-    center: a.shelter.name || '보호소 미기재',
+    center: a.shelter.name || '보호센터 미기재',
     shelter: a.shelter,
     quote: a.specialMark || '',
     intro: a.intro || '',

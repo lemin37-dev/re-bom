@@ -62,7 +62,7 @@ export const adoptionFaqs: [question: string, answer: string][] = [
   ['입양비 지원은 어디서 받나요?', '보통 아이를 입양한 보호센터가 있는 시·군·구(또는 시·도)에서 신청해요. 사는 곳이 아니라 입양한 보호센터 기준인 경우가 많아요. ‘우리 지역 입양 혜택’ 페이지에서 지역을 찾아보고, 담당 부서에 조건을 확인해 주세요.'],
 ]
 
-export const visitChecklistItems = ['신분증', '주거 형태·반려동물 허용 여부 확인', '가족 동의', '이동장', '보호소 운영 시간 확인']
+export const visitChecklistItems = ['신분증', '주거 형태·반려동물 허용 여부 확인', '가족 동의', '이동장', '보호센터 운영 시간 확인']
 
 /** 운영팀이 확인한 입양 행사. 출처(어디서 확인했는지)와 확인일을 꼭 적습니다. 지금은 등록된 행사가 없습니다. */
 export type AdoptionEvent = { title: string; start: string; end: string; sido: string; sigungu: string | null; place: string; host: string; checkedFrom: string; checkedAt: string }

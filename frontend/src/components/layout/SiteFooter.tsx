@@ -10,7 +10,7 @@ export function SiteFooter({ onMascot }: { onMascot: () => void }) {
       <div className="footer-bottom">
         <p>데이터 출처: 농림축산식품부 국가동물보호정보시스템(공공데이터포털)</p>
         <p>공고 데이터는 매일 오전 03:00에 갱신됩니다.</p>
-        <p>공고 정보는 보호소 사정에 따라 바뀔 수 있어요. 방문 전 보호소에 꼭 확인하세요.</p>
+        <p>공고 정보는 보호센터 사정에 따라 바뀔 수 있어요. 방문 전 보호센터에 꼭 확인하세요.</p>
       </div>
     </div>
     <button className="mascot-footer-button" aria-haspopup="dialog" onClick={onMascot}><MascotArt mascot="remeong" /><MascotArt mascot="bomnyang" />리멍이와 봄냥이 이야기<Icon name="arrow" size={16} /></button>

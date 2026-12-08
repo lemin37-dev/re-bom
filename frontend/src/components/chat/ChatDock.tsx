@@ -24,11 +24,11 @@ const BOTS: Record<SearchSpecies, { mascot: 'remeong' | 'bomnyang'; title: strin
   dog: { mascot: 'remeong', title: '멍이에게 물어보기', tab: '강아지 · 멍이',
     hello: '어떤 강아지를 찾고 있는지 말로 알려 주세요. 조건이 바뀌면 왼쪽 목록도 같이 바뀌어요.',
     example: '예: 서울에 사는 얌전한 소형견 보여 줘 · 말티즈는 어떤 성격이야?',
-    focusHint: '지금 열린 아이의 건강·성격·보호소와 품종 정보도 물어볼 수 있어요.' },
+    focusHint: '지금 열린 아이의 건강·성격·보호센터와 품종 정보도 물어볼 수 있어요.' },
   cat: { mascot: 'bomnyang', title: '냥이에게 물어보기', tab: '고양이 · 냥이',
     hello: '어떤 고양이를 찾고 있는지 말로 알려 주세요. 조건이 바뀌면 왼쪽 목록도 같이 바뀌어요.',
     example: '예: 경기도에 있는 순한 아기 고양이 보여 줘',
-    focusHint: '지금 열린 아이의 건강·성격·보호소를 물어볼 수 있어요.' },
+    focusHint: '지금 열린 아이의 건강·성격·보호센터를 물어볼 수 있어요.' },
 }
 const SPECIES_NAME: Record<SearchSpecies, string> = { dog: '강아지', cat: '고양이' }
 /** 크기 바꾸는 손잡이: 네 변(얇은 띠)과 네 모서리 */

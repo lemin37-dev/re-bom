@@ -4,7 +4,7 @@ import { Icon } from '@/components/icons/Icon'
 import { cardMeta, isAvailable, statusLabel } from '@/lib/animal'
 import type { Animal } from '@/types/animal'
 
-const UNCONFIRMED = '보호소 확인 필요'
+const UNCONFIRMED = '보호센터 확인 필요'
 
 /** 사진 옆에 모아 둘 필수 정보 [이름, 값]. 값이 없으면 '보호소 확인 필요' 로 보여 줌 */
 function keyFacts(a: Animal): [string, string][] {
@@ -17,7 +17,7 @@ function keyFacts(a: Animal): [string, string][] {
     ['예방접종', a.vaccinationCheck || UNCONFIRMED],
     ['건강검진', a.healthCheck || UNCONFIRMED],
     ['발견 장소', a.happenPlace || UNCONFIRMED],
-    ['보호소', a.center],
+    ['보호센터', a.center],
     ['공고 번호', a.noticeNo || UNCONFIRMED],
   ]
 }
@@ -25,7 +25,7 @@ function keyFacts(a: Animal): [string, string][] {
 /** 앱 화면에서 나눠 보여 줄 묶음 [제목, 항목 이름] */
 const FACT_GROUPS: [string, string[]][] = [
   ['이 아이', ['성별', '출생 연도', '체중 · 크기', '털색', '중성화']],
-  ['보호 · 건강', ['예방접종', '건강검진', '발견 장소', '보호소', '공고 번호']],
+  ['보호 · 건강', ['예방접종', '건강검진', '발견 장소', '보호센터', '공고 번호']],
 ]
 
 function FactList({ facts }: { facts: [string, string][] }) {
@@ -49,7 +49,7 @@ export function ProfilePanel({ animal: a, compact, onContact, onChecklist }: { a
       <h2><Icon name="leaf" size={18} />왜 이 아이일까요?<span>매칭 {a.score}%</span></h2>
       {a.reasons?.map(([label, source]) => <div className="why-line" key={label}><span className={`why-dot ${source === '사진' ? 'peach' : source === '조건' ? 'sage' : 'green'}`} /><span>{label}</span><small>{source}</small></div>)}
     </div>}
-    {!compact && <div className="profile-actions"><button className="peach-button" onClick={onContact}>보호소에 문의하기<Icon name="arrow" size={18} /></button><button className="outline-button" onClick={onChecklist}><Icon name="check" size={16} />방문 전 체크리스트</button></div>}
-    <p className="reference-note">입양 가능 여부는 방문 전 보호소에 꼭 확인해 주세요.</p>
+    {!compact && <div className="profile-actions"><button className="peach-button" onClick={onContact}>보호센터에 문의하기<Icon name="arrow" size={18} /></button><button className="outline-button" onClick={onChecklist}><Icon name="check" size={16} />방문 전 체크리스트</button></div>}
+    <p className="reference-note">입양 가능 여부는 방문 전 보호센터에 꼭 확인해 주세요.</p>
   </div>
 }
