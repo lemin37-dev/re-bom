@@ -4,5 +4,5 @@
 .hidden-input { display: none; }
 .source { display: flex; align-items: center; gap: 4px; padding: 4px 8px; border-radius: 20px; font-size: 9px; font-weight: 650; }
 .source i,.reason-chip i { width: 4px; height: 4px; background: currentColor; border-radius: 50%; flex-shrink: 0; }
-.green { background: #e3ebdc; color: #5d7251; }.peach { background: #fce6d6; color: #d18b5e; }.sage { background: #edf0e2; color: #8d9b68; }.muted-source { opacity: .7; }
+.green { background: #e3ebdc; color: #5d7251; }.peach { background: #fce6d6; color: #d18b5e; }.sage { background: #edf0e2; color: #8d9b68; }
 .checkbox { width: 12px; height: 12px; border: 1px solid #9eaa89; border-radius: 3px; display: flex; align-items: center; justify-content: center; }

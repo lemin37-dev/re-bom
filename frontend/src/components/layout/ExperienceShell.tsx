@@ -25,7 +25,7 @@ export function ExperienceShell({ children }: { children: ReactNode }) {
   const pathname = usePathname()
   const { theme } = useMascot()
   const { mode } = useViewMode()
-  const { setSearched } = useSearch()
+  const { resetAll } = useSearch()
   const { scrollRef, setActionTarget, mascotOpen, setMascotOpen, navigate, backToResults } = useExperience()
   const isApp = mode === 'app'
   const detail = isAnimalDetail(pathname)
@@ -38,8 +38,8 @@ export function ExperienceShell({ children }: { children: ReactNode }) {
     <div className="experience-layout">
       <div className={isApp ? 'mobile-app' : 'web-experience'}>
         {isApp
-          ? <MobileHeader title={navTitle(activeHref)} detail={detail} onBack={backToResults} onHome={() => navigate(ROUTES.search)} themeControl={<ThemeToggle />} />
-          : <WebHeader activeHref={activeHref} onNavigate={navigate} onHome={() => { navigate(ROUTES.search); setSearched(false) }} themeControl={<ThemeToggle />} />}
+          ? <MobileHeader title={navTitle(activeHref)} detail={detail} onBack={backToResults} onHome={() => { resetAll(); navigate(ROUTES.search) }} themeControl={<ThemeToggle />} />
+          : <WebHeader activeHref={activeHref} onNavigate={navigate} onHome={() => { resetAll(); navigate(ROUTES.search) }} themeControl={<ThemeToggle />} />}
         <div className="experience-scroll" ref={scrollRef}>
           <main className="main">{children}</main>
           <SiteFooter onMascot={() => setMascotOpen(true)} />

@@ -52,3 +52,14 @@
 .species-tabs button.on { background: var(--color-forest); border-color: var(--color-forest); color: white; font-weight: 700; }
 .species-tabs.compact { margin-bottom: 12px; }
 .species-tabs.compact button { flex: 1; min-height: 40px; font-size: 14px; }
+/* 검색 결과 안내 한 줄·상태 표시 설명(12-08) */
+.result-note { margin: 0 0 10px; font-size: 12px; line-height: 1.7; color: var(--color-muted); }
+.status-legend { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 0 0 14px; font-size: 12px; line-height: 1.7; color: var(--color-muted); }
+.status-legend > span { display: inline-flex; align-items: center; gap: 6px; }
+.status-legend .status-badge { font-size: 11px; padding: 2px 8px; }
+.status-legend .status-badge.pending { padding: 1px 7px; }
+/* 카드가 링크(a)가 되면서 글자색·밑줄이 붙지 않게 */
+a.animal-card { display: block; }
+a.animal-card, a.mobile-pet-card { color: inherit; text-decoration: none; }
+/* 문장 검색 '더보기' 구간 카드 표시(12-08): 구분선 대신 사진 왼쪽 위에 작게 */
+.less-similar-badge { position: absolute; top: 12px; left: 12px; background: #ffffffe6; border: 1px solid #e2e4d8; border-radius: 20px; padding: 3px 9px; font-size: 11px; color: var(--color-muted); line-height: 1.6; }

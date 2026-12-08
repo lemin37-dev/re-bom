@@ -34,7 +34,7 @@ export function SearchCard() {
         <button className="add-filter" onClick={openFilters}><Icon name="plus" size={13} />조건 추가</button>
         {filtersChanged && <button className="reset-filters" onClick={resetFilters}><Icon name="close" size={12} />조건 초기화</button>}
       </div>
-      <div className="search-sources"><span>함께 검색 중</span><b className={`source green ${!query ? 'muted-source' : ''}`}><i />문장</b>{photo && <b className="source peach"><i />사진</b>}<b className="source sage"><i />조건</b>{tags.length > 0 && <b className="source sage"><i />태그</b>}</div>
+      {(query.trim() || photo || filtersChanged || tags.length > 0) && <div className="search-sources"><span>함께 검색 중</span>{query.trim() && <b className="source green"><i />문장</b>}{photo && <b className="source peach"><i />사진</b>}{filtersChanged && <b className="source sage"><i />조건</b>}{tags.length > 0 && <b className="source sage"><i />태그</b>}</div>}
     </div>
     <TagPicker />
   </section>

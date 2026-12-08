@@ -81,7 +81,7 @@ export function MascotDialog({ open, onClose }: { open: boolean; onClose: () => 
           ))}
         </div>
       </section>
-      <p className="mascot-theme-note"><Icon name="leaf" size={15} />상단 토글은 화면의 분위기만 바꿔요. 찾던 친구와 검색 조건은 그대로예요.</p>
+      <p className="mascot-theme-note"><Icon name="leaf" size={15} />상단 토글은 화면에 나오는 마스코트만 바꿔요. 찾던 친구와 검색 조건은 그대로예요.</p>
     </dialog>
   )
 }
