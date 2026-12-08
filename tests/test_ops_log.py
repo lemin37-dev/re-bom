@@ -352,6 +352,49 @@ def test_sync_ops_rows():
     assert sync_cli.ops_rows(dry, AT, result={}) == ([], [])
 
 
+def test_sync_ops_rows_finds_run_from_ref_without_publish_id():
+    """after_tagging 은 --publish-id 없이 돈다. 읽은 발행(Runner.ref)으로 키를 찾아야 rds_tag·rds_text_vector 가 남는다."""
+    sync_cli = pytest.importorskip("rebom.serving.sync.cli")
+
+    ref = {"silver_run_id": RUN, "publish_id": f"silver_{RUN}"}
+    for route, result in (("tag", {"publish_seq": 16, "gold_rows": 900, "tag": {"upserts": 10, "deletes": 2}}),
+                          ("text_vector", {"publish_seq": 16, "gold_rows": 800,
+                                           "text_vector": {"upserts": 5, "deletes": 0, "unchanged": 795}})):
+        args = sync_cli.build_parser().parse_args([route])
+        assert sync_cli.ops_rows(args, AT, result=result) == ([], [])  # 예전 동작: 키를 몰라 쓰지 않음
+        (stage,), _ = sync_cli.ops_rows(args, AT, result=result, ref=ref)
+        assert (stage["stage"], stage["bronze_run_id"], stage["publish_id"]) == (f"rds_{route}", RUN, f"silver_{RUN}")
+    # 결과 없이 실패해도 기록한다
+    args = sync_cli.build_parser().parse_args(["tag"])
+    (stage,), (fail,) = sync_cli.ops_rows(args, AT, exc=RuntimeError("photo_vector 를 먼저"), ref=ref)
+    assert (stage["status"], stage["input_count"], fail["reason_code"]) == ("failed", None, "sync_error")
+    # 활성 버전이 없어 건너뛴 text_vector 는 skipped
+    args = sync_cli.build_parser().parse_args(["text_vector"])
+    (stage,), _ = sync_cli.ops_rows(args, AT, result={"route": "text_vector", "skipped": "없음"}, ref=ref)
+    assert (stage["status"], stage["output_count"]) == ("skipped", None)
+
+
+def test_sync_ops_rows_fill_counts():
+    """화면의 '입력 → 출력' 칸. 예전에는 stats 에만 있고 input_count·output_count 가 비어 '—' 로 보였다."""
+    sync_cli = pytest.importorskip("rebom.serving.sync.cli")
+
+    notice = {"silver_run_id": RUN, "silver_rows": 25189,
+              "notice": {"upserts": 21296, "unchanged": 0, "closed_now": 442}}
+    args = sync_cli.build_parser().parse_args(["notice_status"])
+    (stage,), _ = sync_cli.ops_rows(args, AT, result=notice)
+    assert (stage["input_count"], stage["output_count"]) == (25189, 21296)
+
+    photo = {"publish_id": f"silver_{RUN}", "publish_seq": 16, "silver_photos": 48733,
+             "photo": {"upserts": 637, "deletes": 3, "unchanged": 44098, "no_notice": 3995},
+             "image_vector": {"version": "image_embedding@1", "gold_vectors": 558, "upserts": 637, "deletes": 1}}
+    args = sync_cli.build_parser().parse_args(["photo_vector"])
+    (stage,), _ = sync_cli.ops_rows(args, AT, result=photo)
+    assert (stage["input_count"], stage["output_count"]) == (48733, 640 + 638)
+    # 활성 image_embedding 이 없으면 image_vector 는 안내 문장 → 사진 칸만 센다
+    (stage,), _ = sync_cli.ops_rows(args, AT, result={**photo, "image_vector": "건너뜀"})
+    assert stage["output_count"] == 640
+
+
 def test_sync_silver_env_sets_paths_and_ops_env(monkeypatch):
     """--silver-env 가 Silver 경로·보호소 표의 기본값과 운영 기록 env 를 정한다 (12/1 prod 전환)."""
     sync_cli = pytest.importorskip("rebom.serving.sync.cli")

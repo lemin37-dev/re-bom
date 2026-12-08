@@ -76,6 +76,8 @@ class Runner:
         self.args = args
         self._s3 = self._catalog = None
         self._outer = False  # activate 안에서 경로를 돌릴 때: 커밋·되돌리기는 activate 의 트랜잭션이 정한다
+        # 이번 실행이 읽은 입력의 bronze_run_id·publish_id. 운영 기록 키로 쓴다(--publish-id 없이 돌거나 중간에 실패해도)
+        self.ref: dict[str, Any] = {}
 
     @property
     def s3(self):
@@ -118,7 +120,9 @@ class Runner:
         return {**qc, "changed": changed}
 
     def publication(self) -> dict[str, Any]:
-        return inputs.ready_publication(self.s3, self.args.bucket, self.args.publish_prefix, self.args.publish_id)
+        rec = inputs.ready_publication(self.s3, self.args.bucket, self.args.publish_prefix, self.args.publish_id)
+        self.ref = {"silver_run_id": rec.get("bronze_run_id"), "publish_id": rec.get("publish_id")}
+        return rec
 
     def transaction(self, conn, route: str, pos: db.Position, work,
                     active: dict[str, dict[str, Any]] | None = None) -> dict[str, Any]:
@@ -147,6 +151,7 @@ class Runner:
     def notice_status(self, conn) -> dict[str, Any]:
         a = self.args
         rec = inputs.notice_completion(self.s3, a.bucket, a.notice_completion_prefix, a.run_id)
+        self.ref = {"silver_run_id": rec["bronze_run_id"]}
         observed_at = _parse_time(rec["source_fetched_at"])
         silver = inputs.scan(self.catalog, rec["notice_table"], snapshot_id=rec["notice_snapshot_id"])
         shelters = inputs.shelters(self.catalog, a.shelter_table)
@@ -187,7 +192,8 @@ class Runner:
             pp = plan.plan_photos(photos, present, db.notice_numbers(c), db.existing_photos(c))
             db.delete_photos(c, pp.deletes)
             db.upsert_photos(c, pp.upserts, rec["publish_seq"])
-            out = {"publish_id": rec["publish_id"], "publish_seq": rec["publish_seq"], "photo": pp.stats}
+            out = {"publish_id": rec["publish_id"], "publish_seq": rec["publish_seq"], "silver_photos": len(photos),
+                   "photo": pp.stats}
             if vector is None:
                 out["image_vector"] = "active_version 에 image_embedding 이 없어 건너뜀"
                 return out
@@ -366,16 +372,40 @@ def progress(msg: str) -> None:
     print(f"[{time.time() - _T0:6.1f}s] {msg}", file=sys.stderr, flush=True)
 
 
+def _changed(stats: Any) -> int:
+    """plan 의 stats 에서 RDS 에 쓴 행 수 (넣기·바꾸기 + 지우기)."""
+    return int(stats.get("upserts", 0)) + int(stats.get("deletes", 0)) if isinstance(stats, dict) else 0
+
+
+def ops_counts(route: str, result: dict[str, Any]) -> tuple[int | None, int | None]:
+    """rds_<경로> 단계의 (input_count, output_count). input = 읽은 입력 행, output = RDS 에 쓴 행(바뀐 것만).
+    photo_vector 의 output 은 사진 칸과 사진 벡터를 더한 값이다. 결과에 없으면 None (화면은 '—')."""
+    if not result or "skipped" in result:
+        return None, None
+    if route == "notice_status":
+        return result.get("silver_rows"), _changed(result.get("notice"))
+    if route == "photo_vector":
+        return result.get("silver_photos"), _changed(result.get("photo")) + _changed(result.get("image_vector"))
+    if route == "tag":
+        return result.get("gold_rows"), _changed(result.get("tag"))
+    if route == "text_vector":
+        return result.get("gold_rows"), _changed(result.get("text_vector"))
+    return None, None
+
+
 def ops_rows(args: argparse.Namespace, started_at: str, result: dict[str, Any] | None = None,
-             exc: BaseException | None = None):
-    """운영 기록 줄 (rds_<경로> 단계 1줄 + 실패 0~1줄). bronze_run_id 를 모르면 쓰지 않는다. --dry-run 도 쓰지 않는다."""
+             exc: BaseException | None = None, ref: dict[str, Any] | None = None):
+    """운영 기록 줄 (rds_<경로> 단계 1줄 + 실패 0~1줄). bronze_run_id 를 모르면 쓰지 않는다. --dry-run 도 쓰지 않는다.
+    ref: Runner.ref (읽은 발행·완료 기록의 bronze_run_id·publish_id). --publish-id 없이 돈 after_tagging 의 tag·text_vector 나
+    결과 없이 실패한 실행도 이것으로 키를 찾는다(12/3 부터 rds_tag·rds_text_vector 기록이 빠졌던 원인)."""
     from rebom.common import ops_log
 
     if args.dry_run or args.route not in db.ROUTES:  # versions·activate 는 실행(run_id) 단계가 아니다
         return [], []
     result = result or {}
-    run_id = result.get("silver_run_id") or args.run_id
-    publish_id = result.get("publish_id") or args.publish_id
+    ref = ref or {}
+    run_id = result.get("silver_run_id") or ref.get("silver_run_id") or args.run_id
+    publish_id = result.get("publish_id") or ref.get("publish_id") or args.publish_id
     if not run_id and publish_id and publish_id.startswith("silver_"):
         run_id = publish_id[len("silver_"):]
     if not run_id:
@@ -383,7 +413,7 @@ def ops_rows(args: argparse.Namespace, started_at: str, result: dict[str, Any] |
     env, stage, at = os.environ.get("REBOM_OPS_ENV", args.silver_env), f"rds_{args.route}", ops_log.now()
     failures = []
     if exc is None:
-        status = "ok"
+        status = "skipped" if "skipped" in result else "ok"
     else:
         if isinstance(exc, db.StaleInput):
             status, reason, blocking = "warn", "stale_input", False
@@ -395,16 +425,18 @@ def ops_rows(args: argparse.Namespace, started_at: str, result: dict[str, Any] |
                                             message=f"{type(exc).__name__}: {exc}", blocking=blocking,
                                             publish_id=publish_id))
     stats = {k: v for k, v in result.items() if k not in ("route", "dry_run")}
+    input_count, output_count = ops_counts(args.route, result)
     stage_row = ops_log.stage_row(env, run_id, stage, status, started_at=started_at, finished_at=at,
-                                  publish_id=publish_id, failed_count=len(failures), stats=stats)
+                                  publish_id=publish_id, input_count=input_count, output_count=output_count,
+                                  failed_count=len(failures), stats=stats)
     return [stage_row], failures
 
 
-def _record_ops(args: argparse.Namespace, started_at: str, result=None, exc=None) -> None:
+def _record_ops(args: argparse.Namespace, started_at: str, result=None, exc=None, ref=None) -> None:
     from rebom.common import ops_log
 
     try:
-        stages, failures = ops_rows(args, started_at, result, exc)
+        stages, failures = ops_rows(args, started_at, result, exc, ref)
     except Exception as err:  # noqa: BLE001 - 운영 기록 실패로 동기화 결과를 바꾸지 않는다
         print(f"OPS_LOG_SKIPPED: {type(err).__name__}: {err}", file=sys.stderr)
         return
@@ -423,13 +455,13 @@ def main(argv: list[str] | None = None) -> int:
             result = getattr(runner, args.route)(conn)
     except db.StaleInput as exc:
         print(f"동기화 중단: {exc}", file=sys.stderr)
-        _record_ops(args, started_at, exc=exc)
+        _record_ops(args, started_at, exc=exc, ref=runner.ref)
         return 4
     except Exception as exc:
-        _record_ops(args, started_at, exc=exc)
+        _record_ops(args, started_at, exc=exc, ref=runner.ref)
         raise
     result["seconds"] = round(time.time() - t0, 1)
-    _record_ops(args, started_at, result=result)
+    _record_ops(args, started_at, result=result, ref=runner.ref)
     print(json.dumps(result, ensure_ascii=False, indent=2, default=str))
     return 0
 
