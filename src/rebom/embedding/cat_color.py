@@ -6,6 +6,11 @@
 예: '레몬색&흰색' → '치즈(노란색·흰색)', '검은색흰색황토색조합' → '삼색(검정·흰색·황토색)', '기타(검+흰)' → '검정·흰색'.
 
 추측하지 않는 것: 검정·흰색만으로 턱시도라 하지 않고, 회색 줄무늬만으로 고등어라 하지 않는다.
+
+색을 못 읽을 때 (12-08 사용자 결정):
+- '기타'·'혼합'·'믹스'·'기타(믹스)'처럼 보호소가 색을 뭉뚱그려 적은 말은 원문 그대로 털색으로 쓴다('기타()' → '기타').
+- '허피스감염'처럼 털색 칸에 색이 아닌 말(질병 등)이 들어간 경우는 털색이 없는 것으로 본다. 카드에도, 화면의
+  털색 칸·털색 계열 칩에도 내보내지 않는다(shows_color). 성격도 없으면 카드는 빈 글이고 글 벡터를 만들지 않는다.
 공고 원문은 403가지(줄임말 '검흰'·'갈흑백' 포함)라 문자열 표 대신 글자 규칙으로 읽는다.
 """
 from __future__ import annotations
@@ -97,9 +102,32 @@ def _derived_name(colors: list[str]) -> str | None:
     return None
 
 
+# 색을 뭉뚱그려 적은 말: 색은 아니지만 원문 그대로 털색으로 쓴다 (12-08)
+GENERIC = re.compile(r"(기타|혼합|믹스|기타\s*\(\s*(믹스|혼합)?\s*\))")
+
+
+def generic(raw: str | None) -> str | None:
+    """'기타(믹스)'·'기타'·'혼합' → 원문('기타()' 는 '기타'). 그 밖이면 None."""
+    s = re.sub(r"\s+", "", raw or "")
+    if not GENERIC.fullmatch(s):
+        return None
+    return "기타" if s == "기타()" else s
+
+
 def phrase(raw: str | None, pattern: str | None = None) -> str | None:
-    """카드 '털색' 줄에 쓸 말. 색도 무늬도 못 읽으면 None (그 줄을 뺀다).
-    예: '치즈(노란색·흰색)', '고등어(줄무늬)', '검정·흰색 얼룩', '삼색(검정·흰색·황토색)'."""
+    """카드 '털색' 줄에 쓸 말. 색도 무늬도 못 읽으면 '기타'·'혼합' 같은 원문, 그것도 아니면 None (그 줄을 뺀다).
+    예: '치즈(노란색·흰색)', '고등어(줄무늬)', '검정·흰색 얼룩', '삼색(검정·흰색·황토색)', '기타(믹스)'."""
+    return _phrase(raw, pattern) or generic(raw)
+
+
+def shows_color(raw: str | None, pattern: str | None = None) -> bool:
+    """화면에 털색 원문·털색 계열을 보여도 되는지. 비어 있으면 True(보일 것이 없다), 색이 아닌 말이면 False."""
+    if not (raw or "").strip():
+        return True
+    return phrase(raw, pattern) is not None
+
+
+def _phrase(raw: str | None, pattern: str | None = None) -> str | None:
     name, colors, patterns = parts(raw, pattern)
     if name == "삼색" and not colors:
         colors = ["검정", "흰색", "노란색"]

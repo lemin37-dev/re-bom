@@ -23,8 +23,11 @@ from rebom.embedding import card_llm, cat_card, cat_color
     ("검은색", None, "검정"),            # '검은'의 '은'을 은색으로 읽지 않는다
     ("호피무늬", "호피", "호피무늬"),
     ("크림색/암갈색 말단", None, "갈색·크림색 포인트"),
-    ("기타(믹스)", None, None),
-    ("기타()", None, None),
+    ("기타(믹스)", None, "기타(믹스)"),   # 뭉뚱그린 말은 원문 그대로 (12-08)
+    ("기타()", None, "기타"),
+    ("혼합", None, "혼합"),
+    ("허피스감염", None, None),          # 색이 아닌 말(질병)은 털색이 없는 것
+    ("", None, None),
 ])
 def test_color_phrase(raw, pattern, expected):
     assert cat_color.phrase(raw, pattern) == expected
@@ -54,8 +57,22 @@ def test_no_weight_or_age_in_card():
     assert cat_card.card_text(row, ["순함"], card_llm.EMPTY_OUTPUT) == "털색: 흰색. 성격: 순함."
 
 
-def test_unknown_color_and_no_personality_is_empty():
-    assert cat_card.card_text({"color_raw": "기타(믹스)"}, [], card_llm.EMPTY_OUTPUT) == ""
+def test_generic_color_kept_as_raw():
+    assert cat_card.card_text({"color_raw": "기타(믹스)"}, [], card_llm.EMPTY_OUTPUT) == "털색: 기타(믹스)."
+    assert cat_card.card_text({"color_raw": "기타()"}, ["순함"], card_llm.EMPTY_OUTPUT) == "털색: 기타. 성격: 순함."
+
+
+def test_not_a_color_and_no_personality_is_empty():
+    """털색 칸에 질병이 적힌 경우: 털색 줄 없음, 성격도 없으면 빈 카드(글 벡터 없음)."""
+    assert cat_card.card_text({"color_raw": "허피스감염"}, [], card_llm.EMPTY_OUTPUT) == ""
+    assert cat_card.card_text({"color_raw": "허피스감염"}, ["순함"], card_llm.EMPTY_OUTPUT) == "성격: 순함."
+
+
+@pytest.mark.parametrize("raw, shown", [
+    ("허피스감염", False), ("기타(믹스)", True), ("혼합", True), ("레몬색&흰색", True), (None, True), ("", True),
+])
+def test_shows_color(raw, shown):
+    assert cat_color.shows_color(raw) is shown
 
 
 def test_cat_prompt_is_separate_version():
@@ -126,3 +143,14 @@ def test_dedupe_same_meaning_as_tag():
 
 def test_golden_c1_has_dedupe_example():
     assert "털색: 흰색. 성격: 겁많음, 경계, 사람을 좋아함." in text_version.golden_cards("C1")
+
+
+def test_api_hides_non_color_for_cats_only():
+    """화면: 고양이 털색 칸의 질병 글은 털색·털색 계열로 보이지 않는다. 개와 정상 털색은 그대로."""
+    from rebom.serving.schemas import _color_fields
+    sick = {"upKindCd": "422400", "colorCd": "허피스감염", "_colorGroups": ["기타"]}
+    assert _color_fields(sick) == {"color": None, "color_groups": []}
+    mixed = {"upKindCd": "422400", "colorCd": "기타(믹스)", "_colorGroups": ["기타"]}
+    assert _color_fields(mixed) == {"color": "기타(믹스)", "color_groups": ["기타"]}
+    dog = {"upKindCd": "417000", "colorCd": "블랙탄", "_colorGroups": ["검정계열"]}
+    assert _color_fields(dog) == {"color": "블랙탄", "color_groups": ["검정계열"]}

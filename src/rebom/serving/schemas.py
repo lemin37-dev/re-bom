@@ -16,6 +16,7 @@ from rebom.storage.cleaning.region import normalize_sido
 from rebom.serving.derive import age_label, age_years, birth_year, sido, sigungu, size, weight_kg
 from rebom.serving.tags import TagMatch, chips
 from rebom.storage.cleaning.color import parse_color_tags
+from rebom.embedding.cat_color import shows_color
 
 PHOTO_KEYS = tuple(f"popfile{i}" for i in range(1, 9))
 
@@ -319,6 +320,15 @@ def shelter_of(raw: dict[str, Any]) -> Shelter:
     )
 
 
+def _color_fields(raw: dict[str, Any]) -> dict[str, Any]:
+    """털색 원문과 털색 계열. 고양이 털색 칸에 색이 아닌 말(예: '허피스감염')이 있으면 둘 다 비운다(12-08, cat_color.shows_color)."""
+    color = raw.get("colorCd")
+    if str(raw.get("upKindCd") or "") == "422400" and not shows_color(color):
+        return {"color": None, "color_groups": []}
+    groups = raw["_colorGroups"] if "_colorGroups" in raw else list(parse_color_tags(color)[0] or [])
+    return {"color": color, "color_groups": groups}
+
+
 def _summary_fields(raw: dict[str, Any], tags: Iterable[str] = (), today: date | None = None) -> dict[str, Any]:
     today = today or date.today()
     kg = raw["_weightKg"] if "_weightKg" in raw else weight_kg(raw.get("weight"), raw.get("upKindNm"))
@@ -331,8 +341,7 @@ def _summary_fields(raw: dict[str, Any], tags: Iterable[str] = (), today: date |
         "species": raw.get("upKindNm"),
         "species_code": raw.get("upKindCd"),
         "breed": _breed(raw),
-        "color": raw.get("colorCd"),
-        "color_groups": raw["_colorGroups"] if "_colorGroups" in raw else list(parse_color_tags(raw.get("colorCd"))[0] or []),
+        **_color_fields(raw),
         "sex": raw.get("sexCd"),
         "neutered": raw.get("neuterYn"),
         "age_text": raw.get("age"),
