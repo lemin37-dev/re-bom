@@ -19,7 +19,7 @@ from rebom.common.config import DataMode
 from rebom.embedding.text_card import PHONE
 from rebom.serving import breeds
 from rebom.serving.chat import breed_info, suggest
-from rebom.serving.chat.answer import Answerer, Fallback, Sentence, failed
+from rebom.serving.chat.answer import Answer, Answerer, Fallback, Sentence, failed
 from rebom.serving.chat.evidence import (
     AI_PHOTO, CARD_ID, NEUTER, SEX, SIZE, Evidence, EvidenceSet, Label, ai_notes, animal_evidence, asked_notes, card_prefix,
     match_evidence, rank_evidence,
@@ -50,6 +50,11 @@ FIXED: dict[str, str] = {
     "no_focus": "어느 아이인지 골라 주세요. 왼쪽에서 공고를 열거나 패널의 카드를 누르면 그 아이 공고로 답해 드려요.",
     "answer_error": "지금은 답을 만들지 못했어요. 잠시 뒤 다시 물어봐 주세요.",
     "search_kept": "공고에서 그 내용을 찾지 못해 검색 조건은 그대로 두었어요. 보호소에 확인해 보세요.",
+    # 필터 초기화만 한 턴. 패널을 처음 열 때의 인사·예시와 같은 말로 다시 묻는다(화면 ChatDock BOTS 와 맞춘다)
+    "reset_dog": "조건을 모두 지웠어요. 어떤 강아지를 찾고 있는지 말로 알려 주세요.",
+    "reset_cat": "조건을 모두 지웠어요. 어떤 고양이를 찾고 있는지 말로 알려 주세요.",
+    "reset_dog_example": "예: 얌전한 소형견 찾아줘 · 활발한 말티즈 찾아줘.",
+    "reset_cat_example": "예: 순한 아기 고양이 찾아줘",
     # 확인할 특성을 보여 준 카드의 공고에서 찾지 못했을 때. 목록은 그 말로 찾은 그대로 두고, 무엇을 뜻하는지 밝힌다
     "traits_unconfirmed": "{phrases} 같은 내용은 보여 드린 {n}마리 공고에서 찾지 못했어요. 목록은 공고 글이 그 말과 "
                           "비슷한 순서일 뿐이라 그런 아이라는 뜻은 아니에요. 보호소에 확인해 보세요.",
@@ -317,6 +322,19 @@ def breed_like_route(name: str, repo: AnimalRepository) -> tuple[Route, Evidence
     return Route("search", True, Rewrite(cond, rest, "suggestion"), "suggestion", None, None), {basis.id: basis}
 
 
+def cleared_only(route: Route) -> bool:
+    """필터 초기화만 한 말('조건 다 지워 줘', '처음부터 다시'): reset 이고 남은 조건·문장이 없다(축종은 탭이라 보지 않는다)."""
+    cond = replace(route.rewrite.conditions, species=None)
+    return route.reset and route.intent == "search" and cond == Conditions() and not route.rewrite.rest_text.strip()
+
+
+def cleared_answer(species: str | None) -> Answer:
+    """필터 초기화 턴의 답: 검색·카드 없이 처음 검색처럼 다시 묻는다. 답변 모델을 부르지 않는다."""
+    s = "cat" if species == "cat" else "dog"
+    return Answer((Sentence(FIXED[f"reset_{s}"], (), "공고"), Sentence(FIXED[f"reset_{s}_example"], (), "공고")),
+                  (), 0, None, None, None)
+
+
 def mix_count(names: tuple[str, ...], repo: AnimalRepository) -> int:
     """사진으로 이 품종들을 닮았다고 본 보호 중인 믹스견 수(전국, 다른 조건 없이)."""
     similar = repo.breed_counts("dog")[1]
@@ -453,6 +471,7 @@ def run_turn(body: ChatIn, *, repo: AnimalRepository, store: ChatStore, router: 
 
     intent: Intent = "out_of_scope"
     basis: EvidenceSet = {}
+    cleared: Answer | None = None
     rewrite, gathered, route_failed, calls, traits, proxies = previous, Gathered(), False, [], (), ()
     if turn > TURN_LIMIT:
         ans = failed("turn_limit")
@@ -476,6 +495,8 @@ def run_turn(body: ChatIn, *, repo: AnimalRepository, store: ChatStore, router: 
         traits, proxies = route.traits, route.proxies
         if intent == "out_of_scope":
             ans = failed("out_of_scope")
+        elif cleared_only(route):  # 왼쪽 목록은 빈 조건으로 돌아가고, 챗봇은 아이 카드·선택 카드 없이 처음처럼 묻는다
+            ans = cleared = cleared_answer(rewrite.conditions.species or body.tab)
         else:
             ctx = Context(repo, embed_text, rewrite.conditions, rewrite.rest_text, body.tab, focus, prev_shown,
                           route.about_breeds)
@@ -525,6 +546,8 @@ def run_turn(body: ChatIn, *, repo: AnimalRepository, store: ChatStore, router: 
         picks = (*rest[:suggest.MAX - 1], mix) if mix else rest
     if unconfirmed and ans.fallback != "turn_limit":  # 확인 못 한 특성: 비슷한 조건으로 바꾸기·빼고 찾기를 먼저
         picks = (*trait_cards(unconfirmed, proxies), *picks)[:suggest.MAX]
+    if cleared is not None:
+        picks = ()
     answer = [{"text": s.text, "evidence": list(s.evidence), "label": s.label} for s in sentences]
     store.save_turn(TurnRecord(
         session_id=body.session_id, turn_no=turn, user_text=message, suggestion_id=body.suggestion_id,

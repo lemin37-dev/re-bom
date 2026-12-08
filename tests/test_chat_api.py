@@ -400,3 +400,25 @@ def test_search_never_says_notice_lacks_it_when_answer_is_dropped(app):
     assert answer.evidence()["search.total"].startswith("필터 조건(품종 푸들 + 닮은 믹스견, 수컷)에 맞는 보호 중인 아이")
     assert len(out["sentences"]) == 1 and "없어요" not in out["sentences"][0]["text"]
     assert out["sentences"][0]["text"].endswith("마리를 찾았어요.") and out["sentences"][0]["evidence"] == ["search.total"]
+
+
+def test_filter_reset_asks_again_like_first_search_without_cards(app):
+    """'조건 다 지워 줘'처럼 필터 초기화만 한 턴: 아이 카드·선택 카드·답변 모델 없이 처음 검색처럼 다시 묻는다.
+    조건은 빈 값으로 돌아가 왼쪽 목록도 초기화되고, 턴 번호는 이어진다."""
+    route = RouteFake(route_answer(species="dog", regions=["서울"], breeds=["푸들"], breed_mode="exact"),
+                      route_answer(reset=True, species="dog"))
+    answer = AnswerFake()
+    client, sid = wire(app, route, answer), uuid.uuid4()
+    client.post("/chat", json=body(sid, "서울 푸들"))
+    out = client.post("/chat", json=body(sid, "조건 다 지워 줘")).json()
+    assert out["turn"] == 2 and out["intent"] == "search" and out["fallback"] is None
+    assert out["animals"] == [] and out["aiNotes"] == [] and out["suggestions"] == []
+    assert out["conditions"]["regions"] == [] and out["conditions"]["breeds"] == [] and out["restText"] == ""
+    assert [s["text"] for s in out["sentences"]] == [api.FIXED["reset_dog"], api.FIXED["reset_dog_example"]]
+    assert len(answer.requests) == 1  # 첫 턴만 답변 모델을 불렀다
+
+
+def test_reset_with_new_conditions_still_searches(app):
+    out = wire(app, RouteFake(route_answer(reset=True, species="dog", sex="M")), AnswerFake()).post(
+        "/chat", json=body(uuid.uuid4(), "다 지우고 수컷만")).json()
+    assert len(out["animals"]) == 5 and out["conditions"]["sex"] == "M"
