@@ -336,4 +336,4 @@ def test_wikidata_uses_only_fci_or_kennel_club_referenced_statements():
 
 
 def test_fixed_texts_do_not_name_dog_api():
-    assert "Dog API" not in api.FIXED["breed_unknown"]
+    assert "Dog API" not in api.FIXED["breed_unknown"] and "FCI" not in api.FIXED["breed_unknown"]  # 고양이에도 쓰는 문구
