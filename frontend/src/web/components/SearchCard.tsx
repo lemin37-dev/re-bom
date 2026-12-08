@@ -9,7 +9,7 @@ import { useSearch } from '@/providers/SearchProvider'
 
 /** 웹 검색 카드: 강아지·고양이 탭 · 문장 입력 · 사진 첨부 · 조건 칩 · 사진 태그 */
 export function SearchCard() {
-  const { query, setQuery, photo, setPhoto, filters, species, tags, openFilters, search, searching, filtersChanged, resetFilters } = useSearch()
+  const { query, setQuery, photo, setPhoto, filters, species, openFilters, search, searching, filtersChanged, resetFilters, appliedSources: used } = useSearch()
   const fileRef = useRef<HTMLInputElement>(null)
   const pickPhoto = () => fileRef.current?.click()
 
@@ -30,11 +30,13 @@ export function SearchCard() {
     </form>
     <div className="search-bottom">
       <div className="filter-chips">
-        {filterKeys[species].map(key => <button key={key} className="filter-chip" onClick={openFilters}><span>{filterLabels[key]}</span> {filterText(key, filters)}</button>)}
-        <button className="add-filter" onClick={openFilters}><Icon name="plus" size={13} />조건 추가</button>
+        {/* 전체 조건을 처음부터 보기(강조 없음). 칩은 그 조건 줄로 바로 엽니다(12-08) */}
+        <button className="filter-open" onClick={() => openFilters()}><Icon name="grid" size={13} />조건 찾아보기</button>
+        {filterKeys[species].map(key => <button key={key} className="filter-chip" onClick={() => openFilters(key)}><span>{filterLabels[key]}</span> {filterText(key, filters)}</button>)}
         {filtersChanged && <button className="reset-filters" onClick={resetFilters}><Icon name="close" size={12} />조건 초기화</button>}
       </div>
-      {(query.trim() || photo || filtersChanged || tags.length > 0) && <div className="search-sources"><span>함께 검색 중</span>{query.trim() && <b className="source green"><i />문장</b>}{photo && <b className="source peach"><i />사진</b>}{filtersChanged && <b className="source sage"><i />조건</b>}{tags.length > 0 && <b className="source sage"><i />태그</b>}</div>}
+      {/* 찾아보기·조건 적용으로 목록에 실제 반영된 것만 표시(12-08) */}
+      {(used.sentence || used.photo || used.filters || used.tags) && <div className="search-sources"><span>함께 검색 중</span>{used.sentence && <b className="source green"><i />문장</b>}{used.photo && <b className="source peach"><i />사진</b>}{used.filters && <b className="source sage"><i />조건</b>}{used.tags && <b className="source sage"><i />태그</b>}</div>}
     </div>
     <TagPicker />
   </section>

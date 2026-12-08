@@ -42,10 +42,10 @@ function matchesDistrict(s: ShelterSummary, token: string) {
   )
 }
 
-export function searchShelters(
-  shelters: ShelterSummary[],
+export function searchShelters<T extends ShelterSummary & { aliases?: string[] }>(
+  shelters: T[],
   keyword: string,
-): ShelterSummary[] {
+): T[] {
   const tokens = keyword.trim().split(/\s+/).filter(Boolean).map(normalize)
 
   if (!tokens.length) return shelters
@@ -68,7 +68,7 @@ export function searchShelters(
         return matchesRegion(s, token)
       }
 
-      const fields = [s.name, s.addr, s.sido, s.sigungu]
+      const fields = [s.name, s.addr, s.sido, s.sigungu, ...(s.aliases ?? [])]
 
       return fields.some(value =>
         normalize(value ?? '').includes(token)

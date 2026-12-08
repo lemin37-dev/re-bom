@@ -11,7 +11,7 @@ import type { Filters } from '@/types/filters'
 
 /** 생활 조건 선택 창. 웹은 가운데 모달, 앱은 바텀시트(sheet)로 표시됩니다. 적용 버튼 없이 닫아도(닫기·바깥 누르기·Esc) 고른 조건을 적용합니다. */
 export function FilterDialog({ sheet }: { sheet: boolean }) {
-  const { filters, species, filterOpen, closeFilters, applyFilters, photoCovers } = useSearch()
+  const { filters, species, filterOpen, filterFocus, closeFilters, applyFilters, photoCovers } = useSearch()
   // 사진으로 찾을 때 품종·털색은 사진이 대신 봅니다(12-01 결정). 그 칸은 고를 수 없고 보내지 않습니다
   const covered = (key: string) => photoCovers && (PHOTO_COVERED_FILTERS as readonly string[]).includes(key)
   const [draft, setDraft] = useState<Filters>(filters)
@@ -22,7 +22,14 @@ export function FilterDialog({ sheet }: { sheet: boolean }) {
     setWasOpen(filterOpen)
     if (filterOpen) setDraft(filters)
   }
-  useEffect(() => { if (filterOpen) dialogRef.current?.showModal(); else dialogRef.current?.close() }, [filterOpen])
+  useEffect(() => {
+    if (!filterOpen) { dialogRef.current?.close(); return }
+    dialogRef.current?.showModal()
+    // 조건 칩을 눌러 열었으면 그 조건 줄을 맨 위로 바로 보여 줍니다(12-08)
+    const target = filterFocus && dialogRef.current?.querySelector<HTMLElement>(`[data-filter="${filterFocus}"]`)
+    const body = dialogRef.current?.querySelector<HTMLElement>('.dialog-body')
+    if (body) body.scrollTop = target ? body.scrollTop + target.getBoundingClientRect().top - body.getBoundingClientRect().top : 0
+  }, [filterOpen, filterFocus])
   // 바꾼 것이 없으면 다시 찾지 않고 닫기만 합니다.
   const leave = () => { if (JSON.stringify(draft) !== JSON.stringify(filters)) applyFilters(draft); else closeFilters() }
 
@@ -31,7 +38,7 @@ export function FilterDialog({ sheet }: { sheet: boolean }) {
     {/* 본문만 스크롤하고 버튼 줄은 항상 아래에 따로 둡니다. 조건이 버튼 뒤로 가려지지 않게(12-07) */}
     <div className="dialog-body">
     <p className="dialog-description">꼭 필요한 조건만 골라도 괜찮아요.</p>
-    {filterKeys[species].map(key => <fieldset key={key} disabled={covered(key)}><legend>{filterLabels[key]}{covered(key) && <span className="dialog-description"> · 사진으로 찾는 동안은 사진이 대신 봐요</span>}</legend>{key === 'breed'
+    {filterKeys[species].map(key => <fieldset key={key} data-filter={key} className={filterFocus === key ? 'focused' : ''} disabled={covered(key)}><legend>{filterLabels[key]}{covered(key) && <span className="dialog-description"> · 사진으로 찾는 동안은 사진이 대신 봐요</span>}</legend>{key === 'breed'
       ? <BreedSelect species={species} breed={draft.breed} withSimilar={draft.withSimilar === 'Y'}
           onChange={(breed, withSimilar) => setDraft({ ...draft, breed, withSimilar: withSimilar ? 'Y' : '' })} />
       : key === 'region' ? <SidoSelect species={species} value={draft.region} onChange={region => setDraft({ ...draft, region })} />

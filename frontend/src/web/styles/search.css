@@ -22,7 +22,8 @@
 .filter-chip { background: #edf0e4; padding: 6px 11px; border-radius: 30px; font-size: 10px; white-space: nowrap; }
 .filter-chip>span { color: #969d89; margin-right: 3px; }
 .filter-chip:hover { background: #e1e7d4; }
-.add-filter { display: flex; align-items: center; gap: 2px; padding: 5px 10px; border: 1px dashed #d9ddce; border-radius: 30px; color: var(--color-muted); font-size: 10px; }
+.filter-open { display: flex; align-items: center; gap: 4px; padding: 6px 11px; border: 1px solid #d9ddce; border-radius: 30px; background: #fffffc; color: var(--color-forest); font-size: 10px; font-weight: 700; white-space: nowrap; }
+.filter-open:hover { background: #f4f6ee; }
 .reset-filters { display: flex; align-items: center; gap: 3px; padding: 5px 10px; border-radius: 30px; color: var(--color-peach-deep); font-size: 10px; }
 .reset-filters:hover { background: #fbefe6; }
 .search-sources { display: flex; gap: 6px; align-items: center; font-size: 9px; white-space: nowrap; }
