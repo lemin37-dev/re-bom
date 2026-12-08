@@ -12,7 +12,7 @@ from rebom.serving.chat.router import ChatRouter
 from rebom.serving.repository import TagRow
 from tests.test_chat_api import AnswerFake, RouteFake, app, body, route_answer, wire  # noqa: F401 (app fixture)
 
-SOURCES = {"FCI", "The Dog API", "국가유산청"}
+SOURCES = {"FCI", "국립축산과학원", "국가유산청", "Wikidata", "Re:봄 보호 공고"}
 
 
 def candidates() -> list[str]:
@@ -35,7 +35,7 @@ def test_table_covers_the_62_breeds_and_every_value_has_a_source():
 def test_english_values_come_as_korean_with_original_in_parentheses():
     import re
     for name, b in breed_info.table()["breeds"].items():
-        for key in ("temperament", "origin", "fci_group"):
+        for key in ("origin", "fci_group"):  # 번역한 칸. 국립축산과학원 해설 글은 한국어 원문 그대로
             f = b["fields"].get(key)
             if f:
                 assert not re.match(r"^[A-Za-z]", f["value"]), (name, key, f["value"])
@@ -66,8 +66,18 @@ def test_missing_fields_become_explicit_no_data_evidence():
     ev = breed_info.breed_evidence(name)
     value, label, source, url = ev["breedinfo.life_span"]
     assert value == f"{name} 대표 수명: {breed_info.MISSING}" and label == "품종 자료" and source is None
-    weight = ev["breedinfo.weight"]
-    assert weight[2] == "The Dog API" and "(출처 The Dog API)" in weight[0]
+    pom = breed_info.breed_evidence("포메라니안")
+    assert pom["breedinfo.weight"][0] == f"포메라니안 대표 몸무게: {breed_info.MISSING}"
+    notice = breed_info.breed_evidence("말티즈")["breedinfo.notice_weight"]
+    assert notice[2] == "Re:봄 보호 공고" and "품종 대표값 아님" in notice[0]
+    jindo = breed_info.breed_evidence("진도견")["breedinfo.weight"]
+    assert jindo[2] == "국립축산과학원" and "(출처 국립축산과학원)" in jindo[0]
+
+
+def test_no_dog_api_values_left():
+    """The Dog API 는 데이터 라이선스 조건(2026-09-20)으로 뺐다: 표·출처 어디에도 남지 않는다."""
+    text = resources.files("rebom.serving.chat").joinpath("data/breed_info.json").read_text(encoding="utf-8")
+    assert "Dog API" not in text and "thedogapi" not in text
 
 
 def test_mix_uses_resembled_breeds_and_says_it_is_ai_judgement():
@@ -85,14 +95,15 @@ def test_label_priority_puts_breed_data_after_ai():
 
 
 def test_verify_drops_breed_claims_without_evidence():
-    ev = {"breedinfo.weight": Evidence("breedinfo.weight", "말티즈 대표 몸무게: 1.8-3.2kg", "품종 자료", "The Dog API")}
-    kept, dropped = verify({"sentences": [{"text": "1.8~3.2kg 예요 (The Dog API).", "evidence": ["breedinfo.weight"]},
+    ev = {"breedinfo.weight": Evidence("breedinfo.weight", "진도견 대표 몸무게: 15~19kg(♀), 18~23kg(♂)", "품종 자료",
+                                       "국립축산과학원")}
+    kept, dropped = verify({"sentences": [{"text": "암컷 15~19kg이에요 (국립축산과학원).", "evidence": ["breedinfo.weight"]},
                                           {"text": "털이 잘 안 빠져요.", "evidence": []}]}, ev)
     assert [s.label for s in kept] == ["품종 자료"] and dropped == 1
 
 
 def test_answer_prompt_requires_sources_and_unknown():
-    assert "출처 이름(FCI, The Dog API, 국가유산청)" in SYSTEM and "알 수 없어요" in SYSTEM
+    assert "출처 이름(FCI, 국립축산과학원, 국가유산청, Wikidata, Re:봄 보호 공고)" in SYSTEM and "알 수 없어요" in SYSTEM
 
 
 def test_breed_question_by_name_returns_sources(app):  # noqa: F811
@@ -101,7 +112,8 @@ def test_breed_question_by_name_returns_sources(app):  # noqa: F811
     out = client.post("/chat", json=body(uuid.uuid4(), "말티즈는 어떤 성격이야?")).json()
     assert out["intent"] == "breed" and out["fallback"] is None and out["animals"] == []
     ev = answer.evidence()
-    assert ev["breedinfo.temperament"].startswith("말티즈 대표 기질: 장난기가 많음(Playful), 온화함(Gentle)")
+    assert ev["breedinfo.temperament"].startswith("말티즈 성격: 소형견중에서 훈련시키기 쉬운 개로서")
+    assert ev["breedinfo.temperament"].endswith("(출처 국립축산과학원)")
     assert "breedinfo.scope" in ev and "breedinfo.resembled" not in ev
     assert out["sentences"][0]["label"] == "품종 자료"
     assert out["references"] == [{"label": "FCI 65 MALTESE", "url": breed_info.table()["breeds"]["말티즈"]["fields"]
@@ -152,7 +164,7 @@ def test_router_keeps_about_breeds_only_for_breed_intent():
 def test_non_fci_breed_and_unlisted_questions_have_explicit_evidence():
     ev = breed_info.breed_evidence("핏불테리어")
     assert ev["breedinfo.fci_group"][0] == f"핏불테리어 FCI 분류: {breed_info.NOT_FCI}"
-    assert "breedinfo.other" in ev and "털 빠짐" in ev["breedinfo.other"][0]
+    assert "breedinfo.other" in ev and "질병" in ev["breedinfo.other"][0]
     assert "FCI 품종 목록에 없음" not in breed_info.breed_evidence("말티즈")["breedinfo.fci_group"][0]
 
 
@@ -239,12 +251,78 @@ def test_similar_without_mixes_uses_breed_size_and_temperament(app):  # noqa: F8
     assert c["breeds"] == [] and c["size"] == "small" and c["species"] == "dog"
     assert out["restText"] == " ".join(breed_info.similar_of("요크셔 테리어")["temperament"])
     basis = answer.evidence()["similar.basis"]
-    assert "닮았다는 뜻은 아님" in basis and "1.8~3.2kg" in basis
-    assert out["sentences"][0]["label"] == "품종 자료" and out["references"] == [{"label": "The Dog API", "url": "https://thedogapi.com"}]
+    kg = breed_info.similar_of("요크셔 테리어")["weight_kg"]
+    assert "닮았다는 뜻은 아님" in basis and f"{kg[0]:g}~{kg[1]:g}kg" in basis and "보호 공고" in basis
+    assert out["sentences"][0]["label"] == "품종 자료"
 
 
 def test_similar_size_is_left_out_when_breed_spans_sizes(app):  # noqa: F811
     app.state.repo.breed_counts = lambda species: ({}, {})
     out = wire(app, RouteFake(route_answer(intent="out_of_scope")), AnswerFake()).post("/chat", json=body(
-        uuid.uuid4(), "푸들과 비슷한 친구들", suggestionId="search.breedlike.푸들")).json()
+        uuid.uuid4(), "진도견과 비슷한 친구들", suggestionId="search.breedlike.진도견")).json()
     assert out["conditions"]["size"] is None and out["restText"]
+
+
+def test_temperament_words_skip_negation():
+    """'비슷한 친구들' 기질 단어: 고정 표에서만, 부정 구절은 빼고."""
+    import importlib.util
+    from pathlib import Path
+    spec = importlib.util.spec_from_file_location("bbi", Path(__file__).resolve().parents[1] / "scripts/chat/build_breed_info.py")
+    bbi = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(bbi)
+    assert bbi.temperament_words("우호적이어서 다른 개에게는 별로 경계심을 나타내지 않으나 영리하다.") == ["영리함", "사람을 잘 따름"]
+    assert bbi.temperament_words("별로 공격적이지 않고 훈련시키기 쉽다") == ["말을 잘 들음"]
+    assert bbi.temperament_words("후각과 청각이 예민하다") == []
+    assert bbi.nias_sections("원산지 : 프랑스\n성격 : 활발함\n이어지는 줄") == {"nias_origin": "프랑스", "temperament": "활발함 이어지는 줄"}
+
+
+def test_answer_prompt_allows_plain_wording_of_old_style_text_but_not_content():
+    """국립축산과학원 해설은 옛 문체: 말투는 풀어 쓰되 내용·숫자는 그대로 (12-08)."""
+    assert "말투만 바꾸고 내용은 바꾸지 않는다" in SYSTEM and "最古 → 가장 오래된" in SYSTEM
+    assert "숫자·단위·범위는 그대로" in SYSTEM
+
+
+def _builder():
+    import importlib.util
+    from pathlib import Path
+    spec = importlib.util.spec_from_file_location("bbi", Path(__file__).resolve().parents[1] / "scripts/chat/build_breed_info.py")
+    bbi = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(bbi)
+    return bbi
+
+
+def test_wikidata_values_keep_sex_range_units_and_single_value_note():
+    """Wikidata: 암수·최소/최대 한정어를 읽고, 인치·파운드는 바꾸고, 값 하나면 그렇다고 밝힌다 (12-08)."""
+    bbi = _builder()
+    kg, cm_, inch, lb = "Q11570", "Q174728", "Q218593", "Q100995"
+    row = lambda amount, unit, sex=None, part=None: {"pid": "P2067", "amount": str(amount), "unit": unit, "sex": sex, "part": part}
+    assert bbi.wikidata_value([row(15.5, kg, "female organism", bbi.WD_MIN), row(23, kg, "female organism", bbi.WD_MAX),
+                               row(20.5, kg, "male organism", bbi.WD_MIN), row(28, kg, "male organism", bbi.WD_MAX)]) \
+        == "암컷 15.5~23kg, 수컷 20.5~28kg"
+    assert bbi.wikidata_value([row(5, inch, None, bbi.WD_MIN), row(9, inch, None, bbi.WD_MAX)]) == "12.7~22.9cm"
+    assert bbi.wikidata_value([row(5, kg)]) == "약 5kg (범위 없이 한 값)"
+    assert bbi.wikidata_value([row(11.3, kg, None, bbi.WD_MAX)]) == "최대 11.3kg"
+    assert bbi.wikidata_value([row(10, lb)]) == "약 4.5kg (범위 없이 한 값)"
+    assert bbi.wikidata_value([row(3, kg), row(40, cm_)]) is None  # 단위가 섞이면 쓰지 않음
+
+
+def test_wikidata_fills_after_nias_and_skips_mixed_size_items():
+    t = breed_info.table()["breeds"]
+    assert t["진도견"]["fields"]["weight"]["source"] == "국립축산과학원"
+    assert t["시베리안 허스키"]["fields"]["weight"]["source"] == "Wikidata"
+    assert t["시베리안 허스키"]["fields"]["weight"]["url"].startswith("https://www.wikidata.org/wiki/Q")
+    assert "푸들" not in _builder().WIKIDATA_QID and "미텔 스피츠" not in _builder().WIKIDATA_QID
+
+
+def test_no_missing_temperament_when_heritage_text_answers_it():
+    ev = breed_info.breed_evidence("진도견")
+    assert "breedinfo.heritage_temperament" in ev and "breedinfo.temperament" not in ev
+
+
+def test_wikidata_uses_only_fci_or_kennel_club_referenced_statements():
+    """Wikidata 신뢰도(12-08): 참고 출처가 FCI 표준·영국 켄넬클럽인 진술만. AKC·블로그·출처 없음은 버린다."""
+    bbi = _builder()
+    assert bbi.trusted({"refs": ["http://www.fci.be/Nomenclature/Standards/065g09-en.pdf"]})
+    assert bbi.trusted({"refs": ["https://www.thekennelclub.org.uk/breed-standards/toy/maltese/"]})
+    assert not bbi.trusted({"refs": ["American Kennel Club dog breeds database"]})
+    assert not bbi.trusted({"refs": ["https://www.dogbible.com/x"]}) and not bbi.trusted({"refs": []})

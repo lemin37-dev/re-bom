@@ -1,32 +1,44 @@
 {
- "built":"2026-12-05",
+ "built":"2026-12-08",
  "sources":{
   "FCI":"FCI 품종 목록 (GitHub paiv/fci-breeds, MIT, 원 출처 fci.be)",
-  "The Dog API":"The Dog API /v1/breeds (api.thedogapi.com)",
-  "국가유산청":"국가유산청 국가유산 검색 공개 API (천연기념물)"
+  "국립축산과학원":"농촌진흥청 국립축산과학원 축종별 품종해설 정보(개), 공공데이터포털 15147272, 공공누리 제1유형(출처표시)",
+  "국가유산청":"국가유산청 국가유산 검색 공개 API (천연기념물)",
+  "Re:봄 보호 공고":"Re:봄 보호 공고(RDS service_notice) 성견·믹스 제외 몸무게 분포",
+  "Wikidata":"Wikidata (CC0) 몸무게 P2067·키 P2048·기대 수명 P2250 중 참고 출처가 FCI 품종 표준·영국 켄넬클럽인 진술만"
  },
  "breeds":{
   "푸들":{
    "fields":{
-    "weight":{
-     "value":"토이 푸들 1.8-2.7kg / 미니어처 푸들 4.5-6.8kg / 스탠다드 푸들 수컷 20-32kg, 암컷 18-27kg",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
-    },
-    "height":{
-     "value":"토이 푸들 20-25cm / 미니어처 푸들 25-38cm / 스탠다드 푸들 45-61cm",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
-    },
-    "life_span":{
-     "value":"토이 푸들 10-18년 / 미니어처 푸들 12-16년 / 스탠다드 푸들 10-18년",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
+    "history":{
+     "value":"오래된 워터 도그(Water dog)로부터 만들어 졌다고 하는 Poodle은 많은 개의 개량에 영향을 미친 개이다. 수중작업을 쉽게하기 위해서 털을 짜른다. 겨울은 심장을 지키는 의미에서 가슴의 털을 남기고 관절을 지키기 위해 또 자기 개성연출을 위해 행해지던 트리밍이 현재처럼 되고 말았다. 1950년대 콘티넨탈크립이라 하여 전반부는 사자처럼 풍부하게 털을 남기고 엉덩이 부분은 털을 제거하는 크립이 인기를 끌어 붐을 이루기도 했다.",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
     },
     "temperament":{
-     "value":"영리함(Intelligent), 주의 깊음(Alert), 자신감 있음(Confident), 장난기가 많음(Playful), 애정이 많음(Affectionate), 충성스러움(Loyal), 사교적임(Outgoing)",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
+     "value":"활동적이며 기민한 동작에 교육시키기 쉽고, 지적이며 주인에 잘 복종한다. 기억도 빠른 우수한 개.",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
+    },
+    "appearance":{
+     "value":"주둥이는 곧고 길며, 귀는 머리를 따라 내려온다. 높게 부착된 꼬리는 높게 서 있고 단미 시킨다.",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
+    },
+    "coat":{
+     "value":"모질(毛質)은 약간 거칠며 풍부하게 밀생되어 있다. 색은 흑, 백, 청색, 회색, 은색중에서 단색이다.",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
+    },
+    "care":{
+     "value":"이빨이 쉽게 빠지는 개도 있다. 어릴 때부터 정기적으로 이빨 체크를 실시해야 하며, 털 자람이 다른 품종에 비해 빠르다. 대화와 애정이 필요하다.",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
+    },
+    "purpose":{
+     "value":"비조수렵",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
     },
     "origin":{
      "value":"프랑스(FRANCE)",
@@ -42,47 +54,48 @@
      "value":"FCI 172 POODLE",
      "source":"FCI",
      "url":"https://www.fci.be/Nomenclature/Standards/172g09-en.pdf"
+    },
+    "notice_weight":{
+     "value":"성견 공고 376마리 중 10~90%가 3~7kg (가운데 값 4.5kg)",
+     "source":"Re:봄 보호 공고",
+     "url":null
     }
    },
    "similar":{
-    "size":null,
+    "size":"small",
     "weight_kg":[
-     1.8,
-     32.0
+     3.0,
+     7.0
     ],
     "temperament":[
      "영리함",
-     "주의 깊음",
-     "자신감 있음",
-     "장난기가 많음",
-     "애정이 많음",
-     "충성스러움",
-     "사교적임"
+     "말을 잘 들음",
+     "활발함"
     ],
-    "source":"The Dog API"
+    "source":"국립축산과학원 · Re:봄 보호 공고"
    }
   },
   "진도견":{
    "fields":{
+    "nias_summary":{
+     "value":"진도개는 진도지역에서 석기시대부터 사람들이 기르던 개의 후예가 진도라는 환경에 적응하여 이어온 토종개로 여러 가지 우수한 특성을 지니고 있다. 1938년 5월 '조선보물 고적명승 천연기념물 보존령'에 의거 천연기념물로 지정되었으며, 1962년 '문화재보호법'을 제정하면서 천연기념물 제53호로 지정되었다. 또한, 1967년 '한국진도개보호육성법'이 제정되어 국가 차원의 보호를 받고 있다. 중형종에 속하는 견종으로 주인에 대한 충성심, 뛰어난 사냥본능 및 운동능력을 지녔고, 외부에 대한 경계심이 강해 집을 지키는 개로 널리 이용되고 있다. 2005년 '영국켄넬클럽(KC)'과 '세계애견연맹(FCI)'에 정식 품종으로 등록되어 세계인들에게 사랑받고 있으며, 2019년도 현재 진도개 보호지구인 진도군에 약 11,000마리가 보호·육성되고 있다.",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
+    },
     "weight":{
-     "value":"수컷 18-23kg, 암컷 14-19kg",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
+     "value":"15~19kg(♀), 18~23kg(♂)",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
     },
     "height":{
-     "value":"수컷 50-56cm, 암컷 46-53cm",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
+     "value":"45~50cm(♀), 48~53cm(♂)",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
     },
-    "life_span":{
-     "value":"12-15년",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
-    },
-    "temperament":{
-     "value":"충성스러움(Loyal), 독립적임(Independent), 영리함(Intelligent), 주의 깊음(Alert), 용감함(Courageous), 보호 본능이 강함(Protective)",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
+    "coat":{
+     "value":"황색과 백색을 원칙으로 하며, 기타 다양한 모색(흑색, 네눈박이, 호피 등) / 이중모(짧은 밑털과 긴 윗털)",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
     },
     "origin":{
      "value":"전라남도 진도군 일대에서 옛날부터 길러 온 우리나라 특산 품종",
@@ -113,46 +126,58 @@
      "value":"대담하고 충직하며 영리함. 후각과 청각이 예민하고, 멀리 갔다가도 살던 곳으로 돌아오는 성질이 뛰어남",
      "source":"국가유산청",
      "url":"https://www.heritage.go.kr"
+    },
+    "notice_weight":{
+     "value":"성견 공고 373마리 중 10~90%가 5~22kg (가운데 값 15kg)",
+     "source":"Re:봄 보호 공고",
+     "url":null
     }
    },
    "similar":{
-    "size":"medium",
+    "size":null,
     "weight_kg":[
-     14.0,
-     23.0
+     5.0,
+     22.0
     ],
     "temperament":[
-     "충성스러움",
-     "독립적임",
      "영리함",
-     "주의 깊음",
-     "용감함",
-     "보호 본능이 강함"
+     "충성스러움",
+     "용감함"
     ],
-    "source":"The Dog API"
+    "source":"국립축산과학원 · Re:봄 보호 공고"
    }
   },
   "말티즈":{
    "fields":{
-    "weight":{
-     "value":"1.8-3.2kg",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
-    },
-    "height":{
-     "value":"18-23cm",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
-    },
-    "life_span":{
-     "value":"12-15년",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
+    "history":{
+     "value":"애완견으로서 세계 最古의 개이다. 페니키아인들과 같이 생활해 오든 Maltese는 그후에 로마나 그리스의 귀부인의 애완동물이 되었다. 또 BC 14세기 이집트에 이 개가 존재한 흔적이 있는가 하면 페니키아인들이 이집트로부터 데려갔다고 하는 설도 있다.",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
     },
     "temperament":{
-     "value":"장난기가 많음(Playful), 온화함(Gentle), 애정이 많음(Affectionate), 매력적임(Charming), 겁이 없음(Fearless), 주의 깊음(Alert), 적응력이 좋음(Adaptable)",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
+     "value":"소형견중에서 훈련시키기 쉬운 개로서, 별로 공격적이지 않고 가족을 즐겁게 하며 가족과의 외출을 좋아한다.",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
+    },
+    "appearance":{
+     "value":"늘어진 귀, 균형잡힌 몸매. 꼬리는 등으로 올려져 있다.",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
+    },
+    "coat":{
+     "value":"부드러운 실크 모양의 피모는 발 길이 보다 더 길 게 자란다. 색은 순백색이다.",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
+    },
+    "care":{
+     "value":"피모의 손질은 정성스럽게 손질해 줄 수 있는 사람.",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
+    },
+    "purpose":{
+     "value":"애완",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
     },
     "origin":{
      "value":"지중해 중부(CENTRAL MEDITERRANEAN BASIN)",
@@ -168,47 +193,69 @@
      "value":"FCI 65 MALTESE",
      "source":"FCI",
      "url":"https://www.fci.be/Nomenclature/Standards/065g09-en.pdf"
+    },
+    "weight":{
+     "value":"3~4kg",
+     "source":"Wikidata",
+     "url":"https://www.wikidata.org/wiki/Q38751"
+    },
+    "height":{
+     "value":"암컷 20~23cm, 수컷 21~25cm",
+     "source":"Wikidata",
+     "url":"https://www.wikidata.org/wiki/Q38751"
+    },
+    "notice_weight":{
+     "value":"성견 공고 220마리 중 10~90%가 2.5~5.3kg (가운데 값 4kg)",
+     "source":"Re:봄 보호 공고",
+     "url":null
     }
    },
    "similar":{
     "size":"small",
     "weight_kg":[
-     1.8,
-     3.2
+     2.5,
+     5.3
     ],
-    "temperament":[
-     "장난기가 많음",
-     "온화함",
-     "애정이 많음",
-     "매력적임",
-     "겁이 없음",
-     "주의 깊음",
-     "적응력이 좋음"
-    ],
-    "source":"The Dog API"
+    "temperament":[],
+    "source":"국립축산과학원 · Re:봄 보호 공고"
    }
   },
   "포메라니안":{
    "fields":{
-    "weight":{
-     "value":"1.4-3.2kg",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
+    "history":{
+     "value":"독일 원산인 개로서 오히려 영국에서 개량한 개이며 독일에서는 소형 스피츠(Spitz)로 부르고 있다. 빅토리아 여왕이 열심히 번식시킨 것이 널리 알려져 1890년 제1회 도그쇼-(영국에서 가장 큰 도그쇼-)에 나가므로 많은 사람들에게 인기를 얻게 되었다.",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
     },
-    "height":{
-     "value":"15-18cm",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
-    },
-    "life_span":{
-     "value":"12-16년",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
+    "name_origin":{
+     "value":"원산지 이름에 유래",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
     },
     "temperament":{
-     "value":"주의 깊음(Alert), 영리함(Intelligent), 장난기가 많음(Playful), 자신감 있음(Confident), 사교적임(Outgoing)",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
+     "value":"우호적이며 말을 잘 듣고 호기심이 왕성하며 적극적이고, 잘 짖는 개로서 지적이며 프라이드도 높다.",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
+    },
+    "appearance":{
+     "value":"작으며 直立한 귀, 아몬드형의 암색 눈 꼬리는 등으로 치켜올라 있다.",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
+    },
+    "coat":{
+     "value":"이중 털로 속털은 밀생하여 짧고 부드러우며, 겉털은 길고 광택이 있다. 모색은 갈색계통을 중심으로 크림색, 여우색 등이다.",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
+    },
+    "care":{
+     "value":"아름다운 개이므로 매일 브러싱이나 건강관리를 잘 해주어야 한다. 이 견종에 알맞는 사육주 : 가족 누군가가 늘 함께 있어 줄 수 있는 사람.",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
+    },
+    "purpose":{
+     "value":"애완",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
     },
     "origin":{
      "value":"독일(GERMANY)",
@@ -224,41 +271,30 @@
      "value":"FCI 97 GERMAN SPITZ",
      "source":"FCI",
      "url":"https://www.fci.be/Nomenclature/Standards/097g05-en.pdf"
+    },
+    "notice_weight":{
+     "value":"성견 공고 133마리 중 10~90%가 2.5~6kg (가운데 값 4kg)",
+     "source":"Re:봄 보호 공고",
+     "url":null
     }
    },
    "similar":{
     "size":"small",
     "weight_kg":[
-     1.4,
-     3.2
+     2.5,
+     6.0
     ],
     "temperament":[
-     "주의 깊음",
      "영리함",
-     "장난기가 많음",
-     "자신감 있음",
-     "사교적임"
+     "말을 잘 들음",
+     "사람을 잘 따름",
+     "호기심이 많음"
     ],
-    "source":"The Dog API"
+    "source":"국립축산과학원 · Re:봄 보호 공고"
    }
   },
   "비숑 프리제":{
    "fields":{
-    "weight":{
-     "value":"5-8kg",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
-    },
-    "height":{
-     "value":"24-29cm",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
-    },
-    "temperament":{
-     "value":"명랑함(Happy), 장난기가 많음(Playful), 애정이 많음(Affectionate), 영리함(Intelligent), 온화함(Gentle), 활력이 넘침(Energetic)",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
-    },
     "origin":{
      "value":"벨기에·프랑스(BELGIUM, FRANCE)",
      "source":"FCI",
@@ -273,46 +309,69 @@
      "value":"FCI 215 BICHON FRISE",
      "source":"FCI",
      "url":"https://www.fci.be/Nomenclature/Standards/215g09-en.pdf"
+    },
+    "weight":{
+     "value":"약 5kg (범위 없이 한 값)",
+     "source":"Wikidata",
+     "url":"https://www.wikidata.org/wiki/Q37600"
+    },
+    "height":{
+     "value":"25~29cm",
+     "source":"Wikidata",
+     "url":"https://www.wikidata.org/wiki/Q37600"
+    },
+    "notice_weight":{
+     "value":"성견 공고 76마리 중 10~90%가 3~7.6kg (가운데 값 5kg)",
+     "source":"Re:봄 보호 공고",
+     "url":null
     }
    },
    "similar":{
     "size":"small",
     "weight_kg":[
-     5.0,
-     8.0
+     3.0,
+     7.6
     ],
-    "temperament":[
-     "명랑함",
-     "장난기가 많음",
-     "애정이 많음",
-     "영리함",
-     "온화함",
-     "활력이 넘침"
-    ],
-    "source":"The Dog API"
+    "temperament":[],
+    "source":"Re:봄 보호 공고"
    }
   },
   "라브라도 리트리버":{
    "fields":{
-    "weight":{
-     "value":"수컷 29-36kg, 암컷 25-32kg",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
+    "history":{
+     "value":"캐나다 Labrador 반도 원산. 조렵견 이었으나 맹도견, 경찰견, 마약수사견, 산악구조견, 가정견, 전시견 등 폭 넓게 활약하는 우수한 견종. 16세기경에 북미대륙 연안에 출어중 북구나 영국배에 동승하여 Labrador 반도로 건너 온 개의 자손이었을 것으로 보인다. 어부가 바다에 던져 놓은 그물을 밖으로 끌어내거나, 그물속에 걸린 고기를 바다속으로 헤엄쳐 들어가 건져 내오는 일 등을 하고 있었다. 그 당시는 완고한 성격이었으나 19세기에 들어와 영국에 수입 개량 되어 현재와 같은 순종적이며 훈련시키기 쉬운 개가 되었다.",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
     },
-    "height":{
-     "value":"수컷 57-62cm, 암컷 55-60cm",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
-    },
-    "life_span":{
-     "value":"10-12년",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
+    "name_origin":{
+     "value":"Retriever란 물건을 가져오는 자를 의미 한다.",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
     },
     "temperament":{
-     "value":"친근함(Friendly), 사교적임(Outgoing), 활력이 넘침(Energetic), 영리함(Intelligent), 온화함(Gentle), 사람을 기쁘게 하려 함(Eager to please)",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
+     "value":"훈련을 잘 받고 반항심이나 공격성이 적은 사육이 쉬운 개. 어린이나 다른 동물 에게도 잘 대해 준다. 주인이 명령을 내리면 기쁘게 받아 들여 잘 처리해 내는 부지런한 개.",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
+    },
+    "appearance":{
+     "value":"늘어진 귀, 중량감 있는 체구.",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
+    },
+    "coat":{
+     "value":"단모로서 곧은 피모. 속털도 밀생해 있다. 모색은 검정색, 초코렛색, 여러 가지가 혼재된 노란색.",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
+    },
+    "care":{
+     "value":"환모기에는 브러싱을 잘 해주고 운동은 그냥 걷는 것만으로는 부족하며 공등을 던져 물어 오게 하는 등 운동부족에 주의. 이 견종에 알맞는 사육주 : 누구나 사육할 수 있으나 실내사육이 가능한 사람, 운동을 좋아하여 개와 함께 즐겁게 운동할 수 있는 사람.",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
+    },
+    "purpose":{
+     "value":"스포츠",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
     },
     "origin":{
      "value":"영국(GREAT BRITAIN)",
@@ -328,42 +387,30 @@
      "value":"FCI 122 LABRADOR RETRIEVER",
      "source":"FCI",
      "url":"https://www.fci.be/Nomenclature/Standards/122g08-en.pdf"
+    },
+    "height":{
+     "value":"암컷 54~56cm, 수컷 56~57cm",
+     "source":"Wikidata",
+     "url":"https://www.wikidata.org/wiki/Q38726"
+    },
+    "notice_weight":{
+     "value":"성견 공고 59마리 중 10~90%가 7~33.2kg (가운데 값 26kg)",
+     "source":"Re:봄 보호 공고",
+     "url":null
     }
    },
    "similar":{
-    "size":"large",
+    "size":null,
     "weight_kg":[
-     25.0,
-     36.0
+     7.0,
+     33.2
     ],
-    "temperament":[
-     "친근함",
-     "사교적임",
-     "활력이 넘침",
-     "영리함",
-     "온화함",
-     "사람을 기쁘게 하려 함"
-    ],
-    "source":"The Dog API"
+    "temperament":[],
+    "source":"국립축산과학원 · Re:봄 보호 공고"
    }
   },
   "시바":{
    "fields":{
-    "weight":{
-     "value":"수컷 8-11kg, 암컷 7-9kg",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
-    },
-    "height":{
-     "value":"수컷 37-42cm, 암컷 34-39cm",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
-    },
-    "temperament":{
-     "value":"주의 깊음(Alert), 자신감 있음(Confident), 영리함(Intelligent), 독립적임(Independent), 충성스러움(Loyal), 용감함(Courageous)",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
-    },
     "origin":{
      "value":"일본(JAPAN)",
      "source":"FCI",
@@ -378,41 +425,64 @@
      "value":"FCI 257 SHIBA",
      "source":"FCI",
      "url":"https://www.fci.be/Nomenclature/Standards/257g05-en.pdf"
+    },
+    "height":{
+     "value":"암컷 약 36.5cm, 수컷 약 39.5cm (범위 없이 한 값)",
+     "source":"Wikidata",
+     "url":"https://www.wikidata.org/wiki/Q39315"
+    },
+    "notice_weight":{
+     "value":"성견 공고 47마리 중 10~90%가 5.1~14.2kg (가운데 값 8.5kg)",
+     "source":"Re:봄 보호 공고",
+     "url":null
     }
    },
    "similar":{
     "size":null,
     "weight_kg":[
-     7.0,
-     11.0
+     5.1,
+     14.2
     ],
-    "temperament":[
-     "주의 깊음",
-     "자신감 있음",
-     "영리함",
-     "독립적임",
-     "충성스러움",
-     "용감함"
-    ],
-    "source":"The Dog API"
+    "temperament":[],
+    "source":"Re:봄 보호 공고"
    }
   },
   "치와와":{
    "fields":{
-    "weight":{
-     "value":"1-3kg",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
-    },
-    "height":{
-     "value":"13-20cm",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
+    "history":{
+     "value":"네덜란드 배를 비롯해 유럽 각국의 배들이 데리고 온 소형의 단모 Terrier종이 혼혈되어 만들어졌다고 한다. 세계에서 가장 작은 개이다.",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
     },
     "temperament":{
-     "value":"주의 깊음(Alert), 헌신적임(Devoted), 영리함(Intelligent), 자신감 있음(Confident), 용감함(Courageous), 활발함(Lively)",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
+     "value":"매우 활동적이며 自意識이 강하다. 호기심이 왕성하여 무서운줄 모른다.",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
+    },
+    "appearance":{
+     "value":"큰 눈과 크게 선 귀.",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
+    },
+    "name_origin":{
+     "value":"원산지인 멕시코 Chihuahua市.",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
+    },
+    "coat":{
+     "value":"매우 풍부한 털은 이중 구조. 오히려 거친 듯 하며 부드럽다. 모색은 다양.",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
+    },
+    "care":{
+     "value":"매일 브러싱이 필요함. 이 견종에 알맞는 사육주 : 이 견종을 사랑할 수 있는 사람.",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
+    },
+    "purpose":{
+     "value":"애완",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
     },
     "origin":{
      "value":"멕시코(MEXICO)",
@@ -428,47 +498,33 @@
      "value":"FCI 218 CHIHUAHUA",
      "source":"FCI",
      "url":"https://www.fci.be/Nomenclature/Standards/218g09-en.pdf"
+    },
+    "weight":{
+     "value":"1.5~2.5kg",
+     "source":"Wikidata",
+     "url":"https://www.wikidata.org/wiki/Q653"
+    },
+    "notice_weight":{
+     "value":"성견 공고 49마리 중 10~90%가 2.6~5.1kg (가운데 값 3.5kg)",
+     "source":"Re:봄 보호 공고",
+     "url":null
     }
    },
    "similar":{
     "size":"small",
     "weight_kg":[
-     1.0,
-     3.0
+     2.6,
+     5.1
     ],
     "temperament":[
-     "주의 깊음",
-     "헌신적임",
-     "영리함",
-     "자신감 있음",
-     "용감함",
-     "활발함"
+     "활발함",
+     "호기심이 많음"
     ],
-    "source":"The Dog API"
+    "source":"국립축산과학원 · Re:봄 보호 공고"
    }
   },
   "스피츠":{
    "fields":{
-    "weight":{
-     "value":"수컷 5-11kg, 암컷 4.5-9kg",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
-    },
-    "height":{
-     "value":"30-39cm",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
-    },
-    "life_span":{
-     "value":"12-16년",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
-    },
-    "temperament":{
-     "value":"영리함(Intelligent), 장난기가 많음(Playful), 주의 깊음(Alert), 충성스러움(Loyal), 애정이 많음(Affectionate), 친근함(Friendly)",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
-    },
     "origin":{
      "value":"일본(JAPAN)",
      "source":"FCI",
@@ -483,46 +539,54 @@
      "value":"FCI 262 JAPANESE SPITZ",
      "source":"FCI",
      "url":"https://www.fci.be/Nomenclature/Standards/262g05-en.pdf"
+    },
+    "height":{
+     "value":"30~38cm",
+     "source":"Wikidata",
+     "url":"https://www.wikidata.org/wiki/Q38126"
+    },
+    "notice_weight":{
+     "value":"성견 공고 41마리 중 10~90%가 5~9.4kg (가운데 값 7kg)",
+     "source":"Re:봄 보호 공고",
+     "url":null
     }
    },
    "similar":{
-    "size":null,
+    "size":"small",
     "weight_kg":[
-     4.5,
-     11.0
+     5.0,
+     9.4
     ],
-    "temperament":[
-     "영리함",
-     "장난기가 많음",
-     "주의 깊음",
-     "충성스러움",
-     "애정이 많음",
-     "친근함"
-    ],
-    "source":"The Dog API"
+    "temperament":[],
+    "source":"Re:봄 보호 공고"
    }
   },
   "프렌치 불독":{
    "fields":{
-    "weight":{
-     "value":"7-13kg",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
-    },
-    "height":{
-     "value":"28-33cm",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
-    },
-    "life_span":{
-     "value":"10-12년",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
+    "history":{
+     "value":"19세기 중엽에 소형 Bulldog에 pug와 Terrier를 교배하여 만들어 낸 품종으로, 상류계급 사람들에게 애완견으로서 사랑을 받아 왔다.",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
     },
     "temperament":{
-     "value":"애정이 많음(Affectionate), 장난기가 많음(Playful), 주의 깊음(Alert), 적응력이 좋음(Adaptable), 똑똑함(Smart)",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
+     "value":"영리하며, 원기가 넘치고 발랄한 성격이며, 외부인에게는 경계한다.",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
+    },
+    "appearance":{
+     "value":"큰 머리와 좁은 골반, 균형잡힌 몸매, 박쥐 귀, 찌그러진 코, 출산은 제왕절개에 의한 경우가 많다. 여름철 더위에 약하다.",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
+    },
+    "coat":{
+     "value":"단모로 광택이 있고 부드럽다. 색은 흑색, 흑백, 검정색과 갈색",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
+    },
+    "purpose":{
+     "value":"비조수렵",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
     },
     "origin":{
      "value":"프랑스(FRANCE)",
@@ -538,45 +602,67 @@
      "value":"FCI 101 FRENCH BULLDOG",
      "source":"FCI",
      "url":"https://www.fci.be/Nomenclature/Standards/101g09-en.pdf"
+    },
+    "weight":{
+     "value":"암컷 8~13kg, 수컷 9~14kg",
+     "source":"Wikidata",
+     "url":"https://www.wikidata.org/wiki/Q29149"
+    },
+    "height":{
+     "value":"암컷 24~32cm, 수컷 27~35cm",
+     "source":"Wikidata",
+     "url":"https://www.wikidata.org/wiki/Q29149"
+    },
+    "notice_weight":{
+     "value":"성견 공고 35마리 중 10~90%가 7~13.5kg (가운데 값 10.9kg)",
+     "source":"Re:봄 보호 공고",
+     "url":null
     }
    },
    "similar":{
     "size":null,
     "weight_kg":[
      7.0,
-     13.0
+     13.5
     ],
     "temperament":[
-     "애정이 많음",
-     "장난기가 많음",
-     "주의 깊음",
-     "적응력이 좋음",
-     "똑똑함"
+     "영리함",
+     "경계심이 있음"
     ],
-    "source":"The Dog API"
+    "source":"국립축산과학원 · Re:봄 보호 공고"
    }
   },
   "보더 콜리":{
    "fields":{
-    "weight":{
-     "value":"14-25kg",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
-    },
-    "height":{
-     "value":"수컷 48-56cm, 암컷 46-53cm",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
-    },
-    "life_span":{
-     "value":"12-15년",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
+    "history":{
+     "value":"잉글랜드와 스코틀랜드 국경지방의 오래된 목양견, 몸을 낮추어 엎드려서 양의 움직임에 따라 뒤쫓는 독특한 동작을 취한다. 실지로 작업능력이 높은 개. 영국이나 호주 등 양을 키우고 있는 나라에서는 없어서는 안될 노동력 있는 견종이다.",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
     },
     "temperament":{
-     "value":"영리함(Intelligent), 활력이 넘침(Energetic), 주의 깊음(Alert), 일에 집중함(Work-focused), 충성스러움(Loyal), 사람을 기쁘게 하려 함(Eager to please)",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
+     "value":"리더에 대한 종속성과 복종심이 강하며, 가족에게는 충실하지만 다른사람에게는 무관심. 자기 영역에 매우 집착하여 좋은 番犬이 된다. 기억력이 좋고, 훈련 시키기 좋은 지적인 개. 잘 움직이며 잘 논다.",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
+    },
+    "appearance":{
+     "value":"절반가량 선 귀와 곧은 근육질의 四肢, 깊은 가슴, 늘어진 꼬리.",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
+    },
+    "coat":{
+     "value":"부드럽고 약간 짧은 속털과 적당히 굵은 겉털로 되어 있고, 색은 흑, 백 또는 백과 갈색의 반점.",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
+    },
+    "care":{
+     "value":"운동량이 막대하고 노동의욕이 강한 개로서 집을 지키거나 물건을 운반 시키는 등 생활속에서 어떤 일을 시켜 주면 좋다. 이 견종에 알맞는 사육주 : 이 개의 리더가 될 수 있는 사람.",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
+    },
+    "purpose":{
+     "value":"목양",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
     },
     "origin":{
      "value":"영국(GREAT BRITAIN)",
@@ -592,46 +678,62 @@
      "value":"FCI 297 BORDER COLLIE",
      "source":"FCI",
      "url":"https://www.fci.be/Nomenclature/Standards/297g01-en.pdf"
+    },
+    "height":{
+     "value":"약 53cm (범위 없이 한 값)",
+     "source":"Wikidata",
+     "url":"https://www.wikidata.org/wiki/Q37710"
+    },
+    "notice_weight":{
+     "value":"성견 공고 37마리 중 10~90%가 8.7~25kg (가운데 값 17kg)",
+     "source":"Re:봄 보호 공고",
+     "url":null
     }
    },
    "similar":{
     "size":null,
     "weight_kg":[
-     14.0,
+     8.7,
      25.0
     ],
     "temperament":[
      "영리함",
-     "활력이 넘침",
-     "주의 깊음",
-     "일에 집중함",
-     "충성스러움",
-     "사람을 기쁘게 하려 함"
+     "말을 잘 들음"
     ],
-    "source":"The Dog API"
+    "source":"국립축산과학원 · Re:봄 보호 공고"
    }
   },
   "골든 리트리버":{
    "fields":{
-    "weight":{
-     "value":"수컷 29-34kg, 암컷 25-29kg",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
+    "history":{
+     "value":"19세기 말경에 스코들랜드의 도이 토마스경이 노란색의 Labrador Retriever와 지금은 멸종되어 버린 트위드 워터 스파니엘 등으로부터 장모의 금색 Retriever가 작출되었다. 이것이 Golden Retriever의 선조로 생각되고 있다.水陸兩用의 조렵견 (鳥獵犬)으로서 우수하며, 盲導犬으로서도 잘 알려져 있다. 또 公演犬으로서, 가정견으러서 우수한 개이며 세계적으로 많은 사랑을 받고 있다.",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
     },
-    "height":{
-     "value":"수컷 58-61cm, 암컷 55-57cm",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
-    },
-    "life_span":{
-     "value":"10-12년",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
+    "name_origin":{
+     "value":"피모색으로부터 이름이 붙여졌다.",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
     },
     "temperament":{
-     "value":"친근함(Friendly), 영리함(Intelligent), 헌신적임(Devoted), 자신감 있음(Confident), 충성스러움(Loyal), 사람을 기쁘게 하려 함(Eager to please)",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
+     "value":"어린이와 잘 놀며 불필요하게 짖지도 않는다. 머리가 좋고 훈련시키기도 좋다. 복종심이 강하며 주인의 명령에 잘 따른다. 공격성은 거의 없으므로 번견이나 경비견으로 알맞다.",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
+    },
+    "appearance":{
+     "value":"늘어진 귀, 아름다운 짙은 눈, 튼튼한 몸, 자연스럽게 뒤로 흘러 내린 꼬리",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
+    },
+    "coat":{
+     "value":"중등정도의 길고 아름다운 털, 조금 곱슬기가 있는 털이 사지와 가슴, 꼬리 아래 부분을 장식하고 있다. 모색은 짙은 것에서부터 엷은색까지 폭넓게 있다. 사육요점 : 말을 잘 걸어주고, 생활에 밀착시켜 사육한다. 매일의 브러싱(brushing)은 아름다움과 건강유지를 위해 중요하다. 이 견종에 알맞는 사육주 : 외향적이며 개와 같이 노는 것을 좋아하는 사람. 가족으로 맞아 들이는 사람.",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
+    },
+    "purpose":{
+     "value":"스포츠",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
     },
     "origin":{
      "value":"영국(GREAT BRITAIN)",
@@ -647,47 +749,32 @@
      "value":"FCI 111 GOLDEN RETRIEVER",
      "source":"FCI",
      "url":"https://www.fci.be/Nomenclature/Standards/111g08-en.pdf"
+    },
+    "height":{
+     "value":"암컷 51~56cm, 수컷 56~61cm",
+     "source":"Wikidata",
+     "url":"https://www.wikidata.org/wiki/Q38686"
+    },
+    "notice_weight":{
+     "value":"성견 공고 29마리 중 10~90%가 13.8~32.6kg (가운데 값 20kg)",
+     "source":"Re:봄 보호 공고",
+     "url":null
     }
    },
    "similar":{
-    "size":"large",
+    "size":null,
     "weight_kg":[
-     25.0,
-     34.0
+     13.8,
+     32.6
     ],
     "temperament":[
-     "친근함",
-     "영리함",
-     "헌신적임",
-     "자신감 있음",
-     "충성스러움",
-     "사람을 기쁘게 하려 함"
+     "말을 잘 들음"
     ],
-    "source":"The Dog API"
+    "source":"국립축산과학원 · Re:봄 보호 공고"
    }
   },
   "시베리안 허스키":{
    "fields":{
-    "weight":{
-     "value":"수컷 20-27kg, 암컷 16-23kg",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
-    },
-    "height":{
-     "value":"수컷 53-60cm, 암컷 51-56cm",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
-    },
-    "life_span":{
-     "value":"12-14년",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
-    },
-    "temperament":{
-     "value":"친근함(Friendly), 사교적임(Outgoing), 영리함(Intelligent), 주의 깊음(Alert), 온화함(Gentle), 독립적임(Independent), 활력이 넘침(Energetic)",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
-    },
     "origin":{
      "value":"미국(UNITED STATES OF AMERICA)",
      "source":"FCI",
@@ -702,47 +789,64 @@
      "value":"FCI 270 SIBERIAN HUSKY",
      "source":"FCI",
      "url":"https://www.fci.be/Nomenclature/Standards/270g05-en.pdf"
+    },
+    "weight":{
+     "value":"암컷 15.5~23kg, 수컷 20.5~28kg",
+     "source":"Wikidata",
+     "url":"https://www.wikidata.org/wiki/Q39295"
+    },
+    "height":{
+     "value":"암컷 50.5~56cm, 수컷 53~60cm",
+     "source":"Wikidata",
+     "url":"https://www.wikidata.org/wiki/Q39295"
+    },
+    "notice_weight":{
+     "value":"성견 공고 26마리 중 10~90%가 15~30kg (가운데 값 20kg)",
+     "source":"Re:봄 보호 공고",
+     "url":null
     }
    },
    "similar":{
     "size":null,
     "weight_kg":[
-     16.0,
-     27.0
+     15.0,
+     30.0
     ],
-    "temperament":[
-     "친근함",
-     "사교적임",
-     "영리함",
-     "주의 깊음",
-     "온화함",
-     "독립적임",
-     "활력이 넘침"
-    ],
-    "source":"The Dog API"
+    "temperament":[],
+    "source":"Re:봄 보호 공고"
    }
   },
   "웰시 코기 펨브로크":{
    "fields":{
-    "weight":{
-     "value":"수컷 12-14kg, 암컷 11-13kg",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
-    },
-    "height":{
-     "value":"25-30cm",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
-    },
-    "life_span":{
-     "value":"12-13년",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
+    "history":{
+     "value":"웰즈지방에서 작출 되었다. 꼬리가 있고 또는 없는 것을 제외하고는 Cardigan과 유사하나 이쪽이 새로운 품종이다. 선조는 1107년 헨리 1세에 의해 데려온 프란다스 직공들이 갖고 온 Schpperke와 같은 벨기에의 소형견이었던 것으로 보인다. 바이킹들이 데려 왔다는 설도 있다.",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
     },
     "temperament":{
-     "value":"영리함(Intelligent), 애정이 많음(Affectionate), 주의 깊음(Alert), 사교적임(Outgoing), 장난기가 많음(Playful)",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
+     "value":"Cardigan 보다 활발하며, 쉴 줄 모를 정도다. 우호적이어서 다른 개나 잘 모르는 사람에게는 별로 경계심을 나타내지 않으나 異變에 대해서는 잘 알려준다.",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
+    },
+    "appearance":{
+     "value":"짧은 다리, 아몬드형의 눈, 서 있는 귀, 꼬리는 없는 개가 많고 단미를 실시한다.",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
+    },
+    "coat":{
+     "value":"겉 털은 중등정도 길이로 약간 거칠며, 속털은 짧고 밀생해 있다. 모색은 붉은색, 검은색, 갈색 등이며, 흰 무늬가 있는 개가 많다. 흰 부분이 너무 많은 것은 별로 좋지 않게 여긴다.",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
+    },
+    "care":{
+     "value":"소형견이나 대형견 정도의 운동이 필요.",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
+    },
+    "purpose":{
+     "value":"목양",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
     },
     "origin":{
      "value":"영국(GREAT BRITAIN)",
@@ -758,45 +862,67 @@
      "value":"FCI 39 WELSH CORGI (PEMBROKE)",
      "source":"FCI",
      "url":"https://www.fci.be/Nomenclature/Standards/039g01-en.pdf"
+    },
+    "weight":{
+     "value":"암컷 9~11kg, 수컷 10~12kg",
+     "source":"Wikidata",
+     "url":"https://www.wikidata.org/wiki/Q38783"
+    },
+    "height":{
+     "value":"수컷 25~30cm",
+     "source":"Wikidata",
+     "url":"https://www.wikidata.org/wiki/Q38783"
+    },
+    "notice_weight":{
+     "value":"성견 공고 20마리 중 10~90%가 7~14.3kg (가운데 값 10.4kg)",
+     "source":"Re:봄 보호 공고",
+     "url":null
     }
    },
    "similar":{
-    "size":"medium",
+    "size":null,
     "weight_kg":[
-     11.0,
-     14.0
+     7.0,
+     14.3
     ],
     "temperament":[
-     "영리함",
-     "애정이 많음",
-     "주의 깊음",
-     "사교적임",
-     "장난기가 많음"
+     "활발함",
+     "사람을 잘 따름"
     ],
-    "source":"The Dog API"
+    "source":"국립축산과학원 · Re:봄 보호 공고"
    }
   },
   "시츄":{
    "fields":{
-    "weight":{
-     "value":"4-7kg",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
+    "history":{
+     "value":"티벳에 있던 개를 중국에서 개량했다고 한다. 티벳에서는 神의 使者라하여 신성시 하였고, 특별한 외교상의 獻上物로서 이용되었을 뿐이다. 중국 황제에게도 사랑을 받았고 무수한 예술작품속에서도 남겨지고 있다. Pekinise와 Lhasa Apso의 교배로 만들어졌다.",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
     },
-    "height":{
-     "value":"23-27cm",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
-    },
-    "life_span":{
-     "value":"10-18년",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
+    "name_origin":{
+     "value":"중국의 獅子狗로부터 왔다. 숫사자의 머리털, 갈기털 처럼 털이 얼굴을 덮고 있기 때문으로 생각되어지고 있다. 에피소드 : 사자와 같은 개라는 것으로 라이온 도그(Lion dog) 등으로 부르는 것이 仔犬을 보면 잘 알 수 있는 것처럼 코를 중심으로 국화꽃처럼 털이 나 있어서 Chrysanthemum dog(국화꽃 개)라는 별명을 갖고 있다.",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
     },
     "temperament":{
-     "value":"애정이 많음(Affectionate), 장난기가 많음(Playful), 사교적임(Outgoing), 충성스러움(Loyal)",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
+     "value":"사랑스런 외모와 발랄한 성격의 개로서 외모보다 더 활발하며 밖에서 돌아다니는 것을 좋아한다. 프라이드가 높고 완고한 면도 있다.",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
+    },
+    "coat":{
+     "value":"속털은 양모와 같고 密生하며 겉털은 길고 밀생되어 부드러우며, 모색은 모든 색이 인정된다.",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
+    },
+    "care":{
+     "value":"활발한 개이므로 털을 길 게 기르는 사람은 매일 손질을 잘 해주지 않으면 털이 뭉치기 쉽다. 이 견종에 알맞는 사육주 : 교육이 쉬운 반면 부적절한 명령을 내리면 순종하지 않는 영리함도 있으므로 의식적인 접촉이 가능한 사람.",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
+    },
+    "purpose":{
+     "value":"애완",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
     },
     "origin":{
      "value":"티베트(중국)(Tibet (China))",
@@ -812,44 +938,71 @@
      "value":"FCI 208 SHIH TZU",
      "source":"FCI",
      "url":"https://www.fci.be/Nomenclature/Standards/208g09-en.pdf"
+    },
+    "weight":{
+     "value":"4.5~8kg",
+     "source":"Wikidata",
+     "url":"https://www.wikidata.org/wiki/Q39357"
+    },
+    "height":{
+     "value":"최대 27cm",
+     "source":"Wikidata",
+     "url":"https://www.wikidata.org/wiki/Q39357"
+    },
+    "notice_weight":{
+     "value":"성견 공고 35마리 중 10~90%가 3.6~6.8kg (가운데 값 5kg)",
+     "source":"Re:봄 보호 공고",
+     "url":null
     }
    },
    "similar":{
     "size":"small",
     "weight_kg":[
-     4.0,
-     7.0
+     3.6,
+     6.8
     ],
     "temperament":[
-     "애정이 많음",
-     "장난기가 많음",
-     "사교적임",
-     "충성스러움"
+     "활발함"
     ],
-    "source":"The Dog API"
+    "source":"국립축산과학원 · Re:봄 보호 공고"
    }
   },
   "요크셔 테리어":{
    "fields":{
-    "weight":{
-     "value":"1.8-3.2kg",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
+    "history":{
+     "value":"19세기 중엽에 스코틀랜드로부터 요크셔나 랑카셔 지방에 직공이 많이 이주했다. 그들이 데리고 온 개와 그곳 토종개에 의해 작출되었다고 알려지고 있다. 선조는 Skye Terrier에 Dandie Dinmont Terrier, Black & Tan Terrier, 또 Maltese 등도 관여하고 있을 것으로 생각되고 있다. 1800년대 전반에 쥐 빨리 잡기 게임이 유행했었는데 주로 Manchester Terrier가 이용되었다. 이 보다 능력이 우수한 개를 작출해 낸 것이 이 Yorkshire Terrier다. 지금은 없어졌으나 크라이즈델ㆍ테리아를 이용한 것이 이 아름다운 개가 탄생하게 되었고 후에 동물애호운동이 확산되면서 이런 게임도 없어지게 되고 보다 소형의 아름다운 개로 변화된 것으로 여겨진다.",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
     },
-    "height":{
-     "value":"18-20cm",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
-    },
-    "life_span":{
-     "value":"12-16년",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
+    "name_origin":{
+     "value":"원산지 이름에 유래",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
     },
     "temperament":{
-     "value":"자신감 있음(Confident), 용감함(Courageous), 활력이 넘침(Energetic), 애정이 많음(Affectionate), 주의 깊음(Alert), 영리함(Intelligent)",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
+     "value":"소형이면서도 활력이 넘치고, 예민한 감각을 갖고 있다. 다른 품종에 비해 잘 짖고, 만져주려고 내민 손을 무는 경우도 있다. 잘 놀고 장난을 좋아하며 잘못을 꾸짖어도 발랄함을 잃지 않는 점이 가정을 밝게 해준다.",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
+    },
+    "appearance":{
+     "value":"두부는 비교적 작고, 입은 길지 않으며, 작은 귀는 서 있고, 꼬리는 1/3의 부분에서 단미한다.",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
+    },
+    "coat":{
+     "value":"실크와 같은 광택있는 가는 털. 싱글 모피로 모색은 검정색에 갈색.",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
+    },
+    "care":{
+     "value":"정성드린 털 손질이 중요. 이 견종에 알맞는 사육주 : 실내에 두고 사육할 수 있는 사람.",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
+    },
+    "purpose":{
+     "value":"애완",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
     },
     "origin":{
      "value":"영국(GREAT BRITAIN)",
@@ -865,47 +1018,32 @@
      "value":"FCI 86 YORKSHIRE TERRIER",
      "source":"FCI",
      "url":"https://www.fci.be/Nomenclature/Standards/086g03-en.pdf"
+    },
+    "weight":{
+     "value":"최대 3.2kg",
+     "source":"Wikidata",
+     "url":"https://www.wikidata.org/wiki/Q39330"
+    },
+    "notice_weight":{
+     "value":"성견 공고 15마리 중 10~90%가 3~6.6kg (가운데 값 4kg)",
+     "source":"Re:봄 보호 공고",
+     "url":null
     }
    },
    "similar":{
     "size":"small",
     "weight_kg":[
-     1.8,
-     3.2
+     3.0,
+     6.6
     ],
     "temperament":[
-     "자신감 있음",
-     "용감함",
-     "활력이 넘침",
-     "애정이 많음",
-     "주의 깊음",
-     "영리함"
+     "장난기가 많음"
     ],
-    "source":"The Dog API"
+    "source":"국립축산과학원 · Re:봄 보호 공고"
    }
   },
   "미니어쳐 핀셔":{
    "fields":{
-    "weight":{
-     "value":"3.5-4.5kg",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
-    },
-    "height":{
-     "value":"25-32cm",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
-    },
-    "life_span":{
-     "value":"12-16년",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
-    },
-    "temperament":{
-     "value":"활력이 넘침(Energetic), 주의 깊음(Alert), 자신감 있음(Confident), 영리함(Intelligent), 용감함(Courageous), 겁이 없음(Fearless)",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
-    },
     "origin":{
      "value":"독일(GERMANY)",
      "source":"FCI",
@@ -920,47 +1058,35 @@
      "value":"FCI 185 MINIATURE PINSCHER",
      "source":"FCI",
      "url":"https://www.fci.be/Nomenclature/Standards/185g02-en.pdf"
+    },
+    "weight":{
+     "value":"4~6kg",
+     "source":"Wikidata",
+     "url":"https://www.wikidata.org/wiki/Q38990"
+    },
+    "height":{
+     "value":"25~30cm",
+     "source":"Wikidata",
+     "url":"https://www.wikidata.org/wiki/Q38990"
+    },
+    "notice_weight":{
+     "value":"성견 공고 14마리 중 10~90%가 4~7.7kg (가운데 값 5kg)",
+     "source":"Re:봄 보호 공고",
+     "url":null
     }
    },
    "similar":{
     "size":"small",
     "weight_kg":[
-     3.5,
-     4.5
+     4.0,
+     7.7
     ],
-    "temperament":[
-     "활력이 넘침",
-     "주의 깊음",
-     "자신감 있음",
-     "영리함",
-     "용감함",
-     "겁이 없음"
-    ],
-    "source":"The Dog API"
+    "temperament":[],
+    "source":"Re:봄 보호 공고"
    }
   },
   "라이카":{
    "fields":{
-    "weight":{
-     "value":"수컷 16-25kg, 암컷 16-23kg",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
-    },
-    "height":{
-     "value":"수컷 53-62cm, 암컷 50-58cm",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
-    },
-    "life_span":{
-     "value":"12-15년",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
-    },
-    "temperament":{
-     "value":"주의 깊음(Alert), 독립적임(Independent), 충성스러움(Loyal), 활력이 넘침(Energetic), 영리함(Intelligent)",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
-    },
     "origin":{
      "value":"러시아(RUSSIAN FEDERATION)",
      "source":"FCI",
@@ -975,45 +1101,64 @@
      "value":"FCI 306 WEST SIBERIAN LAIKA",
      "source":"FCI",
      "url":"https://www.fci.be/Nomenclature/Standards/306g05-en.pdf"
+    },
+    "height":{
+     "value":"암컷 51~58cm, 수컷 55~62cm",
+     "source":"Wikidata",
+     "url":"https://www.wikidata.org/wiki/Q39435"
+    },
+    "notice_weight":{
+     "value":"성견 공고 14마리 중 10~90%가 19~28.5kg (가운데 값 23kg)",
+     "source":"Re:봄 보호 공고",
+     "url":null
     }
    },
    "similar":{
     "size":null,
     "weight_kg":[
-     16.0,
-     25.0
+     19.0,
+     28.5
     ],
-    "temperament":[
-     "주의 깊음",
-     "독립적임",
-     "충성스러움",
-     "활력이 넘침",
-     "영리함"
-    ],
-    "source":"The Dog API"
+    "temperament":[],
+    "source":"Re:봄 보호 공고"
    }
   },
   "닥스훈트":{
    "fields":{
-    "weight":{
-     "value":"7-14.5kg",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
+    "history":{
+     "value":"굴속에 사는 곰 사냥으로 알려진 Dachshund는 굴속으로 들어가기 쉬운 몸통은 길면서 다리는 짧은 형태를 하고 있다. 프랑스 Basset Hound와는 같은 선조일 것으로 생각된다. 체중별로 3개의 내종과 毛長에 따라 짧은 털, 긴 털, 와이어헤드(겉 털이 거친 것) 등세 개의 내종으로 나눈다.",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
     },
-    "height":{
-     "value":"20-23cm",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
-    },
-    "life_span":{
-     "value":"12-16년",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
+    "name_origin":{
+     "value":"Dachs는 굴속에 사는 곰, hund는 Hound의 의미",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
     },
     "temperament":{
-     "value":"용감함(Courageous), 영리함(Intelligent), 독립적임(Independent), 주의 깊음(Alert), 장난기가 많음(Playful), 헌신적임(Devoted)",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
+     "value":"발랄한 개. 지적으로 기억력도 좋고 훈련도 잘 받는다. 고귀하고 매력적인 개.",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
+    },
+    "appearance":{
+     "value":"코가 길고 머리는 쐐기형. 체장은 체고의 약 두배ㆍ목이 길고 가슴이 발달.",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
+    },
+    "coat":{
+     "value":"광택있는 단모. 모색은 적색, 적갈색, 황색, 검정색, 백색바탕에 반점이 있는 것 등 다양하다.",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
+    },
+    "care":{
+     "value":"몸통이 길고 다리가 짧은 개는 등뼈에 부담을 주어서 병에 걸리기 쉽다. 결코 비만하게 해서는 안됨. 크기가 다른 개와 교배를 시켜서도 안된다. 영리하고 반응이 빠른 개이므로 자주 말을 걸어준다.",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
+    },
+    "purpose":{
+     "value":"수렵",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
     },
     "origin":{
      "value":"독일(GERMANY)",
@@ -1029,47 +1174,27 @@
      "value":"FCI 148 DACHSHUND",
      "source":"FCI",
      "url":"https://www.fci.be/Nomenclature/Standards/148g04-en.pdf"
+    },
+    "notice_weight":{
+     "value":"성견 공고 6마리 중 10~90%가 6.2~9.6kg (가운데 값 7kg)",
+     "source":"Re:봄 보호 공고",
+     "url":null
     }
    },
    "similar":{
-    "size":null,
+    "size":"small",
     "weight_kg":[
-     7.0,
-     14.5
+     6.2,
+     9.6
     ],
     "temperament":[
-     "용감함",
-     "영리함",
-     "독립적임",
-     "주의 깊음",
-     "장난기가 많음",
-     "헌신적임"
+     "영리함"
     ],
-    "source":"The Dog API"
+    "source":"국립축산과학원 · Re:봄 보호 공고"
    }
   },
   "사모예드":{
    "fields":{
-    "weight":{
-     "value":"수컷 20-29kg, 암컷 16-23kg",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
-    },
-    "height":{
-     "value":"수컷 53-60cm, 암컷 48-53cm",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
-    },
-    "life_span":{
-     "value":"12-14년",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
-    },
-    "temperament":{
-     "value":"친근함(Friendly), 온화함(Gentle), 적응력이 좋음(Adaptable), 주의 깊음(Alert), 영리함(Intelligent), 장난기가 많음(Playful)",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
-    },
     "origin":{
      "value":"러시아 북부·시베리아(NORTHERN RUSSIA, SIBERIA)",
      "source":"FCI",
@@ -1084,51 +1209,49 @@
      "value":"FCI 212 SAMOYED",
      "source":"FCI",
      "url":"https://www.fci.be/Nomenclature/Standards/212g05-en.pdf"
+    },
+    "height":{
+     "value":"수컷 53~57cm",
+     "source":"Wikidata",
+     "url":"https://www.wikidata.org/wiki/Q39002"
+    },
+    "notice_weight":{
+     "value":"성견 공고 12마리 중 10~90%가 15.3~32.7kg (가운데 값 20kg)",
+     "source":"Re:봄 보호 공고",
+     "url":null
     }
    },
    "similar":{
     "size":null,
     "weight_kg":[
-     16.0,
-     29.0
+     15.3,
+     32.7
     ],
-    "temperament":[
-     "친근함",
-     "온화함",
-     "적응력이 좋음",
-     "주의 깊음",
-     "영리함",
-     "장난기가 많음"
-    ],
-    "source":"The Dog API"
+    "temperament":[],
+    "source":"Re:봄 보호 공고"
    }
   },
   "삽살개":{
    "fields":{
+    "nias_summary":{
+     "value":"삽살개는 액운을 쫓는다는 뜻으로 우리나라 재래종 개 중에서 가장 긴털(15~18cm)을 가진 특징이 있다. 사육기록은 신라시대부터 찾을 수 있어 적어도 1,500년 이상 된 견종이다. 그러나 일제강점기를 걸치면서 사육 마릿수가 감소하여 멸종위기에 처하게 되었으나 1969년부터 경산과 경주지역에서 경북대학교 교수들이 중심이 되어 복원사업을 진행하였다. 1992년 천연기념물 제368호로 지정되어 '한국삽살개재단'에 의해 보호 육성되어 가정견과 군견으로 사육 중에 있으며, 현재 혈통이 등록된 개체는 약 3,500마리가 사육되고 있다.",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
+    },
     "weight":{
-     "value":"수컷 16-28kg, 암컷 14-25kg",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
+     "value":"18~26kg(♀), 24~32kg(♂)",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
     },
     "height":{
-     "value":"수컷 48-58cm, 암컷 46-56cm",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
+     "value":"45~50cm(♀), 48~53cm(♂)",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
     },
-    "life_span":{
-     "value":"10-14년",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
-    },
-    "temperament":{
-     "value":"충성스러움(Loyal), 온화함(Gentle), 친근함(Friendly), 보호 본능이 강함(Protective), 영리함(Intelligent), 참을성이 있음(Patient)",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
-    },
-    "origin":{
-     "value":"한반도 동남부 지역에 널리 살던 우리나라 토종개",
-     "source":"국가유산청",
-     "url":"https://www.heritage.go.kr"
+    "coat":{
+     "value":"황색과 청색 예외적 고동색, 바둑이색, 백색 / 직모 반곱슬, 곱슬",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
     },
     "heritage":{
      "value":"천연기념물 '경산의 삽살개' (지정번호 368)",
@@ -1149,46 +1272,62 @@
      "value":"온몸이 긴 털로 덮여 눈이 털에 가려 보이지 않음",
      "source":"국가유산청",
      "url":"https://www.heritage.go.kr"
+    },
+    "origin":{
+     "value":"한반도 동남부 지역에 널리 살던 우리나라 토종개",
+     "source":"국가유산청",
+     "url":"https://www.heritage.go.kr"
+    },
+    "notice_weight":{
+     "value":"성견 공고 14마리 중 10~90%가 8.7~26.4kg (가운데 값 19.4kg)",
+     "source":"Re:봄 보호 공고",
+     "url":null
     }
    },
    "similar":{
     "size":null,
     "weight_kg":[
-     14.0,
-     28.0
+     8.7,
+     26.4
     ],
     "temperament":[
      "충성스러움",
-     "온화함",
-     "친근함",
-     "보호 본능이 강함",
-     "영리함",
-     "참을성이 있음"
+     "용감함"
     ],
-    "source":"The Dog API"
+    "source":"국립축산과학원 · Re:봄 보호 공고"
    }
   },
   "웰시 코기 카디건":{
    "fields":{
-    "weight":{
-     "value":"수컷 14-17kg, 암컷 11-15kg",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
+    "history":{
+     "value":"이 개는 3000년 이전부터 영국에 있던 오래된 견종이다. 웰즈지방에서 소를 좇는 개로서 알려져 있다. 빠르며 낮은 자세를 취하고 두려움을 모르는 이 Cardigan은 그 후에도 이리나 쥐 등을 잡는 게임에 이용되기도 했다. 기원전 1200년경 겔트족이 이주해 올 때 데려온 개가 선조로 여겨지고 있고, 이 개는 Dachshund의 선조와 같은 계통이었던 것 같다.",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
     },
-    "height":{
-     "value":"27-32cm",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
-    },
-    "life_span":{
-     "value":"12-15년",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
+    "name_origin":{
+     "value":"Corgi란 작은 개라는 의미",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
     },
     "temperament":{
-     "value":"애정이 많음(Affectionate), 충성스러움(Loyal), 영리함(Intelligent), 주의 깊음(Alert), 적응력이 좋음(Adaptable)",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
+     "value":"Pembroke보다 약간 침착한 성격이나 그래도 대형견 만큼 활동적인 개. 가족외에는 경계를 나타낸다.",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
+    },
+    "appearance":{
+     "value":"짧은 사지, 서 있는 귀, 아몬드형의 눈, 꼬리는 길고 늘어져 있다.",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
+    },
+    "coat":{
+     "value":"중등 정도의 길이의 약간 딱딱한 겉털과 부드러운 속털. 모색은 붉은색, 흑갈색, 갈색 등.",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
+    },
+    "purpose":{
+     "value":"목양",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
     },
     "origin":{
      "value":"영국(GREAT BRITAIN)",
@@ -1204,46 +1343,34 @@
      "value":"FCI 38 WELSH CORGI (CARDIGAN)",
      "source":"FCI",
      "url":"https://www.fci.be/Nomenclature/Standards/038g01-en.pdf"
+    },
+    "height":{
+     "value":"약 30cm (범위 없이 한 값)",
+     "source":"Wikidata",
+     "url":"https://www.wikidata.org/wiki/Q29072"
+    },
+    "notice_weight":{
+     "value":"성견 공고 12마리 중 10~90%가 9~16.3kg (가운데 값 10kg)",
+     "source":"Re:봄 보호 공고",
+     "url":null
     }
    },
    "similar":{
-    "size":"medium",
+    "size":null,
     "weight_kg":[
-     11.0,
-     17.0
+     9.0,
+     16.3
     ],
     "temperament":[
-     "애정이 많음",
-     "충성스러움",
-     "영리함",
-     "주의 깊음",
-     "적응력이 좋음"
+     "활발함",
+     "경계심이 있음",
+     "차분함"
     ],
-    "source":"The Dog API"
+    "source":"국립축산과학원 · Re:봄 보호 공고"
    }
   },
   "슈나우져":{
    "fields":{
-    "weight":{
-     "value":"미니어처 슈나우저 5-9kg / 스탠다드 슈나우저 수컷 16-23kg, 암컷 14-20kg / 자이언트 슈나우저 수컷 27-39kg, 암컷 25-34kg",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
-    },
-    "height":{
-     "value":"미니어처 슈나우저 수컷 30-36cm, 암컷 28-36cm / 스탠다드 슈나우저 수컷 47-50cm, 암컷 44-47cm / 자이언트 슈나우저 수컷 65-70cm, 암컷 60-65cm",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
-    },
-    "life_span":{
-     "value":"미니어처 슈나우저 12-15년 / 자이언트 슈나우저 12-15년",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
-    },
-    "temperament":{
-     "value":"친근함(Friendly), 영리함(Intelligent), 주의 깊음(Alert), 사교적임(Outgoing), 활력이 넘침(Energetic)",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
-    },
     "origin":{
      "value":"독일(GERMANY)",
      "source":"FCI",
@@ -1258,46 +1385,35 @@
      "value":"FCI 183 MINIATURE SCHNAUZER / FCI 182 SCHNAUZER / FCI 181 GIANT SCHNAUZER",
      "source":"FCI",
      "url":"https://www.fci.be/Nomenclature/Standards/183g02-en.pdf"
+    },
+    "weight":{
+     "value":"4~8kg",
+     "source":"Wikidata",
+     "url":"https://www.wikidata.org/wiki/Q38999"
+    },
+    "height":{
+     "value":"30~35cm",
+     "source":"Wikidata",
+     "url":"https://www.wikidata.org/wiki/Q38999"
+    },
+    "notice_weight":{
+     "value":"성견 공고 14마리 중 10~90%가 5.2~7.8kg (가운데 값 7kg)",
+     "source":"Re:봄 보호 공고",
+     "url":null
     }
    },
    "similar":{
-    "size":null,
+    "size":"small",
     "weight_kg":[
-     5.0,
-     39.0
+     5.2,
+     7.8
     ],
-    "temperament":[
-     "친근함",
-     "영리함",
-     "주의 깊음",
-     "사교적임",
-     "활력이 넘침"
-    ],
-    "source":"The Dog API"
+    "temperament":[],
+    "source":"Re:봄 보호 공고"
    }
   },
   "노퍽 테리어":{
    "fields":{
-    "weight":{
-     "value":"5-5.5kg",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
-    },
-    "height":{
-     "value":"23-25cm",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
-    },
-    "life_span":{
-     "value":"12-16년",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
-    },
-    "temperament":{
-     "value":"주의 깊음(Alert), 용감함(Courageous), 애정이 많음(Affectionate), 활력이 넘침(Energetic), 장난기가 많음(Playful)",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
-    },
     "origin":{
      "value":"영국(GREAT BRITAIN)",
      "source":"FCI",
@@ -1312,45 +1428,49 @@
      "value":"FCI 272 NORFOLK TERRIER",
      "source":"FCI",
      "url":"https://www.fci.be/Nomenclature/Standards/272g03-en.pdf"
+    },
+    "height":{
+     "value":"약 25cm (범위 없이 한 값)",
+     "source":"Wikidata",
+     "url":"https://www.wikidata.org/wiki/Q38940"
+    },
+    "notice_weight":{
+     "value":"성견 공고 7마리 중 10~90%가 1.3~7.8kg (가운데 값 6kg)",
+     "source":"Re:봄 보호 공고",
+     "url":null
     }
    },
    "similar":{
     "size":"small",
     "weight_kg":[
-     5.0,
-     5.5
+     1.3,
+     7.8
     ],
-    "temperament":[
-     "주의 깊음",
-     "용감함",
-     "애정이 많음",
-     "활력이 넘침",
-     "장난기가 많음"
-    ],
-    "source":"The Dog API"
+    "temperament":[],
+    "source":"Re:봄 보호 공고"
    }
   },
   "포인터":{
    "fields":{
-    "weight":{
-     "value":"수컷 25-34kg, 암컷 20-30kg",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
-    },
-    "height":{
-     "value":"수컷 64-71cm, 암컷 58-66cm",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
-    },
-    "life_span":{
-     "value":"12-17년",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
+    "history":{
+     "value":"18세기 초에 이베리아반도로부터 영국에 갖고 들어 온 스페인 엽견이 조상인 것 같다. 살짝 내려 앉는 새를 보면 한쪽 앞발을 들고 새의 위치를 지시(포인트). 이때 조용한 포즈와 엽사의 명령으로 순간적으로 새를 날아오르게 하는 동적인 변화에 Pointer의 우수함과 아름다움이 있다.",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
     },
     "temperament":{
-     "value":"영리함(Intelligent), 충성스러움(Loyal), 활력이 넘침(Energetic), 애정이 많음(Affectionate), 성격 기복이 적음(Even-tempered), 적응력이 좋음(Adaptable)",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
+     "value":"운동을 좋아하는 활발한 개. 가족에게도 애정을 갖고 대하고 다른 사람에 대해서도 우호적임.",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
+    },
+    "appearance":{
+     "value":"근육질로 탄탄한 체구, 늘어진 귀. 이 견종에 알맞는 사육주 : 스포츠를 좋아하는 사람.",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
+    },
+    "purpose":{
+     "value":"스포츠",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
     },
     "origin":{
      "value":"영국(GREAT BRITAIN)",
@@ -1366,46 +1486,63 @@
      "value":"FCI 1 ENGLISH POINTER",
      "source":"FCI",
      "url":"https://www.fci.be/Nomenclature/Standards/001g07-en.pdf"
+    },
+    "height":{
+     "value":"암컷 61~66cm, 수컷 63~69cm",
+     "source":"Wikidata",
+     "url":"https://www.wikidata.org/wiki/Q769804"
+    },
+    "notice_weight":{
+     "value":"성견 공고 7마리 중 10~90%가 13.4~27kg (가운데 값 16kg)",
+     "source":"Re:봄 보호 공고",
+     "url":null
     }
    },
    "similar":{
     "size":null,
     "weight_kg":[
-     20.0,
-     34.0
+     13.4,
+     27.0
     ],
     "temperament":[
-     "영리함",
-     "충성스러움",
-     "활력이 넘침",
+     "활발함",
      "애정이 많음",
-     "성격 기복이 적음",
-     "적응력이 좋음"
+     "사람을 잘 따름"
     ],
-    "source":"The Dog API"
+    "source":"국립축산과학원 · Re:봄 보호 공고"
    }
   },
   "셰퍼드":{
    "fields":{
-    "weight":{
-     "value":"수컷 29-41kg, 암컷 23-32kg",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
-    },
-    "height":{
-     "value":"수컷 61-66cm, 암컷 56-61cm",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
-    },
-    "life_span":{
-     "value":"9-13년",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
+    "history":{
+     "value":"독일의 대표적인 사역견으로 지금부터 100년전에 독일의 토종 몇종을 기초로 개량되었다. 목양견, 군용견, 경찰견, 맹도견, 조난구조견, 경비견 등 인간의 필요로 하는 모든 일을 할 수 있는 개.",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
     },
     "temperament":{
-     "value":"자신감 있음(Confident), 용감함(Courageous), 영리함(Intelligent), 충성스러움(Loyal), 보호 본능이 강함(Protective)",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
+     "value":"영역을 거의 지키며, 경계심도 있고 복종성이 높은 개. 불필요하게 짖거나 공격적으로 나오는 경우는 거의 없어 사육하기가 쉽다. 잘 놀고, 장난치기 좋아하는 면도 없지 않으나 훈련시키키가 쉽다.",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
+    },
+    "appearance":{
+     "value":"쫑긋 선 귀, 목은 굵고 튼튼하며, 몸은 근육질로 가슴은 깊다. 꼬리는 자연스럽게 늘어져 있다.",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
+    },
+    "coat":{
+     "value":"중등 정도의 겉털과 속털로 덮혀 있다. 모색은 검정색과 갈색.",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
+    },
+    "care":{
+     "value":"아무 교육도 시키지 않고 좋은 개가 될 수는 없다. 기억이 빠르고 잘 받아 들이므로 강아지 때부터 교육을 잘 시켜야 한다.",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
+    },
+    "purpose":{
+     "value":"목양",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
     },
     "origin":{
      "value":"독일(GERMANY)",
@@ -1421,41 +1558,38 @@
      "value":"FCI 166 GERMAN SHEPHERD DOG",
      "source":"FCI",
      "url":"https://www.fci.be/Nomenclature/Standards/166g01-en.pdf"
+    },
+    "weight":{
+     "value":"암컷 22~32kg, 수컷 30~40kg",
+     "source":"Wikidata",
+     "url":"https://www.wikidata.org/wiki/Q38280"
+    },
+    "height":{
+     "value":"암컷 55~60cm",
+     "source":"Wikidata",
+     "url":"https://www.wikidata.org/wiki/Q38280"
+    },
+    "notice_weight":{
+     "value":"성견 공고 5마리 중 10~90%가 28~31.2kg (가운데 값 30kg)",
+     "source":"Re:봄 보호 공고",
+     "url":null
     }
    },
    "similar":{
-    "size":null,
+    "size":"large",
     "weight_kg":[
-     23.0,
-     41.0
+     28.0,
+     31.2
     ],
     "temperament":[
-     "자신감 있음",
-     "용감함",
-     "영리함",
-     "충성스러움",
-     "보호 본능이 강함"
+     "말을 잘 들음",
+     "경계심이 있음"
     ],
-    "source":"The Dog API"
+    "source":"국립축산과학원 · Re:봄 보호 공고"
    }
   },
   "이탈리안 그레이 하운드":{
    "fields":{
-    "weight":{
-     "value":"3-6.5kg",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
-    },
-    "height":{
-     "value":"33-38cm",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
-    },
-    "temperament":{
-     "value":"애정이 많음(Affectionate), 온화함(Gentle), 장난기가 많음(Playful), 주의 깊음(Alert), 영리함(Intelligent)",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
-    },
     "origin":{
      "value":"이탈리아(ITALY)",
      "source":"FCI",
@@ -1470,90 +1604,45 @@
      "value":"FCI 200 ITALIAN SIGHTHOUND",
      "source":"FCI",
      "url":"https://www.fci.be/Nomenclature/Standards/200g10-en.pdf"
+    },
+    "weight":{
+     "value":"최대 5kg",
+     "source":"Wikidata",
+     "url":"https://www.wikidata.org/wiki/Q38503"
+    },
+    "height":{
+     "value":"32~38cm",
+     "source":"Wikidata",
+     "url":"https://www.wikidata.org/wiki/Q38503"
     }
    },
    "similar":{
-    "size":"small",
-    "weight_kg":[
-     3.0,
-     6.5
-    ],
-    "temperament":[
-     "애정이 많음",
-     "온화함",
-     "장난기가 많음",
-     "주의 깊음",
-     "영리함"
-    ],
-    "source":"The Dog API"
+    "size":null,
+    "weight_kg":null,
+    "temperament":[],
+    "source":null
    }
   },
   "풍산견":{
    "fields":{
-    "weight":{
-     "value":"수컷 25-36kg, 암컷 20-30kg",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
-    },
-    "height":{
-     "value":"수컷 55-62cm, 암컷 51-57cm",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
-    },
-    "life_span":{
-     "value":"12-15년",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
-    },
-    "temperament":{
-     "value":"충성스러움(Loyal), 용감함(Courageous), 영리함(Intelligent), 주의 깊음(Alert), 독립적임(Independent)",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
-    },
-    "origin":{
-     "value":"북한 풍산군, 개마고원 일대(Pungsan County, North Korea (Kaema Plateau region))",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
+    "notice_weight":{
+     "value":"성견 공고 5마리 중 10~90%가 18.8~26.1kg (가운데 값 25kg)",
+     "source":"Re:봄 보호 공고",
+     "url":null
     }
    },
    "similar":{
     "size":null,
     "weight_kg":[
-     20.0,
-     36.0
+     18.8,
+     26.1
     ],
-    "temperament":[
-     "충성스러움",
-     "용감함",
-     "영리함",
-     "주의 깊음",
-     "독립적임"
-    ],
-    "source":"The Dog API"
+    "temperament":[],
+    "source":"Re:봄 보호 공고"
    }
   },
   "브리타니 스파니엘":{
    "fields":{
-    "weight":{
-     "value":"14-18kg",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
-    },
-    "height":{
-     "value":"44-52cm",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
-    },
-    "life_span":{
-     "value":"12-15년",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
-    },
-    "temperament":{
-     "value":"영리함(Intelligent), 활력이 넘침(Energetic), 사람을 기쁘게 하려 함(Eager to please), 친근함(Friendly), 운동 능력이 좋음(Athletic), 명랑함(Happy)",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
-    },
     "origin":{
      "value":"프랑스(FRANCE)",
      "source":"FCI",
@@ -1568,51 +1657,49 @@
      "value":"FCI 95 BRITTANY SPANIEL",
      "source":"FCI",
      "url":"https://www.fci.be/Nomenclature/Standards/095g07-en.pdf"
+    },
+    "height":{
+     "value":"암컷 47~50cm, 수컷 49~51cm",
+     "source":"Wikidata",
+     "url":"https://www.wikidata.org/wiki/Q38156"
+    },
+    "notice_weight":{
+     "value":"성견 공고 5마리 중 10~90%가 11.1~25.8kg (가운데 값 15kg)",
+     "source":"Re:봄 보호 공고",
+     "url":null
     }
    },
    "similar":{
-    "size":"medium",
+    "size":null,
     "weight_kg":[
-     14.0,
-     18.0
+     11.1,
+     25.8
     ],
-    "temperament":[
-     "영리함",
-     "활력이 넘침",
-     "사람을 기쁘게 하려 함",
-     "친근함",
-     "운동 능력이 좋음",
-     "명랑함"
-    ],
-    "source":"The Dog API"
+    "temperament":[],
+    "source":"Re:봄 보호 공고"
    }
   },
   "동경견":{
    "fields":{
+    "nias_summary":{
+     "value":"경주개동경이는 신라시대 5~6세기 고분군에서 꼬리가 짧은 개모양의 조각상이 발견되고, 고문헌으로도 경주지역에서 꼬리가 짧은 개에 관한 기록이 다수 존재한다. 경주의 옛 지명은 동경이었고, 경주 주변에 서식하고 있는 개를 동경이라고 불렸다. 우리나라 재래종 개의 일반적인 모습을 보이나, 꼬리가 없거나 짧은 특징이 있다. 꼬리가 없거나 짧은 견종의 경우 운동성이 다소 약해지는 특징이 있으나, 동경이는 짧은 꼬리로도 운동성에 문제가 없고 사람에게 충성스러운 특징이 있다. 서라벌대학교의 오랜 연구로 품종 표준화 작업과 계통번식을 통해 혈통을 고정하였고, 2012년 천연기념물 제540호로 지정되었다.",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
+    },
     "weight":{
-     "value":"수컷 16-18kg, 암컷 14-16kg",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
+     "value":"14~16kg(♀), 16~18kg(♂)",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
     },
     "height":{
-     "value":"수컷 47-51cm, 암컷 45-49cm",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
+     "value":"44~47cm(♀), 47~49cm(♂)",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
     },
-    "life_span":{
-     "value":"12-15년",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
-    },
-    "temperament":{
-     "value":"친근함(Friendly), 온화함(Gentle), 주의 깊음(Alert), 영리함(Intelligent), 충성스러움(Loyal), 용감함(Courageous), 적응력이 좋음(Adaptable)",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
-    },
-    "origin":{
-     "value":"경주 지역에서 길러 온 한국 토종개",
-     "source":"국가유산청",
-     "url":"https://www.heritage.go.kr"
+    "coat":{
+     "value":"황색, 백색, 흑색 및 호색 / 이중모(겉털은 강모, 속털은 솜털)",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
     },
     "heritage":{
      "value":"천연기념물 '경주개 동경이' (지정번호 540)",
@@ -1623,47 +1710,54 @@
      "value":"꼬리가 짧거나 없는 것(단미·무미)이 특징",
      "source":"국가유산청",
      "url":"https://www.heritage.go.kr"
+    },
+    "origin":{
+     "value":"경주 지역에서 길러 온 한국 토종개",
+     "source":"국가유산청",
+     "url":"https://www.heritage.go.kr"
+    },
+    "notice_weight":{
+     "value":"성견 공고 4마리 중 10~90%가 9.2~19.9kg (가운데 값 12.4kg)",
+     "source":"Re:봄 보호 공고",
+     "url":null
     }
    },
    "similar":{
-    "size":"medium",
+    "size":null,
     "weight_kg":[
-     14.0,
-     18.0
+     9.2,
+     19.9
     ],
-    "temperament":[
-     "친근함",
-     "온화함",
-     "주의 깊음",
-     "영리함",
-     "충성스러움",
-     "용감함",
-     "적응력이 좋음"
-    ],
-    "source":"The Dog API"
+    "temperament":[],
+    "source":"Re:봄 보호 공고"
    }
   },
   "베들링턴 테리어":{
    "fields":{
-    "weight":{
-     "value":"8-10kg",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
-    },
-    "height":{
-     "value":"수컷 41-44cm, 암컷 38-42cm",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
-    },
-    "life_span":{
-     "value":"11-16년",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
+    "history":{
+     "value":"기원에 대해서는 불명한 점이 많으나 1700년경 Bedlington 마을에서 작출되었다. Dandie Dinmont Terrier에 Whippet의 혈액을 가하여 만들어진 것으로 알려져 있다. 굴속에 사는 곰 사냥과 투견으로서의 역사를 갖고 있다. 인내심이 강하고 투쟁심도 있으며 발 빠른 힘 있는 개이다.",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
     },
     "temperament":{
-     "value":"영리함(Intelligent), 애정이 많음(Affectionate), 활력이 넘침(Energetic), 장난기가 많음(Playful), 용감함(Courageous), 주의 깊음(Alert)",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
+     "value":"매우 차분하지만 용감하며 경계심도 있고 짖는 타입의 개이다. 활발하며 훈련을 잘 받으며 기억력도 좋다.",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
+    },
+    "appearance":{
+     "value":"긴 목, 긴 다리, 스마트한 몸.",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
+    },
+    "coat":{
+     "value":"서 있는 딱딱한 털과 부드러운 털이 혼재해 있다. 귀의 털은 선단을 남기고 짜르며, 사지는 밑부분까지 같은 굵기로 트리밍한다. 모색은 청색, 모래색, 청색과 갈색등",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
+    },
+    "purpose":{
+     "value":"수렵",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
     },
     "origin":{
      "value":"영국(GREAT BRITAIN)",
@@ -1679,46 +1773,74 @@
      "value":"FCI 9 BEDLINGTON TERRIER",
      "source":"FCI",
      "url":"https://www.fci.be/Nomenclature/Standards/009g03-en.pdf"
+    },
+    "weight":{
+     "value":"8~10kg",
+     "source":"Wikidata",
+     "url":"https://www.wikidata.org/wiki/Q37582"
+    },
+    "height":{
+     "value":"약 41cm (범위 없이 한 값)",
+     "source":"Wikidata",
+     "url":"https://www.wikidata.org/wiki/Q37582"
+    },
+    "notice_weight":{
+     "value":"성견 공고 3마리 중 10~90%가 5.7~8.8kg (가운데 값 6.7kg)",
+     "source":"Re:봄 보호 공고",
+     "url":null
     }
    },
    "similar":{
-    "size":null,
+    "size":"small",
     "weight_kg":[
-     8.0,
-     10.0
+     5.7,
+     8.8
     ],
     "temperament":[
-     "영리함",
-     "애정이 많음",
-     "활력이 넘침",
-     "장난기가 많음",
+     "활발함",
+     "경계심이 있음",
      "용감함",
-     "주의 깊음"
+     "차분함"
     ],
-    "source":"The Dog API"
+    "source":"국립축산과학원 · Re:봄 보호 공고"
    }
   },
   "비글":{
    "fields":{
-    "weight":{
-     "value":"9-14kg",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
+    "history":{
+     "value":"기원전부터 토끼 사냥에 이용되고 있던 사쟌하운드의 영향을 받은 것으로 알려져 있는 개. 후각이 우수하고 다산성이며, 개 중에 안정된 생리수치를 유지하기 때문에 실험동물로서 번식시키기도 한다.",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
     },
-    "height":{
-     "value":"수컷 33-41cm, 암컷 33-38cm",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
-    },
-    "life_span":{
-     "value":"10-15년",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
+    "name_origin":{
+     "value":"프랑스어로 작다는 의미.",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
     },
     "temperament":{
-     "value":"친근함(Friendly), 온화함(Gentle), 주의 깊음(Alert), 사교적임(Outgoing), 호기심이 많음(Curious), 활력이 넘침(Energetic)",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
+     "value":"영리하고 애교가 많으며, 발랄한 개.",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
+    },
+    "appearance":{
+     "value":"폭이 넓고 늘어진 개, 굵은 꼬리, 작으면서 근육질인 단단한 체구.",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
+    },
+    "coat":{
+     "value":"밀생된 단모, 모색은 모두 Hound색이다.",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
+    },
+    "care":{
+     "value":"훈련에는 끈기가 필요, 귓속을 잘 닦아 주어야 한다.",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
+    },
+    "purpose":{
+     "value":"수렵",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
     },
     "origin":{
      "value":"영국(GREAT BRITAIN)",
@@ -1734,42 +1856,33 @@
      "value":"FCI 161 BEAGLE",
      "source":"FCI",
      "url":"https://www.fci.be/Nomenclature/Standards/161g06-en.pdf"
+    },
+    "height":{
+     "value":"33~40cm",
+     "source":"Wikidata",
+     "url":"https://www.wikidata.org/wiki/Q21102"
+    },
+    "notice_weight":{
+     "value":"성견 공고 10마리 중 10~90%가 6.9~14.8kg (가운데 값 13kg)",
+     "source":"Re:봄 보호 공고",
+     "url":null
     }
    },
    "similar":{
     "size":null,
     "weight_kg":[
-     9.0,
-     14.0
+     6.9,
+     14.8
     ],
     "temperament":[
-     "친근함",
-     "온화함",
-     "주의 깊음",
-     "사교적임",
-     "호기심이 많음",
-     "활력이 넘침"
+     "영리함",
+     "애교가 많음"
     ],
-    "source":"The Dog API"
+    "source":"국립축산과학원 · Re:봄 보호 공고"
    }
   },
   "마리노이즈":{
    "fields":{
-    "weight":{
-     "value":"수컷 27-36kg, 암컷 18-27kg",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
-    },
-    "height":{
-     "value":"수컷 61-66cm, 암컷 56-61cm",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
-    },
-    "temperament":{
-     "value":"영리함(Intelligent), 자신감 있음(Confident), 활력이 넘침(Energetic), 충성스러움(Loyal), 주의 깊음(Alert), 일에 집중함(Work-focused), 보호 본능이 강함(Protective)",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
-    },
     "origin":{
      "value":"벨기에(BELGIUM)",
      "source":"FCI",
@@ -1784,48 +1897,25 @@
      "value":"FCI 15 BELGIAN SHEPHERD DOG",
      "source":"FCI",
      "url":"https://www.fci.be/Nomenclature/Standards/015g01-en.pdf"
+    },
+    "notice_weight":{
+     "value":"성견 공고 7마리 중 10~90%가 9.1~34kg (가운데 값 17kg)",
+     "source":"Re:봄 보호 공고",
+     "url":null
     }
    },
    "similar":{
     "size":null,
     "weight_kg":[
-     18.0,
-     36.0
+     9.1,
+     34.0
     ],
-    "temperament":[
-     "영리함",
-     "자신감 있음",
-     "활력이 넘침",
-     "충성스러움",
-     "주의 깊음",
-     "일에 집중함",
-     "보호 본능이 강함"
-    ],
-    "source":"The Dog API"
+    "temperament":[],
+    "source":"Re:봄 보호 공고"
    }
   },
   "잭 러셀 테리어":{
    "fields":{
-    "weight":{
-     "value":"6-8kg",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
-    },
-    "height":{
-     "value":"25-30cm",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
-    },
-    "life_span":{
-     "value":"12-14년",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
-    },
-    "temperament":{
-     "value":"활력이 넘침(Energetic), 영리함(Intelligent), 주의 깊음(Alert), 용감함(Courageous), 자신감 있음(Confident), 장난기가 많음(Playful)",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
-    },
     "origin":{
      "value":"영국(GREAT BRITAIN)",
      "source":"FCI",
@@ -1840,47 +1930,35 @@
      "value":"FCI 345 JACK RUSSELL TERRIER",
      "source":"FCI",
      "url":"https://www.fci.be/Nomenclature/Standards/345g03-en.pdf"
+    },
+    "weight":{
+     "value":"5~6kg",
+     "source":"Wikidata",
+     "url":"https://www.wikidata.org/wiki/Q38287"
+    },
+    "height":{
+     "value":"25~30cm",
+     "source":"Wikidata",
+     "url":"https://www.wikidata.org/wiki/Q38287"
+    },
+    "notice_weight":{
+     "value":"성견 공고 4마리 중 10~90%가 7~8.7kg (가운데 값 8kg)",
+     "source":"Re:봄 보호 공고",
+     "url":null
     }
    },
    "similar":{
     "size":"small",
     "weight_kg":[
-     6.0,
-     8.0
+     7.0,
+     8.7
     ],
-    "temperament":[
-     "활력이 넘침",
-     "영리함",
-     "주의 깊음",
-     "용감함",
-     "자신감 있음",
-     "장난기가 많음"
-    ],
-    "source":"The Dog API"
+    "temperament":[],
+    "source":"Re:봄 보호 공고"
    }
   },
   "차우차우":{
    "fields":{
-    "weight":{
-     "value":"20-32kg",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
-    },
-    "height":{
-     "value":"43-51cm",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
-    },
-    "life_span":{
-     "value":"8-12년",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
-    },
-    "temperament":{
-     "value":"충성스러움(Loyal), 독립적임(Independent), 낯을 가림(Aloof), 주의 깊음(Alert), 차분함(Calm), 보호 본능이 강함(Protective)",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
-    },
     "origin":{
      "value":"중국(CHINA)",
      "source":"FCI",
@@ -1895,47 +1973,30 @@
      "value":"FCI 205 CHOW CHOW",
      "source":"FCI",
      "url":"https://www.fci.be/Nomenclature/Standards/205g05-en.pdf"
+    },
+    "height":{
+     "value":"암컷 46~51cm, 수컷 48~56cm",
+     "source":"Wikidata",
+     "url":"https://www.wikidata.org/wiki/Q29013"
+    },
+    "notice_weight":{
+     "value":"성견 공고 4마리 중 10~90%가 17.7~25.7kg (가운데 값 23.5kg)",
+     "source":"Re:봄 보호 공고",
+     "url":null
     }
    },
    "similar":{
     "size":null,
     "weight_kg":[
-     20.0,
-     32.0
+     17.7,
+     25.7
     ],
-    "temperament":[
-     "충성스러움",
-     "독립적임",
-     "낯을 가림",
-     "주의 깊음",
-     "차분함",
-     "보호 본능이 강함"
-    ],
-    "source":"The Dog API"
+    "temperament":[],
+    "source":"Re:봄 보호 공고"
    }
   },
   "말라뮤트":{
    "fields":{
-    "weight":{
-     "value":"수컷 36-41kg, 암컷 32-36kg",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
-    },
-    "height":{
-     "value":"수컷 61-66cm, 암컷 56-61cm",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
-    },
-    "life_span":{
-     "value":"10-14년",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
-    },
-    "temperament":{
-     "value":"애정이 많음(Affectionate), 친근함(Friendly), 충성스러움(Loyal), 장난기가 많음(Playful), 영리함(Intelligent), 활력이 넘침(Energetic), 사교적임(Outgoing)",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
-    },
     "origin":{
      "value":"미국(UNITED STATES OF AMERICA)",
      "source":"FCI",
@@ -1950,47 +2011,64 @@
      "value":"FCI 243 ALASKAN MALAMUTE",
      "source":"FCI",
      "url":"https://www.fci.be/Nomenclature/Standards/243g05-en.pdf"
+    },
+    "weight":{
+     "value":"암컷 약 34kg, 수컷 약 38kg (범위 없이 한 값)",
+     "source":"Wikidata",
+     "url":"https://www.wikidata.org/wiki/Q21206"
+    },
+    "height":{
+     "value":"암컷 약 58.5cm, 수컷 약 63.5cm (범위 없이 한 값)",
+     "source":"Wikidata",
+     "url":"https://www.wikidata.org/wiki/Q21206"
+    },
+    "notice_weight":{
+     "value":"성견 공고 5마리 중 10~90%가 21.2~36.1kg (가운데 값 30kg)",
+     "source":"Re:봄 보호 공고",
+     "url":null
     }
    },
    "similar":{
-    "size":"large",
+    "size":null,
     "weight_kg":[
-     32.0,
-     41.0
+     21.2,
+     36.1
     ],
-    "temperament":[
-     "애정이 많음",
-     "친근함",
-     "충성스러움",
-     "장난기가 많음",
-     "영리함",
-     "활력이 넘침",
-     "사교적임"
-    ],
-    "source":"The Dog API"
+    "temperament":[],
+    "source":"Re:봄 보호 공고"
    }
   },
   "코카 스파니엘":{
    "fields":{
-    "weight":{
-     "value":"수컷 13-15.5kg, 암컷 12-14.5kg",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
+    "history":{
+     "value":"스페인 원산인 Spaniel종이 아주 일찍 영국으로 건너가서 사육된 이 English Cocker Spaniel도 오래된 조렵견 중하나이다. Pointer나 Setter에 비해 비교적 작은 새의 사냥을 전문으로 하고 있다. 후각이 예민하며, 마약, 폭약의 수사견 으로도 이용되고 있다.",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
     },
-    "height":{
-     "value":"수컷 41-43cm, 암컷 38-41cm",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
-    },
-    "life_span":{
-     "value":"12-14년",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
+    "name_origin":{
+     "value":"야생꿩(Wood cock) 수렵을 잘 하기 때문에 붙여진 이름이다.",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
     },
     "temperament":{
-     "value":"쾌활함(Merry), 애정이 많음(Affectionate), 영리함(Intelligent), 활력이 넘침(Energetic), 장난기가 많음(Playful), 온화함(Gentle), 사람을 기쁘게 하려 함(Eager to please)",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
+     "value":"아주 영리하며, 잘 놀며, 장난도 잘 한다. 걷기를 아주 좋아하는 활발한 개.",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
+    },
+    "appearance":{
+     "value":"몸통이 짧고 기갑이 높다. 길 게 늘어진 귀, 눈은 암색, 꼬리는 1/3 단미 시킨다.",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
+    },
+    "coat":{
+     "value":"중 정도 길이의 피모, 겉털이 있다. 조금 곱슬끼가 있다. 색은 단색과 반점, 검정색과 갈색, 붉은색, 오렌지색 등.",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
+    },
+    "purpose":{
+     "value":"스포츠",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
     },
     "origin":{
      "value":"영국(GREAT BRITAIN)",
@@ -2006,42 +2084,68 @@
      "value":"FCI 5 ENGLISH COCKER SPANIEL",
      "source":"FCI",
      "url":"https://www.fci.be/Nomenclature/Standards/005g08-en.pdf"
+    },
+    "weight":{
+     "value":"13~14.5kg",
+     "source":"Wikidata",
+     "url":"https://www.wikidata.org/wiki/Q38533"
+    },
+    "height":{
+     "value":"암컷 38~39cm, 수컷 39~41cm",
+     "source":"Wikidata",
+     "url":"https://www.wikidata.org/wiki/Q38533"
+    },
+    "notice_weight":{
+     "value":"성견 공고 10마리 중 10~90%가 5.8~10.8kg (가운데 값 9.5kg)",
+     "source":"Re:봄 보호 공고",
+     "url":null
     }
    },
    "similar":{
-    "size":"medium",
+    "size":null,
     "weight_kg":[
-     12.0,
-     15.5
+     5.8,
+     10.8
     ],
     "temperament":[
-     "쾌활함",
-     "애정이 많음",
      "영리함",
-     "활력이 넘침",
-     "장난기가 많음",
-     "온화함",
-     "사람을 기쁘게 하려 함"
+     "활발함",
+     "장난기가 많음"
     ],
-    "source":"The Dog API"
+    "source":"국립축산과학원 · Re:봄 보호 공고"
    }
   },
   "빠삐용(콘티넨탈 토이 스파니엘)":{
    "fields":{
-    "weight":{
-     "value":"2-4.5kg",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
+    "history":{
+     "value":"원산지에 대해서는 아직 불명한 점이 많은 Papillon종이지만, 프랑스에서 지금과 같은 아름답고 귀여운 개로 개량된 것은 확실하다. 16세기경 소형 Spaniel 이 화려하게 개량되어 프랑스 궁정에 들어가서 귀여움을 독차지 하게 되었다.",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
     },
-    "height":{
-     "value":"20-28cm",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
+    "name_origin":{
+     "value":"이 견종은 귀가 크며 서 있고 풍부한 장식털이 있다. 마치 나비가 날개를 벌린 것처럼 보이기 때문에 프랑스어로 나비(Papillon)라고 하는 이름이 되었다.",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
     },
     "temperament":{
-     "value":"친근함(Friendly), 영리함(Intelligent), 주의 깊음(Alert), 활력이 넘침(Energetic), 명랑함(Happy)",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
+     "value":"밝고 활동적이며 기민함. 자기 주위에서 일어나는 모든 것에 대해 흥미를 가지는 반면 자기 보다 큰 개에 대해서도 쉽게 접근하는 대담함도 있다.",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
+    },
+    "appearance":{
+     "value":"눈은 아몬드형으로 암색. 꼬리의 장식털도 멋있고 다람쥐처럼 등에 치켜 올려져 있다.",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
+    },
+    "coat":{
+     "value":"실크와 같은 싱글 피모. 귀, 가슴, 사지, 꼬리에 풍부한 장식털이 있으며, 모색은 백색바탕에 반점이 있다. 이 견종에 알맞는 사육주 : 돌보기 좋아하고 말을 잘 걸어 줄 수 있는 사람. 조용한 환경.",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
+    },
+    "purpose":{
+     "value":"애완",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
     },
     "origin":{
      "value":"벨기에·프랑스(BELGIUM, FRANCE)",
@@ -2057,45 +2161,67 @@
      "value":"FCI 77 CONTINENTAL TOY SPANIEL",
      "source":"FCI",
      "url":"https://www.fci.be/Nomenclature/Standards/077g09-en.pdf"
+    },
+    "weight":{
+     "value":"암컷 최대 5kg, 수컷 최대 4.5kg, 최소 1.5kg",
+     "source":"Wikidata",
+     "url":"https://www.wikidata.org/wiki/Q38115"
+    },
+    "height":{
+     "value":"약 28cm (범위 없이 한 값)",
+     "source":"Wikidata",
+     "url":"https://www.wikidata.org/wiki/Q38115"
+    },
+    "notice_weight":{
+     "value":"성견 공고 3마리 중 10~90%가 5.1~6.7kg (가운데 값 5.5kg)",
+     "source":"Re:봄 보호 공고",
+     "url":null
     }
    },
    "similar":{
     "size":"small",
     "weight_kg":[
-     2.0,
-     4.5
+     5.1,
+     6.7
     ],
     "temperament":[
-     "친근함",
-     "영리함",
-     "주의 깊음",
-     "활력이 넘침",
-     "명랑함"
+     "활발함",
+     "용감함"
     ],
-    "source":"The Dog API"
+    "source":"국립축산과학원 · Re:봄 보호 공고"
    }
   },
   "샤페이":{
    "fields":{
-    "weight":{
-     "value":"20-27kg",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
+    "history":{
+     "value":"옛날엔 투견으로 이용되었다. 늘어진 주름은 다른 개가 물어도 별 영향을 받지 않는다. 한 때 식용견으로 번식되기도 했다.",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
     },
-    "height":{
-     "value":"46-51cm",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
-    },
-    "life_span":{
-     "value":"8-12년",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
+    "name_origin":{
+     "value":"중국어로 늘어진 피부라는 의미.",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
     },
     "temperament":{
-     "value":"충성스러움(Loyal), 독립적임(Independent), 차분함(Calm), 주의 깊음(Alert), 보호 본능이 강함(Protective), 영리함(Intelligent)",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
+     "value":"애정 깊고 아름답다. 주인에 충실하며 타인에게는 경계한다.",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
+    },
+    "appearance":{
+     "value":"큰 머리",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
+    },
+    "coat":{
+     "value":"매우 짧고 딱딱한 털, 색은 흑색, 적색, 크림색 등.",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
+    },
+    "purpose":{
+     "value":"비조수렵",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
     },
     "origin":{
      "value":"중국(CHINA)",
@@ -2111,47 +2237,33 @@
      "value":"FCI 309 SHAR PEI",
      "source":"FCI",
      "url":"https://www.fci.be/Nomenclature/Standards/309g02-en.pdf"
+    },
+    "height":{
+     "value":"44~51cm",
+     "source":"Wikidata",
+     "url":"https://www.wikidata.org/wiki/Q38972"
+    },
+    "notice_weight":{
+     "value":"성견 공고 3마리 중 10~90%가 13.6~19.1kg (가운데 값 16.8kg)",
+     "source":"Re:봄 보호 공고",
+     "url":null
     }
    },
    "similar":{
-    "size":null,
+    "size":"medium",
     "weight_kg":[
-     20.0,
-     27.0
+     13.6,
+     19.1
     ],
     "temperament":[
-     "충성스러움",
-     "독립적임",
-     "차분함",
-     "주의 깊음",
-     "보호 본능이 강함",
-     "영리함"
+     "애정이 많음",
+     "경계심이 있음"
     ],
-    "source":"The Dog API"
+    "source":"국립축산과학원 · Re:봄 보호 공고"
    }
   },
   "노리치 테리어":{
    "fields":{
-    "weight":{
-     "value":"5-5.5kg",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
-    },
-    "height":{
-     "value":"23-25cm",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
-    },
-    "life_span":{
-     "value":"12-15년",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
-    },
-    "temperament":{
-     "value":"주의 깊음(Alert), 활력이 넘침(Energetic), 애정이 많음(Affectionate), 용감함(Courageous), 사교적임(Outgoing)",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
-    },
     "origin":{
      "value":"영국(GREAT BRITAIN)",
      "source":"FCI",
@@ -2166,45 +2278,46 @@
      "value":"FCI 72 NORWICH TERRIER",
      "source":"FCI",
      "url":"https://www.fci.be/Nomenclature/Standards/072g03-en.pdf"
+    },
+    "height":{
+     "value":"약 25cm (범위 없이 한 값)",
+     "source":"Wikidata",
+     "url":"https://www.wikidata.org/wiki/Q38934"
     }
    },
    "similar":{
-    "size":"small",
-    "weight_kg":[
-     5.0,
-     5.5
-    ],
-    "temperament":[
-     "주의 깊음",
-     "활력이 넘침",
-     "애정이 많음",
-     "용감함",
-     "사교적임"
-    ],
-    "source":"The Dog API"
+    "size":null,
+    "weight_kg":null,
+    "temperament":[],
+    "source":null
    }
   },
   "보스턴 테리어":{
    "fields":{
-    "weight":{
-     "value":"5-11kg",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
-    },
-    "height":{
-     "value":"38-43cm",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
-    },
-    "life_span":{
-     "value":"11-13년",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
+    "history":{
+     "value":"로버트 후버(Robert C. Hoover)라고 하는 사람이 Bulldog와 English Terrier와의 잡종으로 작출해 냈다. 당초는 몸도 크고 투견 기질이었으나 서서히 소형화 하여 성격이 개량되었다.",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
     },
     "temperament":{
-     "value":"친근함(Friendly), 영리함(Intelligent), 사교적임(Outgoing), 장난기가 많음(Playful)",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
+     "value":"기민하며 사람을 잘 따른다. 감수성이 풍부하고 말에 대해 민감하게 반응한다.",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
+    },
+    "appearance":{
+     "value":"斷耳는 시켜도 좋고 시키지 않아도 좋다. 꼬리는 짧다.",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
+    },
+    "coat":{
+     "value":"단모로서 부드러운 털, 모색은 흑과 백이 조화를 이루는데, 이것을 보스톤 마크라 한다.",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
+    },
+    "purpose":{
+     "value":"비조수렵",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
     },
     "origin":{
      "value":"미국(UNITED STATES OF AMERICA)",
@@ -2220,44 +2333,56 @@
      "value":"FCI 140 BOSTON TERRIER",
      "source":"FCI",
      "url":"https://www.fci.be/Nomenclature/Standards/140g09-en.pdf"
+    },
+    "weight":{
+     "value":"최대 11.3kg",
+     "source":"Wikidata",
+     "url":"https://www.wikidata.org/wiki/Q37550"
     }
    },
    "similar":{
     "size":null,
-    "weight_kg":[
-     5.0,
-     11.0
-    ],
-    "temperament":[
-     "친근함",
-     "영리함",
-     "사교적임",
-     "장난기가 많음"
-    ],
-    "source":"The Dog API"
+    "weight_kg":null,
+    "temperament":[],
+    "source":"국립축산과학원"
    }
   },
   "휘펫":{
    "fields":{
-    "weight":{
-     "value":"11-18kg",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
+    "history":{
+     "value":"Greyhound가 신분이 높은 사람들의 스포츠 엽견이라면 이 Whippet는 빈곤한 노동자의 그 것이다. 너무 비싼 Greyhound를 구입할 수 없었던 사람들이 Greyhound에 Manchester Terrier 등을 교잡하여 만들어냈다. 준족으로 알려진 Greyhound 처럼 개 경주에도 이용되고 있다. Greyhound는 통상 800m거리에서 경주를 펼치나 그 이상의 거리에서는 whippet 쪽이 빠르다는 기록이 있다. 50~60km의 속도로 달리는 중거리 선수이다.",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
     },
-    "height":{
-     "value":"수컷 48-56cm, 암컷 46-53cm",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
-    },
-    "life_span":{
-     "value":"12-15년",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
+    "name_origin":{
+     "value":"whippet란 鞭犬의 의미. 경주용 말이 달리는 모습.",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
     },
     "temperament":{
-     "value":"온화함(Gentle), 애정이 많음(Affectionate), 차분함(Calm), 영리함(Intelligent), 장난기가 많음(Playful)",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
+     "value":"우호적이며 주인을 잘 따름. 침착한 개이지만 고양이나, 쥐 및 새가 옆으로 지나가면 쫓아 가는 습성이 있다. 훈련시키기에는 그리 쉽지 않다.",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
+    },
+    "appearance":{
+     "value":"Greyhound의 소형. 머리는 작고 목은 길다.",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
+    },
+    "coat":{
+     "value":"딱딱하고 밀생된 短毛. 색은 다양.",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
+    },
+    "care":{
+     "value":"달리게 하지 않으면 안되는 개. 충분한 운동을 시키고 안전한 곳에서 달리게 한다. 이 견종에 알맞는 사육주 : 도시보다 농촌에서 넓은 운동장을 확보 할 수 있는 사람.",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
+    },
+    "purpose":{
+     "value":"수렵",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
     },
     "origin":{
      "value":"영국(GREAT BRITAIN)",
@@ -2273,45 +2398,59 @@
      "value":"FCI 162 WHIPPET",
      "source":"FCI",
      "url":"https://www.fci.be/Nomenclature/Standards/162g10-en.pdf"
+    },
+    "height":{
+     "value":"암컷 44~47cm, 수컷 47~51cm",
+     "source":"Wikidata",
+     "url":"https://www.wikidata.org/wiki/Q39122"
     }
    },
    "similar":{
-    "size":"medium",
-    "weight_kg":[
-     11.0,
-     18.0
-    ],
+    "size":null,
+    "weight_kg":null,
     "temperament":[
-     "온화함",
-     "애정이 많음",
-     "차분함",
-     "영리함",
-     "장난기가 많음"
+     "사람을 잘 따름",
+     "차분함"
     ],
-    "source":"The Dog API"
+    "source":"국립축산과학원"
    }
   },
   "그레이트 피레니즈":{
    "fields":{
-    "weight":{
-     "value":"수컷 45-73kg, 암컷 39-52kg",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
+    "history":{
+     "value":"Tibetan Mastiff의 혈액을 받은 Great Pyrenes는 피레네 산맥의 산촌에서 목장의 번견으로서 가축을 습격하는 이리나 도둑들로부터 양이나 소를 지켜온 개. 중세에 들어와 프랑스 궁정견이 되어 경비 등을 섰다. 그 당시는 백색으로 고정되지 않았으나 19세기에 들어 백색 우위 견종이 되었다.",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
     },
-    "height":{
-     "value":"수컷 69-81cm, 암컷 63-74cm",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
-    },
-    "life_span":{
-     "value":"10-12년",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
+    "name_origin":{
+     "value":"Great Pyrenes는 미국명. 영국과 프랑스에서는 각각 출신지를 나타내는 이름을 붙이고 있다.",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
     },
     "temperament":{
-     "value":"온화함(Gentle), 자신감 있음(Confident), 보호 본능이 강함(Protective), 독립적임(Independent), 차분함(Calm), 충성스러움(Loyal)",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
+     "value":"영리하고 침착한 성격이지만 강아지 때부터 충분한 커뮤니케이션과 적당한 운동량을 주도록 하고, 영리한 만큼 반항심이나 순위 다툼이 일어나기 쉽다.",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
+    },
+    "appearance":{
+     "value":"골격이 좋은 힘 있는 개. V자형으로 늘어진 귀. 짙은 갈색 눈에 자연스럽게 늘어진 꼬리.",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
+    },
+    "coat":{
+     "value":"풍부하고 두터운 속털과 약간 곱슬기가 있는 긴 겉털로 되어 있고, 모색은 백색이거나 백색 바탕에 황갈색의 반점이 있기도 한다.",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
+    },
+    "care":{
+     "value":"털갈이가 심하고 오염되기 쉬우므로 털 손질을 매일 해 주어야 한다. 이 견종에 알맞는 사육주 : 영리할수록 강아지 때 물건들을 물어 뜯는다. 관심과 애정을 갖고 기준에 따른 일관 교육이 가능한 사람. 도회지보다 농촌 추운 지방에서 사육에 알맞다.",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
+    },
+    "purpose":{
+     "value":"사역",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
     },
     "origin":{
      "value":"프랑스(FRANCE)",
@@ -2327,46 +2466,59 @@
      "value":"FCI 137 PYRENEAN MOUNTAIN DOG",
      "source":"FCI",
      "url":"https://www.fci.be/Nomenclature/Standards/137g02-en.pdf"
+    },
+    "height":{
+     "value":"암컷 65~75cm, 수컷 70~80cm",
+     "source":"Wikidata",
+     "url":"https://www.wikidata.org/wiki/Q37803"
     }
    },
    "similar":{
-    "size":"large",
-    "weight_kg":[
-     39.0,
-     73.0
-    ],
+    "size":null,
+    "weight_kg":null,
     "temperament":[
-     "온화함",
-     "자신감 있음",
-     "보호 본능이 강함",
-     "독립적임",
-     "차분함",
-     "충성스러움"
+     "영리함",
+     "차분함"
     ],
-    "source":"The Dog API"
+    "source":"국립축산과학원"
    }
   },
   "아메리칸 코카 스파니엘":{
    "fields":{
-    "weight":{
-     "value":"수컷 11-14kg, 암컷 9-11kg",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
+    "history":{
+     "value":"1620년 메이플라워호를 타고 최초 이민이 미국대륙에 건너갔을 때 동승하고 있던 개가 2두 있었다. 그 중 1두가 Cocker Spaniel 이었다고 한다. 그 후 미국에서 개량한 것이 American Cocker Spaniel 이다. 영국 cocker spaniel과 마찬가지로 조렵에 사용되고 있었으나 지금은 오히려 엽견보다는 전시견, 가정견으로서 많이 사육되고 있다.",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
     },
-    "height":{
-     "value":"수컷 37-39cm, 암컷 34-37cm",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
-    },
-    "life_span":{
-     "value":"10-14년",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
+    "name_origin":{
+     "value":"English Cocker Spaniel에 대한 미국산의 cocker spaniel 이란 의미",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
     },
     "temperament":{
-     "value":"온화함(Gentle), 똑똑함(Smart), 명랑함(Happy), 사교적임(Outgoing), 애정이 많음(Affectionate)",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
+     "value":"사람을 잘 따르는 견종으로서 Toy poodle, Miniature poodle과 함께 베스트 3에 들어가는 품종. 순종적이며 쾌활함. 다만 신경질적으로 키우면 잘 짖게 되므로 주의를 요한다.",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
+    },
+    "appearance":{
+     "value":"둥근 듯한 머리, 짧은 콧등, 크고 늘어진 귀, 꼬리는 3/8 정도로 짧다. 몸과 다리는 강인함.",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
+    },
+    "coat":{
+     "value":"약간 곱슬이 있는 장모로서 부드러운 모질이고 색은 검정 또는 갈색 등이다.",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
+    },
+    "care":{
+     "value":"이 견종은 皮脂 분비가 많고 비교적 체취도 심한 것으로 알려져 있다. 피부는 손질을 잘 해주고 가끔 목욕을 시켜주므로서 청결해 진다. 이 견종에 알맞는사육주 : 전체적으로 사육이 용이한 견종으로서 활발히 놀아주기 좋아하는 사람이면 좋다.",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
+    },
+    "purpose":{
+     "value":"스포츠",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
     },
     "origin":{
      "value":"미국(UNITED STATES OF AMERICA)",
@@ -2382,90 +2534,62 @@
      "value":"FCI 167 AMERICAN COCKER SPANIEL",
      "source":"FCI",
      "url":"https://www.fci.be/Nomenclature/Standards/167g08-en.pdf"
+    },
+    "height":{
+     "value":"암컷 약 35.6cm, 수컷 약 38.1cm (범위 없이 한 값)",
+     "source":"Wikidata",
+     "url":"https://www.wikidata.org/wiki/Q38063"
     }
    },
    "similar":{
     "size":null,
-    "weight_kg":[
-     9.0,
-     14.0
-    ],
+    "weight_kg":null,
     "temperament":[
-     "온화함",
-     "똑똑함",
-     "명랑함",
-     "사교적임",
-     "애정이 많음"
+     "명랑함"
     ],
-    "source":"The Dog API"
+    "source":"국립축산과학원"
    }
   },
   "핏불테리어":{
-   "fields":{
-    "weight":{
-     "value":"수컷 16-27kg, 암컷 14-23kg",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
-    },
-    "height":{
-     "value":"수컷 46-53cm, 암컷 43-51cm",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
-    },
-    "life_span":{
-     "value":"12-16년",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
-    },
-    "temperament":{
-     "value":"자신감 있음(Confident), 영리함(Intelligent), 충성스러움(Loyal), 애정이 많음(Affectionate), 사람을 기쁘게 하려 함(Eager to please), 활력이 넘침(Energetic)",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
-    },
-    "origin":{
-     "value":"미국(United States)",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
-    }
-   },
+   "fields":{},
    "similar":{
     "size":null,
-    "weight_kg":[
-     14.0,
-     27.0
-    ],
-    "temperament":[
-     "자신감 있음",
-     "영리함",
-     "충성스러움",
-     "애정이 많음",
-     "사람을 기쁘게 하려 함",
-     "활력이 넘침"
-    ],
-    "source":"The Dog API"
+    "weight_kg":null,
+    "temperament":[],
+    "source":null
    }
   },
   "페키니즈":{
    "fields":{
-    "weight":{
-     "value":"3.2-6.4kg",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
-    },
-    "height":{
-     "value":"15-23cm",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
-    },
-    "life_span":{
-     "value":"12-14년",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
+    "history":{
+     "value":"2000년 보다 더 오래 전부터 존재하고 있었던 것 같으며, 宮庭內에서만 사육되던 개였다. 19세기 후반 아편전쟁으로 英佛연합군이 西太后의 궁전을 침공하고 전리품으로 영국에 갖고 돌아간 이 개가 영국에서 Pekingnese 번영의 기초가 되었다.",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
     },
     "temperament":{
-     "value":"충성스러움(Loyal), 독립적임(Independent), 자신감 있음(Confident), 용감함(Courageous), 애정이 많음(Affectionate), 주의 깊음(Alert)",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
+     "value":"매우 완고하여 마음대로 못하는 경향이 있다. 가족에게는 잘 따르며 놀기를 좋아하지만, 교육시키기는 쉽지 않다.",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
+    },
+    "appearance":{
+     "value":"큰 머리, 짧은 주둥이. 단단한 몸에 짧은 다리.",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
+    },
+    "coat":{
+     "value":"매우 풍부한 털은 이중 구조. 오히려 거친 듯 하며 부드럽다. 모색은 다양.",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
+    },
+    "care":{
+     "value":"매일 브러싱이 필요함. 이 견종에 알맞는 사육주 : 이 견종을 사랑할 수 있는 사람.",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
+    },
+    "purpose":{
+     "value":"애완",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
     },
     "origin":{
      "value":"중국(CHINA)",
@@ -2481,46 +2605,59 @@
      "value":"FCI 207 PEKINGESE",
      "source":"FCI",
      "url":"https://www.fci.be/Nomenclature/Standards/207g09-en.pdf"
+    },
+    "weight":{
+     "value":"암컷 최대 5.4kg, 수컷 최대 5kg",
+     "source":"Wikidata",
+     "url":"https://www.wikidata.org/wiki/Q38959"
+    },
+    "notice_weight":{
+     "value":"성견 공고 3마리 중 10~90%가 3.2~8.2kg (가운데 값 4.1kg)",
+     "source":"Re:봄 보호 공고",
+     "url":null
     }
    },
    "similar":{
     "size":"small",
     "weight_kg":[
      3.2,
-     6.4
+     8.2
     ],
-    "temperament":[
-     "충성스러움",
-     "독립적임",
-     "자신감 있음",
-     "용감함",
-     "애정이 많음",
-     "주의 깊음"
-    ],
-    "source":"The Dog API"
+    "temperament":[],
+    "source":"국립축산과학원 · Re:봄 보호 공고"
    }
   },
   "그레이 하운드":{
    "fields":{
-    "weight":{
-     "value":"수컷 29-32kg, 암컷 27-29kg",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
+    "history":{
+     "value":"세계에서 제일 빠르다고 하는 Greyhound는 800m에서 1km의 거리에서는 60km의 속도로 달린다. 기원전 3000년 전에 이미 있었다고 하는 오래된 품종.",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
     },
-    "height":{
-     "value":"수컷 71-76cm, 암컷 68-71cm",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
-    },
-    "life_span":{
-     "value":"10-13년",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
+    "name_origin":{
+     "value":"Gelt語의 Grey 즉 개는 희랍어에서 유래.",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
     },
     "temperament":{
-     "value":"온화함(Gentle), 차분함(Calm), 영리함(Intelligent), 애정이 많음(Affectionate), 독립적임(Independent)",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
+     "value":"충실하며 침착하나 타인에게는 경계. 움직이는 동물에 대해서 추격하는 습관이 있다.",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
+    },
+    "appearance":{
+     "value":"작고 좁은 머리, 긴 목, 조여 있는 몸통, 긴 사지.",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
+    },
+    "coat":{
+     "value":"광택있는 딱딱한 짧은 털. 모색은 다양.",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
+    },
+    "purpose":{
+     "value":"수렵",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
     },
     "origin":{
      "value":"영국(GREAT BRITAIN)",
@@ -2536,46 +2673,33 @@
      "value":"FCI 158 GREYHOUND",
      "source":"FCI",
      "url":"https://www.fci.be/Nomenclature/Standards/158g10-en.pdf"
+    },
+    "height":{
+     "value":"암컷 68~71cm, 수컷 71~76cm",
+     "source":"Wikidata",
+     "url":"https://www.wikidata.org/wiki/Q38571"
+    },
+    "notice_weight":{
+     "value":"성견 공고 3마리 중 10~90%가 7.9~33.9kg (가운데 값 9.5kg)",
+     "source":"Re:봄 보호 공고",
+     "url":null
     }
    },
    "similar":{
-    "size":"large",
+    "size":null,
     "weight_kg":[
-     27.0,
-     32.0
+     7.9,
+     33.9
     ],
     "temperament":[
-     "온화함",
-     "차분함",
-     "영리함",
-     "애정이 많음",
-     "독립적임"
+     "경계심이 있음",
+     "차분함"
     ],
-    "source":"The Dog API"
+    "source":"국립축산과학원 · Re:봄 보호 공고"
    }
   },
   "오스트레일리안 켈피":{
    "fields":{
-    "weight":{
-     "value":"수컷 14-21kg, 암컷 12-18kg",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
-    },
-    "height":{
-     "value":"수컷 43-51cm, 암컷 41-48cm",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
-    },
-    "life_span":{
-     "value":"12-16년",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
-    },
-    "temperament":{
-     "value":"영리함(Intelligent), 활력이 넘침(Energetic), 충성스러움(Loyal), 일에 집중함(Work-focused), 주의 깊음(Alert)",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
-    },
     "origin":{
      "value":"호주(AUSTRALIA)",
      "source":"FCI",
@@ -2590,46 +2714,22 @@
      "value":"FCI 293 AUSTRALIAN KELPIE",
      "source":"FCI",
      "url":"https://www.fci.be/Nomenclature/Standards/293g01-en.pdf"
+    },
+    "height":{
+     "value":"암컷 43~48cm, 수컷 46~51cm",
+     "source":"Wikidata",
+     "url":"https://www.wikidata.org/wiki/Q37520"
     }
    },
    "similar":{
-    "size":"medium",
-    "weight_kg":[
-     12.0,
-     21.0
-    ],
-    "temperament":[
-     "영리함",
-     "활력이 넘침",
-     "충성스러움",
-     "일에 집중함",
-     "주의 깊음"
-    ],
-    "source":"The Dog API"
+    "size":null,
+    "weight_kg":null,
+    "temperament":[],
+    "source":null
    }
   },
   "저먼 쇼트헤어드 포인터":{
    "fields":{
-    "weight":{
-     "value":"수컷 25-32kg, 암컷 20-27kg",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
-    },
-    "height":{
-     "value":"수컷 58-64cm, 암컷 53-58cm",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
-    },
-    "life_span":{
-     "value":"10-12년",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
-    },
-    "temperament":{
-     "value":"친근함(Friendly), 영리함(Intelligent), 활력이 넘침(Energetic), 사람을 기쁘게 하려 함(Eager to please), 운동 능력이 좋음(Athletic)",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
-    },
     "origin":{
      "value":"독일(GERMANY)",
      "source":"FCI",
@@ -2644,45 +2744,51 @@
      "value":"FCI 119 GERMAN SHORT- HAIRED POINTING DOG",
      "source":"FCI",
      "url":"https://www.fci.be/Nomenclature/Standards/119g07-en.pdf"
+    },
+    "height":{
+     "value":"암컷 58~63cm, 수컷 62~66cm",
+     "source":"Wikidata",
+     "url":"https://www.wikidata.org/wiki/Q38084"
     }
    },
    "similar":{
     "size":null,
-    "weight_kg":[
-     20.0,
-     32.0
-    ],
-    "temperament":[
-     "친근함",
-     "영리함",
-     "활력이 넘침",
-     "사람을 기쁘게 하려 함",
-     "운동 능력이 좋음"
-    ],
-    "source":"The Dog API"
+    "weight_kg":null,
+    "temperament":[],
+    "source":null
    }
   },
   "도베르만":{
    "fields":{
-    "weight":{
-     "value":"수컷 34-45kg, 암컷 27-41kg",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
+    "history":{
+     "value":"1880년 경 독일 들개의 수렵, 야경등에 종사하던 루이 도베르만 이라는 사람이 용맹한 개를 만들려고 중형 Pinscher 나 Rottweiler의 견종을 교배시켜서 작출해 낸 새로운 개. 전쟁시에는 군용견으로 활약했고 그 후에는 경비견으로 널리 사육되고 있다.",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
     },
-    "height":{
-     "value":"수컷 66-71cm, 암컷 61-66cm",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
-    },
-    "life_span":{
-     "value":"10-12년",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
+    "name_origin":{
+     "value":"작출자의 이름을 붙임.",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
     },
     "temperament":{
-     "value":"영리함(Intelligent), 주의 깊음(Alert), 충성스러움(Loyal), 활력이 넘침(Energetic), 자신감 있음(Confident)",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
+     "value":"영리하며 주의력이 강하고 훈련을 잘 받는다. 경계심이나 방어심이 강하고 사육방법에 따라서는 다른 사람에 대해 위험한 개도 될 수 있다. 사육주만을 사랑하며 잘 따르는 타입의 개.",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
+    },
+    "appearance":{
+     "value":"근육질인 체구, 짙은 눈, 斷尾, 斷耳 시킨다.",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
+    },
+    "coat":{
+     "value":"부드러운 광택있는 短毛, 모색은 흑색, 붉은색, 청색, 초코렛색, 갈색 등이다.",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
+    },
+    "purpose":{
+     "value":"사역",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
     },
     "origin":{
      "value":"독일(GERMANY)",
@@ -2698,45 +2804,72 @@
      "value":"FCI 143 DOBERMANN",
      "source":"FCI",
      "url":"https://www.fci.be/Nomenclature/Standards/143g02-en.pdf"
+    },
+    "weight":{
+     "value":"암컷 32~35kg, 수컷 40~45kg",
+     "source":"Wikidata",
+     "url":"https://www.wikidata.org/wiki/Q38358"
+    },
+    "height":{
+     "value":"암컷 63~68cm, 수컷 68~72cm",
+     "source":"Wikidata",
+     "url":"https://www.wikidata.org/wiki/Q38358"
+    },
+    "notice_weight":{
+     "value":"성견 공고 3마리 중 10~90%가 27~34.8kg (가운데 값 31kg)",
+     "source":"Re:봄 보호 공고",
+     "url":null
     }
    },
    "similar":{
     "size":"large",
     "weight_kg":[
      27.0,
-     45.0
+     34.8
     ],
     "temperament":[
      "영리함",
-     "주의 깊음",
-     "충성스러움",
-     "활력이 넘침",
-     "자신감 있음"
+     "경계심이 있음"
     ],
-    "source":"The Dog API"
+    "source":"국립축산과학원 · Re:봄 보호 공고"
    }
   },
   "그레이트 덴":{
    "fields":{
-    "weight":{
-     "value":"수컷 64-79kg, 암컷 50-64kg",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
+    "history":{
+     "value":"Mastiff계의 개를 선조로 하는 Great Dane은 이리나 곰 수렵에도 이용되었다. 이어서 호신용 대형番犬으로 발달하고 19세기경부터 公演犬으로 활약하게 되었다. 독일 철혈재상 비스마르크는 이 개를 무척 사랑하여 늘 가까이 데리고 다녔다.",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
     },
-    "height":{
-     "value":"수컷 76-81cm, 암컷 71-76cm",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
-    },
-    "life_span":{
-     "value":"7-10년",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
+    "name_origin":{
+     "value":"Great Dane은 덴마크 큰 개의 의미. 독일을 싫어하는 프랑스인이 붙여준이름. 이 개를 국견으로 자랑하고 있는 독일에서는 경멸적인 Great Dane의 호칭은 싫어한다.",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
     },
     "temperament":{
-     "value":"친근함(Friendly), 온화함(Gentle), 자신감 있음(Confident), 충성스러움(Loyal), 애정이 많음(Affectionate)",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
+     "value":"자기의 영역을 지키려는 방어심은 강하나 공격적으로 되지는 않는 개. 침착하고 충실하며, 말 잘 듣고 방어심이 풍부하나 강아지 때 교육이 필요.",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
+    },
+    "appearance":{
+     "value":"균형이 좋은 Great Dane은 상자 모양의 사각형 두부, 꼬리는 길고, 스마트하며 힘이 강한 체격, 쭉 뻗은 사지로 미국과 일본에서는 단미시키고 있다.",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
+    },
+    "coat":{
+     "value":"매우 짧고, 두터우며 부드럽고 광택 있는 피모. 모색은 황갈색, 금색, 호랑이털색, 검은색 등",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
+    },
+    "care":{
+     "value":"운동량, 사육장소, 먹이에 신경을 써야 함. 전문가와 상의 하여 사육. 이 견종에 알맞는 사육주 : 사육에는 돈과 시간이 필요하고 철저한 사육이 가능한 사람.",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
+    },
+    "purpose":{
+     "value":"사역",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
     },
     "origin":{
      "value":"독일(GERMANY)",
@@ -2752,46 +2885,24 @@
      "value":"FCI 235 GREAT DANE",
      "source":"FCI",
      "url":"https://www.fci.be/Nomenclature/Standards/235g02-en.pdf"
+    },
+    "height":{
+     "value":"암컷 72~84cm, 수컷 80~90cm",
+     "source":"Wikidata",
+     "url":"https://www.wikidata.org/wiki/Q5414"
     }
    },
    "similar":{
-    "size":"large",
-    "weight_kg":[
-     50.0,
-     79.0
-    ],
+    "size":null,
+    "weight_kg":null,
     "temperament":[
-     "친근함",
-     "온화함",
-     "자신감 있음",
-     "충성스러움",
-     "애정이 많음"
+     "차분함"
     ],
-    "source":"The Dog API"
+    "source":"국립축산과학원"
    }
   },
   "벨지안 셰퍼드 독(테르뷰렌)":{
    "fields":{
-    "weight":{
-     "value":"수컷 25-34kg, 암컷 20-27kg",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
-    },
-    "height":{
-     "value":"수컷 61-66cm, 암컷 56-61cm",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
-    },
-    "life_span":{
-     "value":"12-14년",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
-    },
-    "temperament":{
-     "value":"영리함(Intelligent), 용감함(Courageous), 주의 깊음(Alert), 충성스러움(Loyal), 활력이 넘침(Energetic)",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
-    },
     "origin":{
      "value":"벨기에(BELGIUM)",
      "source":"FCI",
@@ -2810,36 +2921,42 @@
    },
    "similar":{
     "size":null,
-    "weight_kg":[
-     20.0,
-     34.0
-    ],
-    "temperament":[
-     "영리함",
-     "용감함",
-     "주의 깊음",
-     "충성스러움",
-     "활력이 넘침"
-    ],
-    "source":"The Dog API"
+    "weight_kg":null,
+    "temperament":[],
+    "source":null
    }
   },
   "퍼그":{
    "fields":{
-    "weight":{
-     "value":"6-8kg",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
+    "history":{
+     "value":"매우 오래된 견종으로 기원은 별로 알려져 있지 않다. Pekingese와는 약간 관계가 있다고 한다.",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
     },
-    "height":{
-     "value":"25-33cm",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
+    "name_origin":{
+     "value":"라틴어의 파그나스(擧骨)로부터 유래되었으며, Pug의 얼굴을 나타낸다.",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
     },
     "temperament":{
-     "value":"애정이 많음(Affectionate), 장난기가 많음(Playful), 친근함(Friendly), 매력적임(Charming), 적응력이 좋음(Adaptable)",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
+     "value":"무엇이든지 흥미를 나타내고, 몸에 비해 활발히 움직인다. 약간 완고함.",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
+    },
+    "appearance":{
+     "value":"단단한 골격과 짧은 주둥이, 잘말아진 꼬리",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
+    },
+    "coat":{
+     "value":"밀생한 단모, 색은 은색, 흑색 등 얼굴, 귀 등선은 검은 쪽이 좋다.",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
+    },
+    "purpose":{
+     "value":"애완",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
     },
     "origin":{
      "value":"중국(CHINA)",
@@ -2855,46 +2972,24 @@
      "value":"FCI 253 PUG",
      "source":"FCI",
      "url":"https://www.fci.be/Nomenclature/Standards/253g09-en.pdf"
+    },
+    "weight":{
+     "value":"6.3~8.1kg",
+     "source":"Wikidata",
+     "url":"https://www.wikidata.org/wiki/Q38698"
     }
    },
    "similar":{
-    "size":"small",
-    "weight_kg":[
-     6.0,
-     8.0
-    ],
+    "size":null,
+    "weight_kg":null,
     "temperament":[
-     "애정이 많음",
-     "장난기가 많음",
-     "친근함",
-     "매력적임",
-     "적응력이 좋음"
+     "활발함"
     ],
-    "source":"The Dog API"
+    "source":"국립축산과학원"
    }
   },
   "비즐라":{
    "fields":{
-    "weight":{
-     "value":"수컷 25-27kg, 암컷 20-25kg",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
-    },
-    "height":{
-     "value":"수컷 56-61cm, 암컷 53-58cm",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
-    },
-    "life_span":{
-     "value":"12-14년",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
-    },
-    "temperament":{
-     "value":"활력이 넘침(Energetic), 애정이 많음(Affectionate), 온화함(Gentle), 영리함(Intelligent), 운동 능력이 좋음(Athletic)",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
-    },
     "origin":{
      "value":"헝가리(HUNGARY)",
      "source":"FCI",
@@ -2909,45 +3004,56 @@
      "value":"FCI 57 HUNGARIAN SHORT-HAIRED POINTER (VIZSLA)",
      "source":"FCI",
      "url":"https://www.fci.be/Nomenclature/Standards/057g07-en.pdf"
+    },
+    "height":{
+     "value":"암컷 54~60cm, 수컷 58~64cm",
+     "source":"Wikidata",
+     "url":"https://www.wikidata.org/wiki/Q38819"
     }
    },
    "similar":{
     "size":null,
-    "weight_kg":[
-     20.0,
-     27.0
-    ],
-    "temperament":[
-     "활력이 넘침",
-     "애정이 많음",
-     "온화함",
-     "영리함",
-     "운동 능력이 좋음"
-    ],
-    "source":"The Dog API"
+    "weight_kg":null,
+    "temperament":[],
+    "source":null
    }
   },
   "불독":{
    "fields":{
-    "weight":{
-     "value":"수컷 23-25kg, 암컷 18-23kg",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
+    "history":{
+     "value":"옛 Mastiff계의 개인 Bulldog은 옛날에는 수소와 싸우는 개였다. 소에게 눌려도 질식되지 않고 숨을 쉴 수 있는 찌그러진 코가 특징적이다. 튼튼하고 굵은 목은 투견시대에 필요불가결한 형태였다. 그런데 1835년 영국에서는 잔혹한 투견이 법률로 금지되고 나서 형태는 옛날 그대로이지만 성질은 개량되어 오히려 온화한 가족견으로 변화 되었다.",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
     },
-    "height":{
-     "value":"36-38cm",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
-    },
-    "life_span":{
-     "value":"8-10년",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
+    "name_origin":{
+     "value":"Bull은 수소에서 유래 되었다.",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
     },
     "temperament":{
-     "value":"친근함(Friendly), 용감함(Courageous), 차분함(Calm), 순종적임(Docile), 충성스러움(Loyal)",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
+     "value":"Hound나 Terrier처럼 빠른 동작이 아닌 여유있는 움직임을 보이는 개로써, 침착한 개를 기르고 싶은 사람에게 알맞다. 주인을 잘 따르지만 타인은 경계한다. 턱의 힘이 강하므로 무는 습관을 들여서는 안됨.",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
+    },
+    "appearance":{
+     "value":"폭넓고 중심이 낮은 체형. 주름진 피부, 꼬리는 짧다.",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
+    },
+    "coat":{
+     "value":"짧고 밀생한 털. 모색은 적색, 호랑이 무늬, 순백색, 갈색 등.",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
+    },
+    "care":{
+     "value":"이 견종의 분만은 제왕절개를 해야 하기 때문에, 수의사와 긴밀히 연락을 취해 분만준비를 해야 한다. 여름철 더위에 매우 약하 다. 주름진 곳은 청결히 해야 한다.",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
+    },
+    "purpose":{
+     "value":"비조수렵",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
     },
     "origin":{
      "value":"영국(GREAT BRITAIN)",
@@ -2963,41 +3069,25 @@
      "value":"FCI 149 BULLDOG",
      "source":"FCI",
      "url":"https://www.fci.be/Nomenclature/Standards/149g02-en.pdf"
+    },
+    "weight":{
+     "value":"암컷 약 23kg, 수컷 약 25kg (범위 없이 한 값)",
+     "source":"Wikidata",
+     "url":"https://www.wikidata.org/wiki/Q38383"
     }
    },
    "similar":{
     "size":null,
-    "weight_kg":[
-     18.0,
-     25.0
-    ],
+    "weight_kg":null,
     "temperament":[
-     "친근함",
-     "용감함",
-     "차분함",
-     "순종적임",
-     "충성스러움"
+     "경계심이 있음",
+     "차분함"
     ],
-    "source":"The Dog API"
+    "source":"국립축산과학원"
    }
   },
   "미텔 스피츠":{
    "fields":{
-    "weight":{
-     "value":"수컷 3.6-12kg, 암컷 3.6-11kg",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
-    },
-    "height":{
-     "value":"23-38cm",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
-    },
-    "temperament":{
-     "value":"주의 깊음(Alert), 영리함(Intelligent), 자신감 있음(Confident), 활발함(Lively), 헌신적임(Devoted)",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
-    },
     "origin":{
      "value":"독일(GERMANY)",
      "source":"FCI",
@@ -3016,41 +3106,47 @@
    },
    "similar":{
     "size":null,
-    "weight_kg":[
-     3.6,
-     12.0
-    ],
-    "temperament":[
-     "주의 깊음",
-     "영리함",
-     "자신감 있음",
-     "활발함",
-     "헌신적임"
-    ],
-    "source":"The Dog API"
+    "weight_kg":null,
+    "temperament":[],
+    "source":null
    }
   },
   "세인트 버나드":{
    "fields":{
-    "weight":{
-     "value":"수컷 64-82kg, 암컷 54-64kg",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
+    "history":{
+     "value":"스위스 원산인 번견으로 Tibetan Mastiff의 영향을 받은 개. 이탈리아와 스위스 국경에 있는 오래된 僧院 세인트 베르나르 寺院(영어 발음 세인트 버나드)에서 1700년경부터 사육되어 산길을 잃은 사람을 구조하거나 길 안내를 하거나 했다. 1814년 '바리'라는 이름의 개는 40명의 생명을 구해낸 개로서 유명했다. 이 '바리'에 의해 세계적으로 각광을 불러 일으켜 영국에서는 대단한 인기견이 되기도 했다.",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
     },
-    "height":{
-     "value":"수컷 71-76cm, 암컷 66-71cm",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
-    },
-    "life_span":{
-     "value":"8-10년",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
+    "name_origin":{
+     "value":"이 개가 있던 寺院의 이름으로부터 비롯되었다.",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
     },
     "temperament":{
-     "value":"온화함(Gentle), 친근함(Friendly), 차분함(Calm), 참을성이 있음(Patient), 충성스러움(Loyal), 보호 본능이 강함(Protective)",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
+     "value":"자기 영역을 지키려고 하는 의지가 강한 번견. 기쁘게 사육주에게 복종하려는 타입은 아니므로 커뮤니케이션으로 서로 신뢰감을 쌓아 나가고 강아지 때부터 철저한 교육훈련이 필요. 어린이를 좋아하는 이미지가 있으나 강아지 때부터 교류가 있을 때만이 해당됨. 다른 어린이는 주의가 요망됨.",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
+    },
+    "appearance":{
+     "value":"큰 머리와 튼튼한 몸, 늘어진 꼬리, 늘어진 귀, 작은 눈.",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
+    },
+    "coat":{
+     "value":"장모의 개와 단모의 개가 있다. 모색은 백색 바탕에 붉은 색, 붉은 색 바탕에 백색.",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
+    },
+    "care":{
+     "value":"더위나 운동부족은 건강을 해친다. 털 손질과 눈 손질은 일상적으로 실시. 이 견종에 알맞는 사육주 : 초대형으로서 순종적이지 못하므로 확실한 교육이 가능한 사람.",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
+    },
+    "purpose":{
+     "value":"사역",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
     },
     "origin":{
      "value":"스위스(SWITZERLAND)",
@@ -3069,44 +3165,16 @@
     }
    },
    "similar":{
-    "size":"large",
-    "weight_kg":[
-     54.0,
-     82.0
-    ],
+    "size":null,
+    "weight_kg":null,
     "temperament":[
-     "온화함",
-     "친근함",
-     "차분함",
-     "참을성이 있음",
-     "충성스러움",
-     "보호 본능이 강함"
+     "말을 잘 들음"
     ],
-    "source":"The Dog API"
+    "source":"국립축산과학원"
    }
   },
   "코카시안 오브차카(코카시안 셰퍼드 독)":{
    "fields":{
-    "weight":{
-     "value":"수컷 50-77kg, 암컷 45-68kg",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
-    },
-    "height":{
-     "value":"수컷 68-76cm, 암컷 64-71cm",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
-    },
-    "life_span":{
-     "value":"10-12년",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
-    },
-    "temperament":{
-     "value":"보호 본능이 강함(Protective), 독립적임(Independent), 용감함(Courageous), 충성스러움(Loyal), 자신감 있음(Confident)",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
-    },
     "origin":{
      "value":"러시아(RUSSIAN FEDERATION)",
      "source":"FCI",
@@ -3121,45 +3189,51 @@
      "value":"FCI 328 CAUCASIAN SHEPHERD DOG",
      "source":"FCI",
      "url":"https://www.fci.be/Nomenclature/Standards/328g02-en.pdf"
+    },
+    "weight":{
+     "value":"암컷 최소 45kg, 수컷 최소 50kg",
+     "source":"Wikidata",
+     "url":"https://www.wikidata.org/wiki/Q38576"
+    },
+    "height":{
+     "value":"암컷 67~70cm, 수컷 72~75cm",
+     "source":"Wikidata",
+     "url":"https://www.wikidata.org/wiki/Q38576"
     }
    },
    "similar":{
-    "size":"large",
-    "weight_kg":[
-     45.0,
-     77.0
-    ],
-    "temperament":[
-     "보호 본능이 강함",
-     "독립적임",
-     "용감함",
-     "충성스러움",
-     "자신감 있음"
-    ],
-    "source":"The Dog API"
+    "size":null,
+    "weight_kg":null,
+    "temperament":[],
+    "source":null
    }
   },
   "도사":{
    "fields":{
-    "weight":{
-     "value":"수컷 45-91kg, 암컷 36-73kg",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
-    },
-    "height":{
-     "value":"수컷 60-66cm, 암컷 55-61cm",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
-    },
-    "life_span":{
-     "value":"10-12년",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
+    "history":{
+     "value":"Tosa의 領主가 투견을 좋아하여 武士의 사기를 진작 시키기 위해 현재의 四國犬으로 투견을 시작했다. 이어서 나가사끼(長崎)로부터 들어온 당나라 개와 교배하여 개량함. 그 후에는 Mastiff의 혈액으로 개량했다.",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
     },
     "temperament":{
-     "value":"차분함(Calm), 용감함(Courageous), 충성스러움(Loyal), 보호 본능이 강함(Protective), 자신감 있음(Confident)",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
+     "value":"투쟁심이 강하고 주인 이외에는 사귀지 못함.",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
+    },
+    "appearance":{
+     "value":"Mastiff에 공통하는 큰 머리, 늘어진 귀, 주름이 많은 얼굴, 몸은 뼈가 굵고 튼튼하며 길 게 늘어진 꼬리.",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
+    },
+    "coat":{
+     "value":"딱딱하고 짧은 털이 밀생해 있다. 색은 붉은색 또는 갈색.",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
+    },
+    "purpose":{
+     "value":"사역",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
     },
     "origin":{
      "value":"일본(JAPAN)",
@@ -3175,41 +3249,22 @@
      "value":"FCI 260 TOSA",
      "source":"FCI",
      "url":"https://www.fci.be/Nomenclature/Standards/260g02-en.pdf"
+    },
+    "height":{
+     "value":"암컷 최소 55cm, 수컷 최소 60cm",
+     "source":"Wikidata",
+     "url":"https://www.wikidata.org/wiki/Q38991"
     }
    },
    "similar":{
-    "size":"large",
-    "weight_kg":[
-     36.0,
-     91.0
-    ],
-    "temperament":[
-     "차분함",
-     "용감함",
-     "충성스러움",
-     "보호 본능이 강함",
-     "자신감 있음"
-    ],
-    "source":"The Dog API"
+    "size":null,
+    "weight_kg":null,
+    "temperament":[],
+    "source":"국립축산과학원"
    }
   },
   "실키테리어":{
    "fields":{
-    "weight":{
-     "value":"3.5-5kg",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
-    },
-    "height":{
-     "value":"23-25cm",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
-    },
-    "temperament":{
-     "value":"친근함(Friendly), 영리함(Intelligent), 주의 깊음(Alert), 활력이 넘침(Energetic), 자신감 있음(Confident)",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
-    },
     "origin":{
      "value":"호주(AUSTRALIA)",
      "source":"FCI",
@@ -3224,45 +3279,51 @@
      "value":"FCI 236 AUSTRALIAN SILKY TERRIER",
      "source":"FCI",
      "url":"https://www.fci.be/Nomenclature/Standards/236g03-en.pdf"
+    },
+    "height":{
+     "value":"수컷 23~26cm",
+     "source":"Wikidata",
+     "url":"https://www.wikidata.org/wiki/Q37524"
     }
    },
    "similar":{
-    "size":"small",
-    "weight_kg":[
-     3.5,
-     5.0
-    ],
-    "temperament":[
-     "친근함",
-     "영리함",
-     "주의 깊음",
-     "활력이 넘침",
-     "자신감 있음"
-    ],
-    "source":"The Dog API"
+    "size":null,
+    "weight_kg":null,
+    "temperament":[],
+    "source":null
    }
   },
   "달마시안":{
    "fields":{
-    "weight":{
-     "value":"수컷 25-32kg, 암컷 20-27kg",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
-    },
-    "height":{
-     "value":"수컷 58-61cm, 암컷 56-58cm",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
-    },
-    "life_span":{
-     "value":"11-13년",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
+    "history":{
+     "value":"고대 이집트의 유적에서 반점이 있는 개가 나타나고 있으나, 그 개가 선조인지는 불명하여 기원이 분명치 않다. 빅토리아 왕조 이후 유럽에서는 마차로 여행을 하게 되는데 그 마차의 護衛犬으로 Dalmatian이 알려져 있다. 별명으로 馬車犬이라고도 부른다. 또 옛날에는 목양견, 엽견으로서도 이용되었다. 「101마리 개의 대행진」이라는 디즈니 영화를 통해 우리와도 친숙해진 견종이기도 하다.",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
     },
     "temperament":{
-     "value":"활력이 넘침(Energetic), 사교적임(Outgoing), 영리함(Intelligent), 주의 깊음(Alert), 운동 능력이 좋음(Athletic)",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
+     "value":"활발하며 발랄하고, 훈련시키기 용이함. 공격적이지는 않으나 잘 모르는 사람에 대해서는 경계함. 가족에게는 충실하며 좋게 잘 지낸다.",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
+    },
+    "appearance":{
+     "value":"다소 긴 머리, 폭 넓고 얇으며 머리에 붙어서 늘어진 귀, 아치형의 목과 깊은 가슴, 등의 근육은 발달해 있다. 쭉 뻗은 앞 다리와 근육질인 뒷다리, 끝 부분이 가는 꼬리.",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
+    },
+    "coat":{
+     "value":"짧고 딱닥하며 두터운 털, 모색은 백색 바탕에 흑색이거나 갈색 반점. Dalmatian에 있어서 이 반점은 중요하다. 직경 3cm 이내의 모양이 좋은 원형 반점이 균일하게 분포되어 있는 것이 좋은 것으로 평가된다.",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
+    },
+    "care":{
+     "value":"매우 활발하며 운동량을 필요로 하는 개이다. 도시 아파트에서도 기를 수 있으나 그 경우는 확실한 운동장소를 확보해 둘 필요가 있다. 털 손질은 간단하나 몸의 신진대사를 좋게 하고 건강을 유지하기 위해 브러싱을 해 주는 것이 좋다. 훈련을 받을수록 우수해지고 멋진 가족의 일원이 된다. 강아지 때부터 훈려을 잘 시켜야 하다. 불필요하게 짖거나 물거나 하는 개도 드물 게 나타나나 이것도 교육을 잘 시키면 별 문제 없다.",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
+    },
+    "purpose":{
+     "value":"비조수렵",
+     "source":"국립축산과학원",
+     "url":"https://www.data.go.kr/data/15147272/openapi.do"
     },
     "origin":{
      "value":"크로아티아(CROATIA)",
@@ -3278,67 +3339,30 @@
      "value":"FCI 153 DALMATIAN",
      "source":"FCI",
      "url":"https://www.fci.be/Nomenclature/Standards/153g06-en.pdf"
+    },
+    "height":{
+     "value":"암컷 54~60cm, 수컷 56~62cm",
+     "source":"Wikidata",
+     "url":"https://www.wikidata.org/wiki/Q17504"
     }
    },
    "similar":{
     "size":null,
-    "weight_kg":[
-     20.0,
-     32.0
-    ],
+    "weight_kg":null,
     "temperament":[
-     "활력이 넘침",
-     "사교적임",
-     "영리함",
-     "주의 깊음",
-     "운동 능력이 좋음"
+     "활발함",
+     "경계심이 있음"
     ],
-    "source":"The Dog API"
+    "source":"국립축산과학원"
    }
   },
   "아메리칸불리":{
-   "fields":{
-    "weight":{
-     "value":"수컷 29-54kg, 암컷 25-45kg",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
-    },
-    "height":{
-     "value":"수컷 43-51cm, 암컷 41-48cm",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
-    },
-    "life_span":{
-     "value":"8-13년",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
-    },
-    "temperament":{
-     "value":"자신감 있음(Confident), 온화함(Gentle), 충성스러움(Loyal), 애정이 많음(Affectionate), 사교적임(Outgoing), 사람을 기쁘게 하려 함(Eager to please)",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
-    },
-    "origin":{
-     "value":"미국(United States)",
-     "source":"The Dog API",
-     "url":"https://thedogapi.com"
-    }
-   },
+   "fields":{},
    "similar":{
-    "size":"large",
-    "weight_kg":[
-     25.0,
-     54.0
-    ],
-    "temperament":[
-     "자신감 있음",
-     "온화함",
-     "충성스러움",
-     "애정이 많음",
-     "사교적임",
-     "사람을 기쁘게 하려 함"
-    ],
-    "source":"The Dog API"
+    "size":null,
+    "weight_kg":null,
+    "temperament":[],
+    "source":null
    }
   }
  }

@@ -314,12 +314,13 @@ def breed_like_route(name: str, repo: AnimalRepository) -> tuple[Route, Evidence
         kg = sim.get("weight_kg")
         cond = Conditions(species="dog", size=size)
         rest = " ".join(words)
-        size_text = f"대표 크기 {SIZE[size]}" if size else "대표 크기가 여러 크기에 걸쳐 크기 조건은 넣지 않음"
-        kg_text = f", 대표 몸무게 {kg[0]:g}~{kg[1]:g}kg" if kg else ""
+        size_text = (f"보호 공고 몸무게로 본 크기 {SIZE[size]}" if size
+                     else "보호 공고 몸무게가 여러 크기에 걸치거나 자료가 없어 크기 조건은 넣지 않음")
+        kg_text = f"(보호 공고 성견 10~90% {kg[0]:g}~{kg[1]:g}kg)" if kg else ""
         basis = Evidence("similar.basis", f"기준: 지금 보호 중인 믹스견 중 사진으로 {name}을(를) 닮았다고 본 아이가 없어, "
-                         f"{name}의 {size_text}{kg_text}와 대표 기질({', '.join(words) or '자료 없음'})이 공고 글과 "
-                         f"비슷한 아이를 찾음. 품종이 같거나 닮았다는 뜻은 아님 (출처 {sim.get('source', 'The Dog API')})",
-                         "품종 자료", sim.get("source"), "https://thedogapi.com" if sim.get("source") == "The Dog API" else None)
+                         f"{name}의 {size_text}{kg_text}와 품종 해설의 성격 단어({', '.join(words) or '자료 없음'})이 공고 글과 "
+                         f"비슷한 아이를 찾음. 품종이 같거나 닮았다는 뜻은 아님 (출처 {sim.get('source') or '자료 없음'})",
+                         "품종 자료", sim.get("source"), None)
     return Route("search", True, Rewrite(cond, rest, "suggestion"), "suggestion", None, None), {basis.id: basis}
 
 
