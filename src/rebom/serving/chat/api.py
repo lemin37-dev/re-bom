@@ -22,7 +22,7 @@ from rebom.serving.chat import breed_info, suggest
 from rebom.serving.chat.answer import Answer, Answerer, Fallback, Sentence, failed
 from rebom.serving.chat.evidence import (
     AI_PHOTO, CARD_ID, NEUTER, SEX, SIZE, Evidence, EvidenceSet, Label, ai_notes, animal_evidence, asked_notes, card_prefix,
-    match_evidence, rank_evidence,
+    clean, match_evidence, rank_evidence,
 )
 from rebom.serving.chat.router import ChatRouter, Intent, Route, conditions_from
 from rebom.serving.chat.store import ChatNotReady, ChatStore, SessionNotFound, TurnRecord
@@ -401,8 +401,8 @@ def breed_search_route(name: str) -> Route:
 
 
 def _put(ev: EvidenceSet, eid: str, value: str | None) -> None:
-    if value and value.strip():
-        ev[eid] = Evidence(eid, " ".join(value.split()), "공고")
+    if value and clean(value):
+        ev[eid] = Evidence(eid, value, "공고")  # Evidence 가 값을 다듬는다(clean)
 
 
 FLOWS: dict[Intent, Callable[[Context], Gathered]] = {
@@ -452,7 +452,7 @@ def previous_of(body: ChatIn, recent: list[TurnRecord], cat_breeds) -> Rewrite:
         c = body.conditions
         answer = {"species": c.species, "regions": c.regions, "sex": c.sex, "neuter": c.neuter, "size": c.size,
                   "breeds": c.breeds or ([c.breed] if c.breed else []), "breed_mode": c.breed_mode,
-                  "colors": c.colors, "tags": c.tags, "exclude": c.exclude, "rest_text": body.rest_text or ""}
+                  "colors": c.colors, "tags": c.tags, "exclude": c.exclude, "rest_text": clean(body.rest_text or "")}
         return replace(normalize(answer, cat_breeds, body.tab), source="previous")
     if recent:
         return Rewrite(conditions_from(recent[-1].conditions), recent[-1].rest_text, "previous")
@@ -462,7 +462,8 @@ def previous_of(body: ChatIn, recent: list[TurnRecord], cat_breeds) -> Rewrite:
 def run_turn(body: ChatIn, *, repo: AnimalRepository, store: ChatStore, router: ChatRouter, answerer: Answerer,
              embed_text: Callable | None) -> ChatOut:
     t0 = time.perf_counter()
-    message = PHONE.sub("[번호]", " ".join(body.message.split()))
+    # 전화번호를 가린 뒤 다듬는다(llm_io.clean: 특수 토큰 꼴 제거, < > → ‹ ›). 저장(user_text)도 이 값이다
+    message = clean(PHONE.sub("[번호]", " ".join(body.message.split())))
     focus = body.focus_desertion_no
     turn = store.open_session(body.session_id, body.entry, focus if body.entry == "detail" else None, body.tab) + 1
     recent = store.recent_turns(body.session_id, RECENT)

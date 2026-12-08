@@ -2,7 +2,7 @@
 // 2026-11-25 · 기준: 노션 "Gold 스키마 · 확정 규칙과 사진 임베딩 설계안"(11/22~) RDS 절, develop eb4e317
 // 쓰는 법: dbdiagram.io 편집 창에 통째로 붙여 넣기. 표 설명 = Table [note], 칼럼 설명·예시 = 칼럼 note('예:' 줄), 값 목록 = Enum.
 // 관리: 이 파일 = 표·칼럼 설명과 값 목록의 원본(그림은 dbdiagram.io 에 붙여 넣어 봄). 실제 DB = db/migrations/*.sql (dbdiagram export SQL 은 쓰지 않음)
-// 버전: 스키마 v0.9 = 마이그레이션 001~016. develop 머지 때 Actions(schema-version.yml)가 태그 schema-vX.Y 를 담(v0.1 = 001~007, v0.2 = 001~008, v0.3 = 001~009, v0.4 = 001~010, v0.5 = 001~011, v0.6 = 001~012, v0.7 = 001~014 는 이미 있음). 새 마이그레이션이면 번호를 고치고 태그가 이미 있으면 버전을 올림. RDS 적용 상태는 schema_migrations 표
+// 버전: 스키마 v0.10 = 마이그레이션 001~017. develop 머지 때 Actions(schema-version.yml)가 태그 schema-vX.Y 를 담(v0.1 = 001~007, v0.2 = 001~008, v0.3 = 001~009, v0.4 = 001~010, v0.5 = 001~011, v0.6 = 001~012, v0.7 = 001~014, v0.8 = 001~015, v0.9 = 001~016 은 이미 있음). 새 마이그레이션이면 번호를 고치고 태그가 이미 있으면 버전을 올림. RDS 적용 상태는 schema_migrations 표
 // 실제 DB 타입: enum 으로 표시한 칼럼은 실제로는 text/varchar + CHECK. 칼럼 이름이 마이그레이션과 같은지 tests/test_rds_schema_doc.py 가 확인함
 // 벡터 표 2개(image_embedding·text_embedding)는 004 에서 지우고 이 모양으로 다시 만듦(11/25: RDS 데이터 비우고 S3 동기화 처음부터, HNSW 없음)
 
@@ -723,8 +723,8 @@ Table chat_turn [note: '''(012) 챗봇 턴 1개 = 1행. 사용자 말(전화번�
 예: {notice.health,search.similar}''']
   fallback_reason chat_fallback [note: '''고정 문구로 답한 이유. 정상 답이면 NULL
 예: no_evidence''']
-  llm jsonb [not null, default: `'[]'::jsonb`, note: '''LLM 호출별 기록: 단계·프롬프트 버전·모델·공급자·토큰·비용(usage.cost)·지연 ms
-예: [{"step":"route","prompt_version":"chat-route-v1","model":"anthropic/claude-haiku-5.5","prompt_tokens":812,"completion_tokens":64,"cost_usd":0.0011,"latency_ms":930}]''']
+  llm jsonb [not null, default: `'[]'::jsonb`, note: '''LLM 호출별 기록(실패한 호출 포함): 단계·프롬프트 버전·모델·공급자·토큰·비용(usage.cost)·지연 ms·응답 ID·상태(ok·bad_answer·error)·오류 코드·finish 이유(공급자 원래 값 포함)·추론 토큰·캐시 읽기/쓰기 토큰(응답에 없으면 null)·시도 횟수 [2026-12-08, chat-route-v6·chat-answer-v9]
+예: [{"step":"route","prompt_version":"chat-route-v6","model":"anthropic/claude-haiku-5.5","provider":"Anthropic","prompt_tokens":5012,"completion_tokens":64,"cost_usd":0.0011,"latency_ms":930,"request_id":"gen-abc","status":"ok","error_code":null,"finish_reason":"stop","native_finish_reason":"end_turn","reasoning_tokens":0,"cached_tokens":4973,"cache_write_tokens":0,"attempts":1}]''']
   latency_ms integer [note: '''요청 전체 처리 시간 ms
 예: 2140''']
   indexes {

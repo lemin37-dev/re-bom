@@ -5,6 +5,8 @@ The Dog API·국가유산청, 출처 칸 포함)다. 글 카드(card_text)·모�
 공고 칸은 schemas.to_detail 이 만든 AnimalDetail 에서 읽는다. 화면과 같은 허용 목록이라 보호자 실명(careOwnerNm)·
 동물등록번호(rfidCd)가 들어올 길이 없고, 나이·크기도 화면과 같은 규칙으로 나온다.
 값이 빈 칸은 근거를 만들지 않는다(빈 근거를 인용하지 못하게).
+근거 값은 모두 clean() 을 거친다(Evidence 가 만들어질 때). 공고 글은 보호소 담당자가 자유롭게 쓴 글이라 프롬프트의
+구획 태그(<evidence>)를 흉내 내거나 특수 토큰을 섞을 수 있다(12-08 인젝션 지시서 A).
 """
 from __future__ import annotations
 
@@ -16,6 +18,7 @@ from typing import Literal
 
 from rebom.embedding.text_card import PHONE
 from rebom.serving import breeds, regions
+from rebom.serving.llm_io import clean
 from rebom.serving.query_rewrite import Conditions
 from rebom.serving.repository import TagRow
 from rebom.serving.schemas import AnimalDetail
@@ -36,6 +39,10 @@ class Evidence:
     source: str | None = None  # 품종 자료의 출처 이름 (FCI·The Dog API·국가유산청). 화면 '출처' 줄에 쓴다
     url: str | None = None
     name: str | None = None  # 닮은 품종(breed_like)의 품종 이름. 여러 마리 턴의 'AI 판단' 칸이 'OO 닮음'으로만 보인다
+
+    def __post_init__(self) -> None:
+        # 근거를 만드는 길(_put·api·품종 자료)이 여럿이라 여기서 한 번에 다듬는다. 우리가 만든 값은 바뀌는 게 없다
+        object.__setattr__(self, "value", clean(self.value))
 
 
 EvidenceSet = dict[str, Evidence]
@@ -78,7 +85,7 @@ def notice_values(d: AnimalDetail) -> dict[str, str | None]:
 
 
 def _put(out: EvidenceSet, eid: str, value: str | None, label: Label) -> None:
-    value = " ".join(str(value).split()) if value is not None else ""
+    value = clean(str(value)) if value is not None else ""
     if value:
         out[eid] = Evidence(eid, value, label)
 
