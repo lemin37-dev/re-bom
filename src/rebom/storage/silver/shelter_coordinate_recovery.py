@@ -6,6 +6,24 @@ from rebom.storage.cleaning.shelter_coordinate_quality import (
 )
 
 
+def reference_coordinates(proof):
+    source = proof.get("reference_source", "kakao")
+
+    if source == "kakao":
+        return (
+            proof.get("kakao_latitude"),
+            proof.get("kakao_longitude"),
+        )
+
+    if source == "public_data":
+        return (
+            proof.get("reference_latitude"),
+            proof.get("reference_longitude"),
+        )
+
+    return None, None
+
+
 def propose_coordinate_recovery(rows, evidence, threshold_m=100):
     if not 0 < threshold_m <= 100:
         raise ValueError("INVALID_RECOVERY_THRESHOLD")
@@ -42,8 +60,7 @@ def propose_coordinate_recovery(rows, evidence, threshold_m=100):
 
         lat = row.get("latitude")
         lng = row.get("longitude")
-        ref_lat = proof.get("kakao_latitude")
-        ref_lng = proof.get("kakao_longitude")
+        ref_lat, ref_lng = reference_coordinates(proof)
 
         coords = (lat, lng, ref_lat, ref_lng)
 
@@ -74,10 +91,9 @@ def propose_coordinate_recovery(rows, evidence, threshold_m=100):
 
     for row, address, _ in accepted:
         proof = evidence[row["care_reg_no"]]
-        address_refs.setdefault(address, set()).add((
-            proof["kakao_latitude"],
-            proof["kakao_longitude"],
-        ))
+        address_refs.setdefault(address, set()).add(
+            reference_coordinates(proof)
+        )
 
     recovered = []
 

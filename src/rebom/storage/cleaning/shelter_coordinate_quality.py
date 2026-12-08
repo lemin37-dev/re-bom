@@ -52,6 +52,20 @@ def clean_address(address):
     text = re.sub(r"\s+", " ", text).strip()
     text = normalize_region(text)
 
+    # Join separated road-name suffixes.
+    text = re.sub(
+        r"(?<=[\ub85c\uae38])\s+(\d+\ubc88\uae38)",
+        r"\1",
+        text,
+    )
+
+    # Restore the separator before a building number.
+    text = re.sub(
+        r"(?<=[\ub85c\uae38])(?=\d+(?:-\d+)?(?:\s|$))",
+        " ",
+        text,
+    )
+
     road = re.search(
         r"(?:^|\s)[가-힣A-Za-z0-9·]+(?:대로|로|길)\s+\d+(?:-\d+)?",
         text,
