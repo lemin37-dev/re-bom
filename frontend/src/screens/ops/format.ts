@@ -35,8 +35,8 @@ export const STAGE_LABELS: Record<string, string> = {
 
 export function stageLabel(stage: string) {
   if (STAGE_LABELS[stage]) return STAGE_LABELS[stage]
-  if (stage.startsWith('gold_')) return `모델 ${stage.slice(5)}`
-  if (stage.startsWith('rds_')) return `RDS 반영 ${stage.slice(4)}`
+  if (stage.startsWith('gold_')) return `모델 ${CARD_NAMES[stage] ?? stage.slice(5)}`
+  if (stage.startsWith('rds_')) return `RDS ${CARD_NAMES[stage] ?? `반영 ${stage.slice(4)}`}`
   return stage
 }
 
@@ -114,12 +114,49 @@ export const CARD_NAMES: Record<string, string> = {
   photo: '사진 다운로드',
   silver_notice: '공고 정제',
   silver_photo: '사진 처리',
-  rds_notice_status: 'notice_status',
-  rds_photo_vector: 'photo_vector',
-  rds_tag: 'tag',
-  rds_text_vector: 'text_vector',
+  // 이름보다 하는 일로 (12-09 lemin). 원래 이름은 카드·표에 작게 함께 보인다(techName)
+  gold_image_embedding: '사진 검색 벡터',
+  gold_text_embedding: '글 검색 벡터',
+  gold_text_card: '글 카드 한 줄 요약',
+  gold_photo_trait: '강아지 외형 태깅',
+  gold_photo_cat_trait: '고양이 외형 태깅',
+  gold_photo_breed: '믹스견 닮은 품종 태깅',
+  gold_text_personality: '특이사항 성격 태깅',
+  gold_text_health: '특이사항 건강 태깅',
+  rds_notice_status: '공고·상태 반영',
+  rds_photo_vector: '사진·사진 벡터 반영',
+  rds_tag: '태그 반영',
+  rds_text_vector: '글 벡터·카드 반영',
 }
 
 export function cardName(stage: string) {
   return CARD_NAMES[stage] ?? (stage.startsWith('gold_') ? stage.slice(5) : stage)
+}
+
+/** Gold·RDS 단계의 원래 이름(작업·경로 이름). 하는 일 이름 아래 작게 보인다. 없으면 null */
+export function techName(stage: string) {
+  if (!CARD_NAMES[stage]) return null
+  if (stage.startsWith('gold_')) return stage.slice(5)
+  if (stage.startsWith('rds_')) return stage.slice(4)
+  return null
+}
+
+/** Gold 작업을 목적별로 묶는다 (12-09 lemin: 작업이 많아 목적끼리). 표에 없는 작업은 '기타' */
+export const GOLD_GROUPS: [string, string[]][] = [
+  ['검색 벡터', ['gold_image_embedding', 'gold_text_embedding']],
+  ['사진 태깅', ['gold_photo_trait', 'gold_photo_cat_trait', 'gold_photo_breed']],
+  ['글 태깅·요약', ['gold_text_personality', 'gold_text_health', 'gold_text_card']],
+]
+
+export function goldGroups<T extends { stage: string }>(items: T[]): { name: string; items: T[] }[] {
+  const order = new Map(GOLD_GROUPS.flatMap(([, stages], g) => stages.map((st, i) => [st, [g, i]] as const)))
+  const groups = GOLD_GROUPS.map(([name]) => ({ name, items: [] as T[] }))
+  const rest: T[] = []
+  for (const it of items) {
+    const at = order.get(it.stage)
+    if (at) groups[at[0]].items.push(it)
+    else rest.push(it)
+  }
+  for (const g of groups) g.items.sort((a, b) => (order.get(a.stage)?.[1] ?? 0) - (order.get(b.stage)?.[1] ?? 0))
+  return [...groups, { name: '기타', items: rest }].filter(g => g.items.length > 0)
 }

@@ -323,9 +323,10 @@ def build_router(today=_today) -> APIRouter:
         days = run(store.run_days, e, 1)
         d = day or (f"{days[0][:4]}-{days[0][4:6]}-{days[0][6:]}" if days else today())
         prefix, prev = ops_day.day_prefix(d), ops_day.day_prefix(ops_day.prev_day(d))
+        running = d == today() and datetime.now(KST).hour < ops_day.DONE_HOUR_KST
         return {"env": e, "today": today(), **ops_day.day_view(
             d, run(store.day_stages, e, prefix), run(store.day_failure_counts, e, prefix),
-            run(store.day_stages, e, prev), run(store.day_failure_counts, e, prev))}
+            run(store.day_stages, e, prev), run(store.day_failure_counts, e, prev), still_running=running)}
 
     @router.get("/days")
     def get_days(request: Request, env: Literal["test", "prod"] | None = None,

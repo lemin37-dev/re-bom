@@ -344,3 +344,13 @@
   .ops-reason-list button > span:nth-child(2) { grid-column: 1 / -1; grid-row: 2; }
   .ops-kpi-value { font-size: 22px; }
 }
+
+/* 하는 일 이름 옆에 작게 붙는 원래 작업 이름 */
+.ops .ops-tech { margin-left: 6px; font-weight: 400; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+
+/* Gold 목적별 묶음 */
+.ops .ops-subgroup { display: flex; flex-direction: column; gap: 6px; }
+.ops .ops-subgroup + .ops-subgroup { margin-top: 4px; }
+.ops .ops-subgroup-head { display: flex; justify-content: space-between; font-size: 11px; font-weight: 700; color: var(--ops-ink-2); padding: 2px 2px 0; }
+.ops .ops-group-row th { font-size: 11px; font-weight: 700; color: var(--ops-ink-2); background: var(--ops-soft); letter-spacing: .04em; }
+.ops .ops-scard-pending { border-style: dashed; opacity: .8; }

@@ -58,3 +58,12 @@ def test_plan_reruns_gold_for_days_without_text_card():
 
 def test_count_protecting():
     assert ob.count_protecting([{"status_group": "PROTECTING"}, {"status_group": "CLOSED"}, {}]) == 1
+
+
+def test_gold_args_use_silver_publish_prefix():
+    import argparse
+
+    a = argparse.Namespace(env="prod", gold_env=None, bucket="b", profile="rebom")
+    argv = ob.gold_args(a, RUN, "silver/rescue/publish")
+    assert argv[argv.index("--publish-prefix") + 1] == "silver/rescue/publish"
+    assert argv[argv.index("--gold-env") + 1] == "prod" and argv[-2:] == ["--profile", "rebom"]

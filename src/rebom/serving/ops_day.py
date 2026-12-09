@@ -19,6 +19,12 @@ LAYERS = ("bronze", "silver", "gold", "rds")
 BRONZE_STAGES = ("bronze", "photo")
 SILVER_STAGES = ("silver_notice", "silver_photo")
 RDS_STAGES = ("rds_notice_status", "rds_photo_vector", "rds_tag", "rds_text_vector")
+# 매일 돌아야 하는 Gold 작업. 그날 수집 기록이 있는데 이 단계 줄이 없으면 '실행 기록 없음'(실패) 카드를 만든다(12-09 lemin:
+# 없는 카드는 사람이 못 알아챔). text_card 는 새로 요약할 공고가 없으면 기록이 없으므로 글 임베딩도 없을 때만 빠짐으로 본다.
+GOLD_STAGES = ("gold_image_embedding", "gold_text_embedding", "gold_text_card", "gold_photo_trait", "gold_photo_cat_trait",
+               "gold_photo_breed", "gold_text_personality", "gold_text_health")
+EXPECTED_STAGES = (*BRONZE_STAGES, *SILVER_STAGES, *GOLD_STAGES, *RDS_STAGES)
+DONE_HOUR_KST = 6  # 평소 04시 전에 끝난다. 오늘 이 시각 전이면 빠진 단계는 '아직'(pending)
 
 
 def _json(value: Any) -> Any:
@@ -289,7 +295,7 @@ def _model_rows(cards: Mapping[str, Mapping[str, Any]], prev: Mapping[str, Mappi
     for stage in sorted(s for s in cards if s.startswith("gold_")):
         c, p = cards[stage], prev.get(stage) or {}
         rows.append({"stage": stage, "task": stage[len("gold_"):], "models": sorted(c.get("models") or {}),
-                     "versions": list(c.get("versions") or []), "handled": c.get("handled"), "failed": (c.get("result") or {}).get("failed"),
+                     "versions": list(c.get("versions") or []), "missing": bool(c.get("missing")), "handled": c.get("handled"), "failed": (c.get("result") or {}).get("failed"),
                      "calls": c.get("calls"), "p50Ms": c.get("p50Ms"), "p95Ms": c.get("p95Ms"),
                      "costUsd": c.get("costUsd"), "finishedAt": c.get("finishedAt"),
                      "durationSec": c.get("durationSec"), "status": c.get("status"),
@@ -325,9 +331,30 @@ def _order(stage: str) -> tuple[int, str]:
     return (fixed.index(stage), stage) if stage in fixed else (len(fixed), stage)
 
 
+def missing_stages(cards: Mapping[str, Any]) -> list[str]:
+    """그날 기록이 하나라도 있을 때, 있어야 하는데 줄이 없는 단계."""
+    if not cards:
+        return []
+    out = [st for st in EXPECTED_STAGES if st not in cards]
+    if "gold_text_card" in out and "gold_text_embedding" in cards:
+        out.remove("gold_text_card")
+    return out
+
+
+def _missing_card(stage: str, pending: bool) -> dict[str, Any]:
+    return {"stage": stage, "status": "pending" if pending else "failed", "missing": True, "handled": None,
+            "result": {}, "finishedAt": None, "durationSec": None, "runIds": [], "publishSeq": None, "calls": None,
+            "costUsd": None, "p50Ms": None, "p95Ms": None, "models": {}, "versions": []}
+
+
 def day_view(day: str, rows: Iterable[Mapping[str, Any]], reason_rows: Iterable[Mapping[str, Any]],
-             prev_rows: Iterable[Mapping[str, Any]], prev_reason_rows: Iterable[Mapping[str, Any]]) -> dict[str, Any]:
+             prev_rows: Iterable[Mapping[str, Any]], prev_reason_rows: Iterable[Mapping[str, Any]],
+             *, still_running: bool = False) -> dict[str, Any]:
+    """still_running: 오늘이고 아직 DONE_HOUR_KST 전 → 빠진 단계를 실패가 아니라 '아직'으로."""
     cards, prev_cards = stage_cards(rows), stage_cards(prev_rows)
+    missing = missing_stages(cards)
+    for st in missing:
+        cards[st] = _missing_card(st, still_running)
     reasons, prev_reasons = day_reasons(reason_rows), day_reasons(prev_reason_rows)
     blocking_silver = sum(r["blocking"] for r in reasons if r["stage"].startswith("silver_"))
     layers: dict[str, dict[str, Any]] = {name: {"stages": []} for name in LAYERS}
@@ -340,7 +367,8 @@ def day_view(day: str, rows: Iterable[Mapping[str, Any]], reason_rows: Iterable[
         layers[layer]["stages"].append(c)
     layers["silver"]["badge"] = silver_badge(cards, blocking_silver)
     run_ids = sorted({r for c in cards.values() for r in c.get("runIds") or () if r})
+    kpis = {**_kpis(cards, reasons), "missingStages": 0 if still_running else len(missing)}
     return {"date": day, "prevDate": prev_day(day), "runIds": run_ids,
-            "kpis": _kpis(cards, reasons), "prevKpis": _kpis(prev_cards, prev_reasons),
+            "kpis": kpis, "prevKpis": _kpis(prev_cards, prev_reasons),
             "layers": layers, "reasons": reasons, "models": _model_rows(cards, prev_cards),
             "notices": _notice_panel(cards, prev_cards)}

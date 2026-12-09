@@ -147,6 +147,29 @@ def plan(rows: Iterable[Mapping[str, Any]], *, bronze: Callable[[str], Mapping |
     return updates, skipped, sorted(gold_runs)
 
 
+def gold_args(args: argparse.Namespace, run: str, publish_prefix: str) -> list[str]:
+    """ops_summary --gold-only 인자. 발행 기록 경로는 Silver 환경의 것(ops_summary 기본값은 test 경로라 prod 는 태깅
+    창을 못 찾아 태깅·글 카드 줄이 안 생긴다, 12-09)."""
+    return ["--run-id", run, "--gold-only", "--env", args.env, "--gold-env", args.gold_env or args.env,
+            "--bucket", args.bucket, "--publish-prefix", publish_prefix,
+            *(["--profile", args.profile] if args.profile else [])]
+
+
+def _rerun_gold(ops_summary, argv: list[str]) -> dict[str, Any]:
+    """ops_summary 가 출력하는 JSON 에서 줄 수·쓰기 결과·메모만 남긴다."""
+    import contextlib
+    import io
+
+    buf = io.StringIO()
+    with contextlib.redirect_stdout(buf):
+        ops_summary.main(argv)
+    try:
+        out = json.loads(buf.getvalue())
+    except ValueError:
+        return {"output": buf.getvalue()[-500:]}
+    return {k: out.get(k) for k in ("stages", "written", "notes")}
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--env", default="prod", choices=ops_log.ENVS, help="운영 기록 env (= Silver 환경)")
@@ -165,7 +188,8 @@ def main(argv: list[str] | None = None) -> int:
 
     s3 = s3_client(args.profile)
     catalog = None
-    prefix = get_silver_environment(args.env).notice_completion_prefix
+    silver = get_silver_environment(args.env)
+    prefix = silver.notice_completion_prefix
 
     def active(run: str) -> int:
         nonlocal catalog
@@ -187,10 +211,7 @@ def main(argv: list[str] | None = None) -> int:
         from rebom.common import ops_summary
 
         for run in gold_runs:
-            ops_summary.main(["--run-id", run, "--gold-only", "--env", args.env,
-                              "--gold-env", args.gold_env or args.env,
-                              *(["--profile", args.profile] if args.profile else [])])
-            gold_done.append(run)
+            gold_done.append({"run": run, **_rerun_gold(ops_summary, gold_args(args, run, silver.publish_prefix))})
     print(json.dumps({"env": args.env, "since": args.since, "dry_run": args.dry_run, "updates": updates,
                       "skipped": skipped, "gold_runs_missing_models": gold_runs, "gold_rerun": gold_done},
                      ensure_ascii=False, indent=1, default=str))

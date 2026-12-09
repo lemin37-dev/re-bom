@@ -172,6 +172,8 @@ export type OpsCardResult = {
 export type OpsDayCard = {
   stage: string
   status: StageStatus
+  /** 그날 기록은 있는데 이 단계 줄이 없음 (status failed, 오늘 06시 전이면 pending) */
+  missing?: boolean
   /** 이 단계가 다룬 건수 (카드의 큰 숫자) */
   handled: number | null
   result: OpsCardResult
@@ -195,9 +197,12 @@ export type OpsDayKpis = {
   modelHandled: number | null
   modelFailed: number | null
   costUsd: number | null
+  /** 있어야 하는데 실행 기록이 없는 단계 수 (전날 KPI 에는 없음) */
+  missingStages?: number
 }
 export type OpsModelRow = {
   stage: string
+  missing: boolean
   task: string
   /** 'requested_model → response_model' */
   models: string[]

@@ -5,7 +5,7 @@ import { loadErd } from '@/lib/ops-api'
 import type { OpsDay, OpsDayCard, OpsDayReason, OpsEnv, OpsModelRow, SilverBadge } from '@/types/ops'
 import { AnimalTrace } from './AnimalTrace'
 import { FailureDrill, type DrillGroup } from './FailureDrill'
-import { cardName, diff, enumNotes, fmtNum, fmtSec, fmtDay, fmtMs, fmtTime, fmtUsd, stageLabel, stageLayer } from './format'
+import { cardName, techName, goldGroups, diff, enumNotes, fmtNum, fmtSec, fmtDay, fmtMs, fmtTime, fmtUsd, stageLabel, stageLayer } from './format'
 import { type Loaded, useOpsData } from './useOps'
 
 /**
@@ -131,13 +131,14 @@ function Kpis({ data }: { data: OpsDay }) {
   const n = data.notices
   return (
     <section className="ops-kpis" aria-label="핵심 숫자">
-      <div className={`ops-kpi2 ops-accent-${k.failures > 0 ? 'bad' : 'ok'}${k.failures > 0 ? ' is-bad' : ''}`}>
+      <div className={`ops-kpi2 ops-accent-${k.failures > 0 || (k.missingStages ?? 0) > 0 ? 'bad' : 'ok'}${k.failures > 0 || (k.missingStages ?? 0) > 0 ? ' is-bad' : ''}`}>
         <div className="ops-kpi2-head">
           <span>실패</span>
           {k.blocking > 0 ? <span className="ops-pill ops-pill-bad">차단 {fmtNum(k.blocking)}</span> : <Delta value={diff(k.failures, p.failures)} goodWhenUp={false} />}
         </div>
         <strong className={k.failures > 0 ? 'ops-bad' : ''}>{fmtNum(k.failures)}건</strong>
         <span className="ops-muted ops-small">어제 {fmtNum(p.failures)}건 · 알려진 예외·재시도 성공 제외</span>
+        {(k.missingStages ?? 0) > 0 && <span className="ops-bad ops-small ops-strong">실행 기록 없는 단계 {fmtNum(k.missingStages)}개</span>}
       </div>
       <div className="ops-kpi2 ops-accent-ok">
         <div className="ops-kpi2-head"><span>보호 중 공고</span><Delta value={diff(k.activeNotices, p.activeNotices)} /></div>
@@ -188,7 +189,17 @@ function Layer({ title, layer, stages, badge, onPick }: {
         <span className={`ops-pill ops-pill-${sum.tone}`} title={tip}>{sum.text}</span>
       </div>
       {stages.length === 0 && <p className="ops-muted ops-small">이날 기록 없음</p>}
-      {stages.map(s => <StageCard key={s.stage} s={s} onPick={onPick} />)}
+      {layer === 'gold'
+        ? goldGroups(stages).map(g => (
+          <div key={g.name} className="ops-subgroup">
+            <div className="ops-subgroup-head">
+              <span>{g.name}</span>
+              <span className="ops-muted">{fmtNum(g.items.reduce((a, c) => a + (c.handled ?? 0), 0))}건</span>
+            </div>
+            {g.items.map(s => <StageCard key={s.stage} s={s} onPick={onPick} />)}
+          </div>
+        ))
+        : stages.map(s => <StageCard key={s.stage} s={s} onPick={onPick} />)}
     </div>
   )
 }
@@ -201,10 +212,23 @@ function StageCard({ s, onPick }: { s: OpsDayCard; onPick: (stage: string) => vo
   const split = layer === 'silver' || layer === 'rds'
   const verb = s.stage === 'photo' ? VERB.photo : VERB[layer]
   const dur = fmtSec(s.durationSec)
+  if (s.missing) {
+    const pending = s.status === 'pending'
+    return (
+      <div className={`ops-scard ops-scard-${pending ? 'pending' : 'failed'}`} title={stageLabel(s.stage)}>
+        <span className="ops-scard-head">
+          <b>{cardName(s.stage)}{techName(s.stage) && <span className="ops-small ops-muted ops-tech">{techName(s.stage)}</span>}</b>
+          <span className={`ops-dot ops-dot-${pending ? 'none' : 'bad'}`} aria-label={pending ? '아직' : '실행 기록 없음'} />
+        </span>
+        <span className={`ops-scard-num${pending ? ' ops-muted' : ' ops-bad'}`}>{pending ? '아직 안 돎' : '실행 기록 없음'}</span>
+        <span className="ops-scard-note ops-muted">{pending ? '보통 04시 전에 끝나요' : '이날 이 단계가 돌지 않았거나 기록 전에 멈췄어요'}</span>
+      </div>
+    )
+  }
   return (
     <button type="button" className={`ops-scard ops-scard-${s.status}`} onClick={() => onPick(s.stage)} title={stageLabel(s.stage)}>
       <span className="ops-scard-head">
-        <b>{cardName(s.stage)}</b>
+        <b>{cardName(s.stage)}{techName(s.stage) && <span className="ops-small ops-muted ops-tech">{techName(s.stage)}</span>}</b>
         <span className={`ops-dot ops-dot-${s.status === 'failed' ? 'bad' : s.status === 'warn' ? 'warn' : s.status === 'ok' ? 'ok' : 'none'}`} aria-label={s.status} />
       </span>
       <span className="ops-scard-num">{s.handled === null ? '—' : `${fmtNum(s.handled)}건 ${verb}`}</span>
@@ -343,23 +367,31 @@ function ModelTable({ rows }: { rows: OpsModelRow[] }) {
               <thead>
                 <tr><th scope="col">작업</th><th scope="col">처리</th><th scope="col">실패</th><th scope="col">소요 (p50 / p95)</th><th scope="col">비용</th><th scope="col">종료</th><th scope="col">전일 대비</th></tr>
               </thead>
-              <tbody>
-                {rows.map(r => (
-                  <tr key={r.stage} className={(r.failed ?? 0) > 0 ? 'is-bad' : ''}>
+              {goldGroups(rows).map(g => (
+              <tbody key={g.name}>
+                <tr className="ops-group-row"><th scope="rowgroup" colSpan={7}>{g.name}</th></tr>
+                {g.items.map(r => (
+                  <tr key={r.stage} className={(r.failed ?? 0) > 0 || (r.missing && r.status === 'failed') ? 'is-bad' : ''}>
                     <th scope="row">
-                      {r.task}
+                      {cardName(r.stage)}
+                      <span className="ops-small ops-muted ops-tech">{r.task}</span>
                       <span className="ops-small ops-block">{r.models.map(modelName).join(', ') || <span className="ops-muted">모델 기록 없음</span>}</span>
                       {r.versions.length > 0 && <span className="ops-small ops-muted ops-block">버전 {r.versions.join(', ')}</span>}
                     </th>
+                    {r.missing
+                      ? <td colSpan={6} className={r.status === 'pending' ? 'ops-muted' : 'ops-bad ops-strong'}>{r.status === 'pending' ? '아직 안 돎' : '실행 기록 없음'}</td>
+                      : <>
                     <td>{fmtNum(r.handled)}</td>
                     <td className={(r.failed ?? 0) > 0 ? 'ops-bad ops-strong' : 'ops-muted'}>{fmtNum(r.failed)}</td>
                     <td>{fmtMs(r.p50Ms)} / {fmtMs(r.p95Ms)}</td>
                     <td>{fmtUsd(r.costUsd)}</td>
                     <td>{fmtTime(r.finishedAt, false)}{r.durationSec !== null ? ` · ${fmtSec(r.durationSec)}` : ''}</td>
                     <td><Delta value={diff(r.handled, r.prevHandled)} /></td>
+                      </>}
                   </tr>
                 ))}
               </tbody>
+              ))}
               <tfoot>
                 <tr><th scope="row">합계</th><td>{fmtNum(total.handled)}</td><td className={total.failed ? 'ops-bad' : ''}>{fmtNum(total.failed)}</td><td>—</td><td>{fmtUsd(total.cost)}</td><td>—</td><td><Delta value={total.cost - total.prevCost} money /></td></tr>
               </tfoot>

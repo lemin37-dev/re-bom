@@ -373,7 +373,8 @@ def test_day_view_cards_have_handled_and_split_results():
     assert gold["finishedAt"].startswith("2026-12-09T15:35") and gold["durationSec"] == 25 * 60
     assert gold["p50Ms"] == round((1000 * 100 + 1600 * 20) / 120) and gold["p95Ms"] == 3000
     assert gold["prevHandled"] == 80
-    [m] = ops_day.day_view("2026-12-09", DAY_ROWS, DAY_REASONS, PREV_ROWS, [])["models"]
+    [m] = [m for m in ops_day.day_view("2026-12-09", DAY_ROWS, DAY_REASONS, PREV_ROWS, [])["models"]
+           if not m["missing"]]
     assert m["versions"] == []
 
 
@@ -381,7 +382,8 @@ def test_model_rows_show_versions_of_embedding_and_tagging():
     rows = [_row(DAY_RUN, "gold_image_embedding", inp=1, out=1, stats={"version": "image_embedding@2"}),
             _row(DAY_RUN, "gold_photo_trait", inp=1, out=1, stats={"versions": ["photo_trait@3"]}),
             _row(DAY_RUN2, "gold_photo_trait", inp=1, out=1, stats={"versions": ["photo_trait@3", "photo_trait@4"]})]
-    v = {m["task"]: m["versions"] for m in ops_day.day_view("2026-12-09", rows, [], [], [])["models"]}
+    v = {m["task"]: m["versions"] for m in ops_day.day_view("2026-12-09", rows, [], [], [])["models"]
+         if not m["missing"]}
     assert v == {"image_embedding": ["image_embedding@2"], "photo_trait": ["photo_trait@3", "photo_trait@4"]}
 
 
@@ -400,13 +402,33 @@ def test_day_view_kpis_models_notices_and_reasons():
     v = ops_day.day_view("2026-12-09", DAY_ROWS, DAY_REASONS, PREV_ROWS, [])
     assert v["prevDate"] == "2026-12-08" and v["runIds"] == [DAY_RUN, DAY_RUN2]
     assert v["kpis"] == {"failures": 2, "blocking": 0, "activeNotices": 9617, "modelHandled": 120,
-                         "modelFailed": 3, "costUsd": 0.4}
+                         "modelFailed": 3, "costUsd": 0.4, "missingStages": 10}
     assert v["prevKpis"]["activeNotices"] == 9600 and v["prevKpis"]["costUsd"] == 0.25
-    [m] = v["models"]
+    [m] = [m for m in v["models"] if not m["missing"]]
     assert m["task"] == "photo_tag" and m["models"] == ["a → a"] and m["prevCostUsd"] == 0.25
     assert v["notices"]["delta"] == 17 and v["notices"]["new"] == 110 and v["notices"]["removed"] == 30
     [r] = v["reasons"]
     assert (r["count"], r["actionable"], r["recovered"], r["runIds"]) == (3, 2, 1, [DAY_RUN, DAY_RUN2])
+
+
+def test_day_view_marks_expected_stages_without_rows():
+    """그날 기록이 있는데 단계 줄이 없으면 '실행 기록 없음' 실패 카드 (12-09: 글 임베딩·카드 요약이 안 돈 날)."""
+    v = ops_day.day_view("2026-12-09", DAY_ROWS, [], [], [])
+    gold = {c["stage"]: c for c in v["layers"]["gold"]["stages"]}
+    te = gold["gold_text_embedding"]
+    assert te["missing"] and te["status"] == "failed" and te["handled"] is None
+    assert "gold_text_card" in gold  # 글 임베딩도 없으면 카드 요약도 빠짐
+    assert {m["task"] for m in v["models"] if m["missing"]} >= {"text_embedding", "text_card"}
+    rds = {c["stage"] for c in v["layers"]["rds"]["stages"]}
+    assert {"rds_photo_vector", "rds_text_vector"} <= rds
+    # 오늘 아직 06시 전이면 실패가 아니라 '아직'
+    early = ops_day.day_view("2026-12-09", DAY_ROWS, [], [], [], still_running=True)
+    assert {c["status"] for c in early["layers"]["gold"]["stages"] if c.get("missing")} == {"pending"}
+    assert early["kpis"]["missingStages"] == 0
+    # 글 임베딩이 있으면 카드 요약 줄이 없어도(새로 요약할 공고 없음) 빠짐이 아니다
+    with_text = [*DAY_ROWS, _row(DAY_RUN, "gold_text_embedding", inp=10, out=10)]
+    assert "gold_text_card" not in ops_day.missing_stages(ops_day.stage_cards(with_text))
+    assert ops_day.day_view("2026-12-09", [], [], [], [])["layers"]["gold"]["stages"] == []  # 기록 없는 날은 그대로
 
 
 def test_silver_badge_states():
