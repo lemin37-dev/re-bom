@@ -154,3 +154,66 @@ def test_api_hides_non_color_for_cats_only():
     assert _color_fields(mixed) == {"color": "기타(믹스)", "color_groups": ["기타"]}
     dog = {"upKindCd": "417000", "colorCd": "블랙탄", "_colorGroups": ["검정계열"]}
     assert _color_fields(dog) == {"color": "블랙탄", "color_groups": ["검정계열"]}
+
+
+# ---- C2 (12-08: 원문 성격 구절·생김새·건강·특징, 화면 카드는 털색·성격만) -----------------------------------------------
+
+def test_c2_keeps_original_phrases_and_looks_but_head_matches_c1():
+    row = {"color_raw": "기타(고등어)"}
+    out = _out(tag_phrases=["사람에게 호의적", "호기심 많은 아깽이", "호기심많은"], appearance=["코에 매력적인 까만점"])
+    text = cat_card.card_text_c2(row, ["친화적", "호기심"], ["단모", "둥근 눈"], out)
+    assert text == ("털색: 고등어(줄무늬). 성격: 친화적, 호기심. 성격 표현: 사람에게 호의적, 호기심 많은 아깽이. "
+                    "생김새: 단모, 둥근 눈, 코에 매력적인 까만점.")
+    assert text.startswith(cat_card.card_text(row, ["친화적", "호기심"], out)[:-1])  # 화면 카드 칸(털색·성격)은 C1 과 같다
+
+
+@pytest.mark.parametrize("phrase, same", [
+    ("경계심 조금 있음", True), ("겁이 많음", True), ("온순한 성격", True), ("성격이 온순함", True), ("호기심많은", True),
+    ("활발한 성격으로 보입니다", True), ("순한 편입니다", True),
+    ("사람에게 호의적", False), ("호기심 많은 아깽이", False), ("경계심이 있지만 순한 편", False), ("순하고 착함", False),
+])
+def test_c2_same_as_tag(phrase, same):
+    assert cat_card.same_as_tag(phrase, ["친화적", "호기심", "경계", "겁많음", "순함", "활발"]) is same
+
+
+def test_c2_health_like_a4_and_photo_tag_yields_to_text():
+    row = {"color_raw": "레몬색&흰색", "vaccination_chk": "종합백신", "health_chk": "Y"}
+    out = _out(personality=["개냥이"], appearance=["털이 긴 편"], health_level="recovered", health=["허피스"],
+               other=["다른 고양이와 잘 지냄"])
+    assert cat_card.card_text_c2(row, ["순함"], ["장모", "아몬드형 눈"], out) == (
+        "털색: 치즈(노란색·흰색). 성격: 순함, 개냥이. 생김새: 아몬드형 눈, 털이 긴 편. "
+        "건강: 건강 회복(허피스), 예방접종(종합백신) 받음, 건강검진 받음. 특징: 다른 고양이와 잘 지냄.")
+
+
+def test_c2_prompt_and_schema_are_separate_from_c1():
+    assert cat_card.CAT2.label == "card-c2-llm-v1" and "tag_phrases" in cat_card.SCHEMA_C2["required"]
+    assert "tag_phrases" not in card_llm.SCHEMA["properties"]  # A4·C1 스키마(등록 지문)는 그대로
+    assert card_llm.config(cat_card.CAT2)["schema_sha256"] != card_llm.config(cat_card.CAT)["schema_sha256"]
+    assert "사람에게 호의적" in cat_card.SYSTEM_C2 and "사람에게 호의적" not in cat_card.SYSTEM
+
+
+def test_c2_batch_uses_photo_cat_trait_and_records_its_version():
+    from rebom.embedding import card_template, text_batch
+    spec = card_template.load("C2")
+    assert spec.species == "cat" and spec.card_llm == "text_card@3" and "photo_cat_trait" in spec.tag_tasks
+    assert text_batch.llm_prompt(spec) is cat_card.CAT2
+    versions = {"text_personality": "text_personality@1", "photo_cat_trait": "photo_cat_trait@1"}
+    notices = [{"desertion_no": "k1", "status_group": "PROTECTING", "species_name": "고양이", "color_raw": "흰색",
+                "special_mark": "코에 점"}]
+    photos = [{"desertion_no": "k1", "image_slot": 1, "sha256": "AA", "original_s3_key": "k"}]
+    tags = [{"task": "photo_cat_trait", "source": "photo", "subject_type": "photo", "subject_key": "aa",
+             "source_hash": "aa", "tag_code": "cat_fur.short", "searchable": True, "version": "photo_cat_trait@1",
+             "prompt_version": "cat-trait-vision-v1"}]
+    payload = text_batch.card_inputs(notices, tags, versions, "cat")["k1"]
+    outputs = {("k1", card_llm.input_hash(payload)): _out(appearance=["코에 점"])}
+    cards = text_batch.build_cards(notices, photos, tags, "C2", versions, outputs)
+    assert [(c.text, c.template) for c in cards] == [("털색: 흰색. 생김새: 단모, 코에 점.", "C2")]
+    assert cards[0].tag_versions == {"photo_cat_trait": "photo_cat_trait@1", "text_card": "text_card@3"}
+
+
+def test_c2_golden_cards():
+    from rebom.embedding import text_version
+    cards = text_version.golden_cards("C2")
+    assert cards[0] == ("털색: 고등어(줄무늬). 성격: 친화적, 호기심. 성격 표현: 사람에게 호의적, 호기심 많은 아깽이. "
+                        "생김새: 단모, 둥근 눈, 코에 매력적인 까만점.")
+    assert "성격 표현: 낯선 사람에겐 경계하지만 금방 친해짐." in cards[3] and "경계심 조금 있음" not in cards[3]

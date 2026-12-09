@@ -111,6 +111,11 @@ class Prompt:
     system: str
     input_rule: str
     schema_name: str
+    schema: Mapping[str, Any] | None = None  # 출력 스키마. None 이면 SCHEMA(A4·C1). C2 는 tag_phrases 칸을 더한다(12-08)
+
+    @property
+    def output_schema(self) -> Mapping[str, Any]:
+        return self.schema if self.schema is not None else SCHEMA
 
 
 DOG = Prompt(PROMPT_LABEL, SYSTEM, INPUT_RULE, "card_a4")
@@ -215,7 +220,8 @@ def input_hash(payload: Mapping[str, str]) -> str:
 def config(prompt: Prompt = DOG) -> dict[str, Any]:
     """gold_version_registry 에 text_card@N 으로 등록할 설정. 프롬프트·스키마·입력 규칙이 바뀌면 지문이 바뀐다 → 새 버전."""
     return {"model_id": MODEL, "provider": PROVIDER, "prompt_label": prompt.label, "prompt_sha256": _sha(prompt.system),
-            "schema_sha256": _sha(json.dumps(SCHEMA, ensure_ascii=False, sort_keys=True)), "input_rule": prompt.input_rule}
+            "schema_sha256": _sha(json.dumps(prompt.output_schema, ensure_ascii=False, sort_keys=True)),
+            "input_rule": prompt.input_rule}
 
 
 def plan(inputs: Mapping[str, Mapping[str, str]], done: set[tuple[str, str]]) -> list[str]:
@@ -350,7 +356,7 @@ class Writer:
 
         at = datetime.now(UTC)
         r = self._chat(ChatRequest(model=MODEL, provider=PROVIDER, system=self.prompt.system,
-                                   prompt=json.dumps(payload, ensure_ascii=False), schema=SCHEMA,
+                                   prompt=json.dumps(payload, ensure_ascii=False), schema=dict(self.prompt.output_schema),
                                    schema_name=self.prompt.schema_name, reasoning_effort=None))
         return {"no": no, "input_sha256": input_hash(payload), "prompt_version": self.prompt.label, "model": r.response_model,
                 "input": dict(payload), "output": r.json(), "cost": r.cost_usd,
@@ -455,7 +461,7 @@ def cmd_generate(args) -> int:
 
     from rebom.embedding import cat_card
 
-    prompt = cat_card.CAT if args.species == "cat" else DOG
+    prompt = cat_card.PROMPTS[args.cat_template] if args.species == "cat" else DOG
     catalog = get_aws_catalog(profile=args.profile)
     gold = gc.get_gold_environment(args.env)
     verify_runtime_config(catalog, gold, TASK, args.version, config(prompt))
@@ -498,7 +504,9 @@ def main(argv: list[str] | None = None) -> int:
     sys.stdout.reconfigure(encoding="utf-8")
     ap = argparse.ArgumentParser(prog="python -m rebom.embedding.card_llm")
     sub = ap.add_subparsers(dest="cmd", required=True)
-    sub.add_parser("config").add_argument("--species", choices=["dog", "cat"], default="dog")
+    cp = sub.add_parser("config")
+    cp.add_argument("--species", choices=["dog", "cat"], default="dog")
+    cp.add_argument("--cat-template", choices=["C1", "C2"], default="C1", help="고양이 프롬프트(C2 = 12-08 원문 성격 구절)")
     p = sub.add_parser("import")
     p.add_argument("--file", required=True)
     p.add_argument("--env", choices=["test", "prod"], required=True)
@@ -513,6 +521,7 @@ def main(argv: list[str] | None = None) -> int:
     g.add_argument("--limit", type=int, default=0)
     g.add_argument("--workers", type=int, default=8)
     g.add_argument("--species", choices=["dog", "cat"], default="dog")
+    g.add_argument("--cat-template", choices=["C1", "C2"], default="C1", help="고양이 프롬프트(C2 = 12-08 원문 성격 구절)")
     g.add_argument("--write", action="store_true")
     args = ap.parse_args(argv)
     if args.cmd == "config":
@@ -520,7 +529,7 @@ def main(argv: list[str] | None = None) -> int:
 
         from rebom.embedding import cat_card
 
-        canonical, h = canonical_config(config(cat_card.CAT if args.species == "cat" else DOG))
+        canonical, h = canonical_config(config(cat_card.PROMPTS[args.cat_template] if args.species == "cat" else DOG))
         print(canonical)
         print("config_hash", h)
         return 0

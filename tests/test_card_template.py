@@ -87,7 +87,7 @@ def test_new_template_needs_only_a_file_and_a_lock(folder):
         c["tail"] = {"value": "note", "text": " / {}"}
 
     write(folder, "A4", change)
-    assert ct.available(folder) == ("A1", "A2", "A3", "A4", "C1")
+    assert ct.available(folder) == ("A1", "A2", "A3", "A4", "C1", "C2")
     row = {"kindNm": "믹스견", "sexCd": "F", "weight": "3(Kg)", "specialMark": "순함 010-1234-5678"}
     assert ct.render(ct.load_from(folder, "A4"), row, [("털", "복슬복슬")]) == "털 복슬복슬, 품종 믹스견, 여아 / 순함 [번호]"
     a2 = ct.render(ct.load_from(folder, "A2"), row, [("털", "복슬복슬")])

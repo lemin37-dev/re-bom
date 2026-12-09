@@ -37,8 +37,10 @@ def golden_cards(template: str) -> list[str]:
     """고정 예시로 만든 카드. build_cards 를 그대로 써서 태그 고르기·이름표까지 포함한다."""
     data = card_template.golden(template)
     versions = {task: f"golden-{task}" for task in text_batch.TAG_SOURCES}
-    tags = [{"task": "photo_trait", "source": "photo", "subject_type": "photo", "subject_key": sha, "source_hash": sha,
-             "tag_code": code, "searchable": True, "version": versions["photo_trait"], "prompt_version": "-"}
+    photo_task = {True: "photo_cat_trait", False: "photo_trait"}  # 고양이 사진 태그(cat_…)는 C2 부터
+    tags = [{"task": photo_task[code.startswith("cat_")], "source": "photo", "subject_type": "photo", "subject_key": sha,
+             "source_hash": sha, "tag_code": code, "searchable": True,
+             "version": versions[photo_task[code.startswith("cat_")]], "prompt_version": "-"}
             for sha, codes in data["photo_tags"].items() for code in codes]
     texts = {n["desertion_no"]: n for n in data["notices"]}
     for notice, by_task in data["text_tags"].items():

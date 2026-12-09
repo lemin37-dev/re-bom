@@ -11,6 +11,7 @@ LLM 출력 스키마·호출·Gold 기록은 개(A4)와 같은 코드(card_llm)�
 """
 from __future__ import annotations
 
+import re
 from collections.abc import Iterable, Mapping
 from typing import Any
 
@@ -95,4 +96,93 @@ def card_text(row: Mapping[str, Any], personality_labels: Iterable[str], output:
     personality = list(dict.fromkeys(tags + dedupe_personality(tags, output.get("personality") or [])))
     if personality:
         parts.append("성격: " + ", ".join(personality))
+    return ". ".join(parts) + "." if parts else ""
+
+
+# ---- C2 (12-08 사용자 확정) -------------------------------------------------------------------------------------------
+# 글 벡터 카드에는 개 A4 처럼 특이사항을 원문 표현을 살려 넣는다. 화면 카드(한 줄 소개)는 지금처럼 털색·성격만 보인다:
+# 프론트 cardIntro 가 카드 글에서 '털색:'·'성격:' 칸만 고르고, 나머지 칸(성격 표현·생김새·건강·특징)은 상세의 '이 아이 이야기'에 나온다.
+# C2 카드 = 털색: … . 성격: 태그(Jev) + 태그와 다른 뜻 LLM 말(= C1 과 같은 칸) . 성격 표현: 태그와 같은 뜻이지만 원문 표현이 다른 구절
+#          . 생김새: 사진 태그(털 길이·눈매) + 공고 글 생김새 . 건강: 개 A4 와 같은 방식 . 특징: 그 밖의 특징
+# C1 LLM 은 '사람에게 호의적'(태그 친화적)·'호기심많은'(태그 호기심)을 duplicate 로 버렸다(2,806건 중 duplicate 1,149 조각).
+# C2 프롬프트는 그런 구절을 tag_phrases 칸에 원문대로 남기게 한다. 출력 스키마가 달라 등록 버전도 따로다(text_card@3).
+
+PROMPT_LABEL_C2 = "card-c2-llm-v1"
+INPUT_RULE_C2 = "c2-input-v1: 특징·사회성·건강·성격 태그, 빈 칸 뺌, 관리번호 지움, 전화번호 [번호] (a4-input-v1 과 같은 입력)"
+
+_RULE5_C1 = """5. 입력의 '성격 태그'는 카드에 따로 붙는다. 같은 뜻의 말(예: 태그 '순함'과 '순한', '온순함')은 personality 에 다시 쓰지 않는다.
+   태그와 다른 행동·성격 말(사람을 잘 따름, 골골송, 꾹꾹이, 무릎에 올라옴, 안기는 것을 좋아함, 하악질, 숨어 있음, 화장실 잘 가림 등)은 personality 에 쓴다."""
+_RULE5_C2 = """5. 입력의 '성격 태그'는 카드에 따로 붙는다. 원문의 성격·행동 구절은 태그와 같은 뜻이어도 버리지 않는다.
+   - 태그와 다른 행동·성격 말(사람을 잘 따름, 골골송, 꾹꾹이, 무릎에 올라옴, 안기는 것을 좋아함, 하악질, 숨어 있음, 화장실 잘 가림 등)은 personality 에 쓴다.
+   - 태그와 같은 뜻이지만 원문 표현이 다른 구절은 tag_phrases 에 원문 표현을 살려 쓴다. 구절을 쪼개지 않는다.
+     예: 태그 '친화적' + '사람에게 호의적' → tag_phrases ['사람에게 호의적'] / 태그 '호기심' + '호기심많은 아깽이' → ['호기심 많은 아깽이']
+     / 태그 '경계' + '경계심 조금 있지만 순한편' → ['경계심 조금 있지만 순한 편']
+   - 구절 안에 태그와 다른 성격 말이 섞여 있으면 구절은 tag_phrases 에 두고, 다른 성격 말은 personality 에도 짧게 쓴다.
+     예: 태그 '순함' + '착하고 순한 성격' → tag_phrases ['착하고 순한 성격'], personality ['착함']
+   - 태그 이름과 글자만 조금 다른 같은 말(태그 '순함' + '순함'·'순한'·'온순함', 태그 '겁많음' + '겁이 많음')만 dropped(duplicate)."""
+_FIELD_C1 = """- personality: 성격·행동 말. 짧은 명사구로 (예: 사람을 잘 따름, 개냥이, 애교 많음, 낯가림 조금, 하악질 있음)"""
+_FIELD_C2 = _FIELD_C1 + """
+- tag_phrases: 성격 태그와 같은 뜻이지만 원문 표현이 다른 성격 구절(위 5번). 원문 표현 그대로, 맞춤법·띄어쓰기만 다듬는다. 없으면 빈 목록"""
+_AGE_C1 = """  age: 나이·개월 수·주령·일령·추정 나이(예: 생후 3개월, 40일령, 5주추정, 3y). 나이는 필터가 따로 있다"""
+_AGE_C2 = _AGE_C1 + """.
+       단, '아깽이'·'아기 고양이'처럼 부르는 말이 성격 구절 안에 있으면(예: 호기심 많은 아깽이) 구절째 남긴다"""
+for _old in (_RULE5_C1, _FIELD_C1, _AGE_C1):
+    assert SYSTEM.count(_old) == 1, _old[:30]  # C1 문구가 바뀌면 C2 를 다시 맞춘다
+SYSTEM_C2 = SYSTEM.replace(_RULE5_C1, _RULE5_C2).replace(_FIELD_C1, _FIELD_C2).replace(_AGE_C1, _AGE_C2)
+
+SCHEMA_C2 = {**card_llm.SCHEMA,
+             "required": [*card_llm.SCHEMA["required"][:1], "tag_phrases", *card_llm.SCHEMA["required"][1:]],
+             "properties": {"personality": card_llm.SCHEMA["properties"]["personality"],
+                            "tag_phrases": {"type": "array", "items": {"type": "string"}},
+                            **{k: v for k, v in card_llm.SCHEMA["properties"].items() if k != "personality"}}}
+
+CAT2 = card_llm.Prompt(PROMPT_LABEL_C2, SYSTEM_C2, INPUT_RULE_C2, "card_c2", SCHEMA_C2)
+PROMPTS = {"C1": CAT, "C2": CAT2}
+
+# 사진 태그 순서(털 길이 → 눈매). 이름은 tag_codes.TAGS 의 label(장모·단모·둥근 눈·아몬드형 눈)
+PHOTO_ORDER = ("cat_fur.long", "cat_fur.short", "cat_eye.round", "cat_eye.almond")
+# 사진 태그와 같은 말이 공고 글 생김새에 이미 있으면 사진 태그를 뺀다(공고 글이 더 구체적)
+PHOTO_WORDS = {"장모": ("장모", "긴털", "털이긴", "털이길"), "단모": ("단모", "짧은털", "털이짧"),
+               "둥근 눈": ("둥근눈", "눈이둥", "동그란눈", "눈이동그"), "아몬드형 눈": ("아몬드",)}
+# 태그 이름 + 이런 말만 붙은 구절은 태그와 같은 말이다('경계심 있음', '겁이 많음', '온순한 성격'). 다른 말이 붙으면 남긴다
+_FILLER = re.compile(r"(?:심|성|적|움|이|가|은|는|을|함|한|해|하다|하고|하며|편|임|있음|있는|있고|많음|많은|많고|많이|강함|강한|"
+                     r"심함|조금|약간|다소|매우|아주|좀|살짝|보임|성격|의|다|요|함이|있다|많다|으로|로|보입니다|보여요|보이며|보이고|"
+                     r"보이는|같음|같아요|같습니다|입니다|이에요|예요|편입니다|편임)*")
+_LEAD = re.compile(r"^(?:성격이|성격은|성격|매우|아주|너무|조금|약간)+")
+
+
+def same_as_tag(phrase: str, tags: Iterable[str]) -> bool:
+    """구절이 태그 말(+ 꾸밈 말)뿐인가. '경계심 조금 있음'(태그 경계)·'겁이 많음'(겁많음)은 같고,
+    '사람에게 호의적'(친화적)·'호기심 많은 아깽이'(호기심)는 원문 표현이라 다르다."""
+    compact = _LEAD.sub("", "".join(str(phrase).split()))
+    for tag in tags:
+        for prefix in (*TAG_PREFIXES.get(tag, ()), "".join(tag.split())):
+            if compact.startswith(prefix) and _FILLER.fullmatch(compact[len(prefix):]):
+                return True
+    return False
+
+
+def card_text_c2(row: Mapping[str, Any], personality_labels: Iterable[str], photo_labels: Iterable[str],
+                 output: Mapping[str, Any]) -> str:
+    """C2 카드 글(12-08). '털색:'·'성격:' 칸은 C1 과 같다(화면 카드가 이 두 칸만 보인다).
+    예: '털색: 고등어(줄무늬). 성격: 친화적, 호기심. 성격 표현: 사람에게 호의적, 호기심 많은 아깽이.
+         생김새: 단모, 둥근 눈, 코에 매력적인 까만점.'"""
+    tags = list(personality_labels)
+    head = card_text(row, tags, output)
+    parts = [head[:-1]] if head else []
+    shown = {"".join(str(p).split()) for p in tags + list(output.get("personality") or [])}
+    phrases = [p for p in dict.fromkeys(str(x).strip() for x in output.get("tag_phrases") or [])
+               if p and "".join(p.split()) not in shown and not same_as_tag(p, tags)]
+    appearance = [str(x).strip() for x in output.get("appearance") or [] if str(x).strip()]
+    text_look = "".join("".join(a.split()) for a in appearance)
+    looks = [lab for lab in photo_labels if not any(w in text_look for w in PHOTO_WORDS.get(lab, (lab,)))] + appearance
+    level = card_llm.health_level(output)
+    health = [str(x) for x in output.get("health") or []]
+    if level == "recovered":
+        health = [card_llm.HEALTH_WORD[level] + (f"({', '.join(health)})" if health else "")]
+    elif level in card_llm.HEALTH_WORD:
+        health = [card_llm.HEALTH_WORD[level]] + health
+    health += card_llm.record_phrase(row.get("health_chk"), row.get("vaccination_chk"))
+    sections = (("성격 표현", phrases), ("생김새", looks), ("건강", health), ("특징", list(output.get("other") or [])))
+    parts += [f"{name}: " + ", ".join(dict.fromkeys(values)) for name, values in sections if values]
     return ". ".join(parts) + "." if parts else ""
