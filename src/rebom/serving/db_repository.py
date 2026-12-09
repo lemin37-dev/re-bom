@@ -240,6 +240,7 @@ class DbRepository:
 
     def _notices(self, nos: Sequence[str]) -> list[dict[str, Any]]:
         """nos 순서대로 raw dict (보이는 공고만)."""
+        from rebom.storage.silver.transform_shelter_detail import clean_phone
         if not nos:
             return []
         today = self._today()
@@ -249,7 +250,7 @@ class DbRepository:
             "SELECT to_regclass('public.service_shelter_detail') IS NOT NULL AS available"
         )[0]["available"]:
             details = self._rows(
-                "SELECT n.desertion_no, "
+                "SELECT n.desertion_no, d.care_tel AS detail_care_tel, "
                 "COALESCE(d.latitude, fallback.latitude) AS latitude, "
                 "COALESCE(d.longitude, fallback.longitude) AS longitude, "
                 "COALESCE(d.coordinate_status, fallback.coordinate_status) AS coordinate_status, "
@@ -263,7 +264,14 @@ class DbRepository:
                 [list(rows)],
             )
             for detail in details:
-                rows[detail["desertion_no"]].update(detail)
+                row = rows[detail["desertion_no"]]
+                row["care_tel"] = (
+                    clean_phone(detail.pop("detail_care_tel", None))
+                    or clean_phone(row.get("care_tel"))
+                )
+                row.update(detail)
+        for row in rows.values():
+            row["care_tel"] = clean_phone(row.get("care_tel"))
         photos = self._photos(list(rows))
         intros = self._intros(list(rows))
         out = [to_raw(rows[no], photos.get(no, []), self._image_base, today) for no in nos if no in rows]
@@ -408,6 +416,7 @@ class DbRepository:
         return VectorStats(scored=row["scored"], missing=row["missing"], **sim)
 
     def shelters(self) -> list[tuple[dict[str, Any], int]]:
+        from rebom.storage.silver.transform_shelter_detail import clean_phone
         detail_exists = self._rows(
             "SELECT to_regclass('public.service_shelter_detail') IS NOT NULL AS available"
         )[0]["available"]
@@ -431,7 +440,7 @@ class DbRepository:
             return [({
                 "careRegNo": r["care_reg_no"],
                 "careNm": r["care_name"],
-                "careTel": r["care_tel"],
+                "careTel": clean_phone(r.get("detail_care_tel")) or clean_phone(r.get("care_tel")),
                 "careAddr": r["care_address"],
                 **({"_careSido": r["care_sido"]} if r["care_sido_available"] else {}),
                 "_careAddressConsistent": r["care_address_consistent"],
@@ -452,7 +461,7 @@ class DbRepository:
             f"FROM service_notice n WHERE {VISIBLE} "
             "AND n.care_reg_no IS NOT NULL GROUP BY n.care_reg_no"
             ") "
-            "SELECT c.*, "
+            "SELECT c.*, d.care_tel AS detail_care_tel, "
             "COALESCE(d.latitude, fallback.latitude) AS latitude, "
             "COALESCE(d.longitude, fallback.longitude) AS longitude, "
             "COALESCE(d.coordinate_status, fallback.coordinate_status) AS coordinate_status, "
@@ -469,7 +478,7 @@ class DbRepository:
             ({
                 "careRegNo": r["care_reg_no"],
                 "careNm": r["care_name"],
-                "careTel": r["care_tel"],
+                "careTel": clean_phone(r.get("detail_care_tel")) or clean_phone(r.get("care_tel")),
                 "careAddr": r["care_address"],
                 **({"_careSido": r["care_sido"]} if r["care_sido_available"] else {}),
                 "_careAddressConsistent": r["care_address_consistent"],
