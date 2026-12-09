@@ -10,7 +10,7 @@ import logging
 import time
 from collections.abc import Callable
 from dataclasses import asdict, dataclass, field, replace
-from typing import Any, Literal
+from typing import Any, ClassVar, Literal
 
 from fastapi import APIRouter, HTTPException, Request, Response
 from pydantic import UUID4, Field
@@ -28,7 +28,7 @@ from rebom.serving.chat.router import ChatRouter, Intent, Route, conditions_from
 from rebom.serving.chat.store import ChatNotReady, ChatStore, SessionNotFound, TurnRecord
 from rebom.serving.query_rewrite import Conditions, Rewrite, normalize
 from rebom.serving.repository import AnimalQuery, AnimalRepository
-from rebom.serving.schemas import AnimalSummary, RewriteConditions, Shelter, _Model, to_detail, to_summary
+from rebom.serving.schemas import AnimalSummary, RewriteConditions, Shelter, _DevOnly, _Model, to_detail, to_summary
 from rebom.serving.tags import TAG_SETS, parse_tags
 from rebom.tagging import tag_codes
 
@@ -77,10 +77,12 @@ class ChatIn(_Model):
     rest_text: str | None = Field(None, max_length=300)
 
 
-class SentenceOut(_Model):
+class SentenceOut(_DevOnly):
     text: str
     evidence: list[str]
     label: Label
+    topic: str | None = None  # 품종 자료 문장의 주제 배지. 화면은 있으면 label 대신 보인다. 없으면 키를 뺀다
+    _dev_only: ClassVar[tuple[str, ...]] = ("topic",)  # 이름은 dev 용이지만 '비면 키를 뺀다'만 빌려 쓴다
 
 
 class AiNoteOut(_Model):
@@ -319,7 +321,8 @@ def gather_cat_breed(ctx: Context, raw: dict | None) -> Gathered:
     friends = []
     for i, name in enumerate(picked, 1):
         p = f"b{i}." if len(picked) > 1 else ""
-        _put_breed(ev, cat_breed_info.breed_evidence(name, p, health=cat_breed_info.asks_health(ctx.message)))
+        _put_breed(ev, cat_breed_info.breed_evidence(name, p, health=cat_breed_info.asks_health(ctx.message),
+                                                     message=ctx.message))
         if n := protecting_count(name, ctx.repo):
             _put_breed(ev, notices_evidence(name, n, p))
             friends.append(name)
@@ -353,7 +356,7 @@ def gather_breed(ctx: Context) -> Gathered:
     friends = []
     for i, (name, resembled, sim) in enumerate(picked, 1):
         p = f"b{i}." if len(picked) > 1 else ""
-        _put_breed(ev, breed_info.breed_evidence(name, p))
+        _put_breed(ev, breed_info.breed_evidence(name, p, ctx.message))
         _put_breed(ev, breed_info.scope_evidence(name, p, resembled=resembled, similarity=sim))
         if n := protecting_count(name, ctx.repo):
             _put_breed(ev, notices_evidence(name, n, p))
@@ -620,7 +623,8 @@ def run_turn(body: ChatIn, *, repo: AnimalRepository, store: ChatStore, router: 
         picks = (*trait_cards(unconfirmed, proxies), *picks)[:suggest.MAX]
     if cleared is not None:
         picks = ()
-    answer = [{"text": s.text, "evidence": list(s.evidence), "label": s.label} for s in sentences]
+    answer = [{"text": s.text, "evidence": list(s.evidence), "label": s.label} | ({"topic": s.topic} if s.topic else {})
+              for s in sentences]
     store.save_turn(TurnRecord(
         session_id=body.session_id, turn_no=turn, user_text=message, suggestion_id=body.suggestion_id,
         focus_desertion_no=focus, tab=body.tab, intent=intent, conditions=asdict(rewrite.conditions),

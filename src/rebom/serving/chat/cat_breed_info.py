@@ -16,7 +16,7 @@ from collections.abc import Iterable
 from functools import lru_cache
 from importlib import resources
 
-from rebom.serving.chat.breed_info import MAX_BREEDS
+from rebom.serving.chat.breed_info import MAX_BREEDS, asks_field
 
 FIELDS: dict[str, str] = {
     "origin": "원산지",
@@ -78,7 +78,8 @@ def asks_health(message: str) -> bool:
     return bool(HEALTH.search(message or ""))
 
 
-def breed_evidence(name: str, prefix: str = "", health: bool = False) -> dict[str, tuple[str, str, str | None, str | None]]:
+def breed_evidence(name: str, prefix: str = "", health: bool = False, message: str | None = None
+                   ) -> dict[str, tuple[str, str, str | None, str | None]]:
     """품종 하나 → {근거 ID: (값, label, 출처, 링크)}. 안내 대상이면 안내 문구 하나. health 가 아니면 유전 질환 칸은 뺀다."""
     if is_policy(name):
         return {f"{prefix}breedinfo.policy": (f"{name}: {table()['policy'][name]['value']}", "품종 자료", None, None)}
@@ -91,7 +92,7 @@ def breed_evidence(name: str, prefix: str = "", health: bool = False) -> dict[st
         if f:
             out[f"{prefix}breedinfo.{key}"] = (f"{name} {word}: {f['value']} (출처 {f['source']})", "품종 자료",
                                               f["source"], f.get("url"))
-        elif key in ASKABLE and not (key == "weight" and fields.get("build")):
+        elif key in ASKABLE and not (key == "weight" and fields.get("build")) and asks_field(message, key):
             out[f"{prefix}breedinfo.{key}"] = (f"{name} {word}: {MISSING}", "품종 자료", None, None)
     out[f"{prefix}breedinfo.other"] = (f"{name}: {OTHER}", "품종 자료", None, None)
     out[f"{prefix}breedinfo.scope"] = (

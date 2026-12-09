@@ -256,7 +256,7 @@ def test_normalized_shelter_region(client):
 
     shelters = client.get("/shelters").json()["items"]
     shelter = next(s for s in shelters if s["regNo"] == "311")
-    assert shelter["sido"] is None
+    assert shelter["sido"] == region
 
 
 def test_animal_shelter_coordinates(client):
@@ -620,3 +620,63 @@ def test_shelter_recovery_end_to_end(client):
 
     assert api_shelter()["lat"] is None
     assert api_shelter()["lng"] is None
+
+
+@pytest.mark.parametrize(
+    "notice_tel,detail_tel,address_match,expected",
+    [
+        ("02-0000-0000", "02-2286-6853", True, "02-2286-6853"),
+        (None, "02-2286-6853", True, "02-2286-6853"),
+        ("02-1234-5678", "02-2286-6853", True, "02-2286-6853"),
+        ("02-1234-5678", None, True, "02-1234-5678"),
+        ("02-1234-5678", "02-0000-0000", True, "02-1234-5678"),
+        ("02-0000-0000", None, True, None),
+        ("010-1234-****", None, True, None),
+        ("02-1234-5678", "02-2286-6853", False, "02-1234-5678"),
+        ("02-0000-0000", "02-2286-6853", False, None),
+    ],
+)
+def test_shelter_phone_priority(
+    client, notice_tel, detail_tel, address_match, expected
+):
+    with psycopg.connect(DSN, autocommit=True) as c:
+        c.execute(
+            (MIGRATIONS / "013_service_shelter_detail.sql")
+            .read_text(encoding="utf-8")
+        )
+
+        c.execute(
+            "UPDATE service_notice SET care_tel = %s WHERE care_reg_no = '311'",
+            (notice_tel,),
+        )
+
+        c.execute("""
+            INSERT INTO service_shelter_detail (
+                care_reg_no, care_name, care_address, care_tel,
+                coordinate_status, content_hash, silver_snapshot_id
+            )
+            SELECT care_reg_no, care_name, care_address, %s,
+                   'range_valid', repeat('a', 64), 123
+            FROM service_notice WHERE desertion_no = '1001'
+        """, (detail_tel,))
+
+        if not address_match:
+            c.execute("""
+                UPDATE service_shelter_detail
+                SET care_address = 'Different address'
+            """)
+
+    detail = client.get("/animals/1001").json()["shelter"]
+
+    animal = next(
+        a["shelter"] for a in client.get("/animals").json()["items"]
+        if a["desertionNo"] == "1001"
+    )
+
+    center = next(
+        s for s in client.get("/shelters").json()["items"]
+        if s["regNo"] == "311"
+    )
+
+    for result in (detail, animal, center):
+        assert result["tel"] == expected

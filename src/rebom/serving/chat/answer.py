@@ -1,4 +1,4 @@
-"""LLM 2 — 답변 생성 (chat-answer-v12) 과 근거 검증 (지시서 6절).
+"""LLM 2 — 답변 생성 (chat-answer-v13) 과 근거 검증 (지시서 6절).
 
 모델 지식은 어떤 경우에도 쓰지 않는다. 그래서 모델 답을 그대로 내보내지 않고 코드가 다시 거른다(verify):
 - 근거 ID 가 비었거나, 하나라도 이번 근거 목록에 없으면 그 문장을 버린다.
@@ -24,7 +24,7 @@ from typing import Literal
 from rebom.common.openrouter import OpenRouterError
 from rebom.embedding.text_card import PHONE
 from rebom.serving.chat import suggest
-from rebom.serving.chat.evidence import EvidenceSet, Label, clean, is_note, label_of, lines
+from rebom.serving.chat.evidence import TOPIC_ORDER, EvidenceSet, Label, clean, is_note, label_of, lines, topic_of
 from rebom.serving.chat.router import (
     EFFORT, MODEL, PROVIDER, CachedRequest, Chat, Intent, LazyChat, LlmCall, cut_reason, error_call, llm_call,
 )
@@ -45,7 +45,7 @@ TEL_ID = "notice.shelter_tel"  # 문장에 써도 되는 전화번호는 이 근
 # v9: 근거·사용자 말을 <evidence>·<user_message> 구획 안에 넣고, 그 안의 지시는 따르지 않는다(12-08 인젝션)
 # v11: 고양이 품종 자료 — 출처 FIFe·CFA·OMIA, 유전 질환 기록·안내 문구(breedinfo.policy) 규칙(12-08)
 # v10: 품종 자료 — 옛 문체 해설은 말투만 풀어 쓰고, 값 끝 '(범위 없이 한 값)' 설명을 전하고, 출처에 Wikidata(12-08)
-PROMPT_VERSION = "chat-answer-v12"
+PROMPT_VERSION = "chat-answer-v13"
 Fallback = Literal["route_error", "answer_error", "no_evidence", "out_of_scope", "no_focus", "no_breed", "turn_limit"]
 
 
@@ -54,6 +54,7 @@ class Sentence:
     text: str
     evidence: tuple[str, ...]
     label: Label
+    topic: str | None = None  # 품종 자료 문장의 주제 배지(원산지·품종 정보·품종 크기·품종 성격·품종 특징·품종 역사·품종 건강·안내)
 
 
 @dataclass(frozen=True)
@@ -128,10 +129,20 @@ SYSTEM = """유기동물 입양 상담 챗봇의 답을 쓴다. 아래 <evidence
   breedinfo.unlisted 가 있으면 그 품종이 자료에 없다고 말한다.
   breedinfo.scope 근거(품종 일반 정보이지 이 아이 개체의 정보가 아님)는 한 번 꼭 말한다.
   breedinfo.resembled 근거가 있으면 사진을 보고 AI 가 닮았다고 판단한 품종의 자료라는 점을 먼저 말한다.
-  품종 답은 한 문장에 한 가지 내용(원산지, 분류, 크기, 성격, 털, 역사 등)만 담고, 문장마다 그 근거 ID 와 출처를 단다.
-  화면이 문장마다 한 칸씩 나눠 보여 준다. 값만 늘어놓지 말고('3~4kg (출처 Wikidata)') 친절한 존댓말 문장으로 풀어 쓴다:
+  품종 답은 한 문장에 한 주제만 담고, 문장마다 그 근거 ID 와 출처를 단다. 화면이 문장마다 주제 배지를 붙여 한 칸씩 보여 준다.
+  주제(근거 ID 의 칸 이름 → 주제): 원산지(origin) / 품종 정보(fci_group·fci_standard·heritage·purpose·fife·cfa·life_span)
+  / 품종 크기(weight·notice_weight·height·heritage_height·build) / 품종 성격(temperament·heritage_temperament)
+  / 품종 특징(appearance·coat·heritage_coat·care·nias_summary) / 품종 역사(history·name_origin) / 품종 건강(genetic).
+  같은 주제의 근거는 출처가 달라도 한 문장으로 합치고, 그 문장에 근거 ID 를 모두 달고 출처를 함께 적는다:
+  예 'FIFe(국제고양이연맹)에서 1949년 창립 때부터 인정했고, CFA(미국 고양이애호가협회) 품종 목록에도 있는 인정 품종이에요 (출처 FIFe, CFA).'
+  예 '털은 길고 촘촘하며 부드러운 장모라 꾸준한 빗질에 시간을 많이 들여야 해요 (출처 FIFe, CFA).'
+  같은 말을 두 출처로 반복하지 않는다. 내용이 길면 그 주제 안에서만 두 문장까지 나눌 수 있다.
+  한 문장에 다른 주제의 근거를 섞지 않는다: 역사(history)는 품종 정보 문장에, 털(coat)은 성격 문장에 넣지 않는다.
+  화면 배지는 문장이 단 근거 ID 의 칸으로 코드가 정하므로, 문장 내용과 단 근거 ID 의 주제가 같아야 한다.
+  문장 순서는 원산지 → 품종 정보 → 품종 크기 → 품종 성격 → 품종 특징 → 품종 역사 → 품종 건강, 범위·안내 문장은 맨 끝. 값만 늘어놓지 말고('3~4kg (출처 Wikidata)') 친절한 존댓말 문장으로 풀어 쓴다:
   예 '말티즈는 다 자라면 몸무게가 보통 3~4kg 정도인 작은 개예요 (출처 Wikidata).' 풀어 쓸 때도 근거에 없는 사실은 더하지 않는다.
-  품종을 통째로 물으면('어떤 개야?', '알려 줘') 근거에 있는 원산지·분류·크기·성격·특징을 칸마다 한 문장씩 쓴다.
+  품종을 통째로 물으면('어떤 개야?', '알려 줘') 근거에 있는 주제를 위 순서대로 주제마다 한 문장씩 쓴다.
+  이때 값이 '공개 자료(…)에 없음'인 칸(수명 등)은 말하지 않는다. 없는 칸은 사용자가 그 칸을 물었을 때만 말한다.
   특정 칸을 물으면 그 칸을 먼저 답하고, 같은 칸의 다른 근거(예: 몸무게를 물었는데 보호 공고 몸무게도 있음)가 있으면
   한 문장 더 쓴다. 묻지 않은 다른 칸은 늘어놓지 않는다.
 - 건강은 공고 문구 그대로 전한다. 진단하거나 권고하지 않는다.
@@ -212,9 +223,43 @@ def verify(raw: dict, evidence: EvidenceSet) -> tuple[tuple[Sentence, ...], int]
         if ids and all(i in evidence for i in ids):
             label = label_of(ids, evidence)
             if not (contradicts(text, label) or outside_values(text, ids, evidence)):
-                kept.append(Sentence(fix_source(text, ids, evidence), ids, label))
+                kept.append(Sentence(fix_source(text, ids, evidence), ids, label,
+                                     topic_of(ids) if label == "품종 자료" else None))
     kept = [s for s in kept if not _notices_only(s, kept, evidence)]
-    return tuple(kept), len(items) - len(kept)
+    return group_topics(kept), len(items) - len(kept)
+
+
+def group_topics(sentences: list[Sentence]) -> tuple[Sentence, ...]:
+    """품종 자료 문장을 주제 순서(원산지 → … → 품종 건강 → 안내)로 모으고, 같은 주제는 한 줄로 합친다(12-08).
+    합친 줄의 출처는 끝에 한 번만 '(출처 A, B)'. 주제가 없는 문장(공고·AI 판단 등)은 앞에 그대로 둔다.
+    지시문으로도 합치라고 하지만 모델이 출처별로 나눠 쓰는 일이 있어 코드가 정리한다."""
+    if not any(s.topic for s in sentences):
+        return tuple(sentences)
+    plain = [s for s in sentences if not s.topic]
+    groups: dict[str, list[Sentence]] = {}
+    for s in sentences:
+        if s.topic:
+            groups.setdefault(s.topic, []).append(s)
+    merged = []
+    for topic in sorted(groups, key=TOPIC_ORDER.index):
+        group = groups[topic]
+        if len(group) == 1:
+            merged.append(group[0])
+            continue
+        names = list(dict.fromkeys(n.strip() for s in group for note in SOURCE_NOTE.findall(s.text)
+                                   for n in re.split(r"[,·]", note) if n.strip()))
+        text = " ".join(_end(SOURCE_NOTE.sub("", s.text)) for s in group)
+        if names:
+            text = re.sub(r"([.!?])?$", lambda m: f" (출처 {', '.join(names)})" + (m.group(1) or "."), text.rstrip(), count=1)
+        ids = tuple(dict.fromkeys(i for s in group for i in s.evidence))
+        merged.append(Sentence(text, ids, group[0].label, topic))
+    return (*plain, *merged)
+
+
+def _end(text: str) -> str:
+    """출처 괄호를 뗀 문장을 다듬고 끝에 마침표를 둔다."""
+    text = re.sub(r"\s+([.,!?])", r"\1", " ".join(text.split())).strip()
+    return text if text.endswith((".", "!", "?")) else text + "."
 
 
 NOTICES_ID = re.compile(r"(^|\.)breedinfo\.notices$")

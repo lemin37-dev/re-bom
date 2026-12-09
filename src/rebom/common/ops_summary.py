@@ -2,14 +2,22 @@
 
     python -m rebom.common.ops_summary --run-id 20261127T030011-9c41a2 --env test            # 모아서 RDS 에 씀
     python -m rebom.common.ops_summary --run-id 20261127T030011-9c41a2 --env test --dry-run  # 쓰지 않고 JSON 만 출력
+    python -m rebom.common.ops_summary --run-id latest --gold-only --env prod --gold-env prod # 가장 큰 순번 READY 발행의 Gold 만
+
+rescue_ingest 끝(write_ops_summary)에는 글 임베딩·태깅이 아직 돌지 않았으므로, after_tagging 끝에서 --gold-only 로 다시
+모은다(같은 실행·단계 줄은 덮어씀).
 
 모으는 곳 (모두 이미 남는 기록이고, 없으면 그 단계는 skipped):
   bronze          bronze/rescue/raw/dt=/run_id=/manifest.json            구간별 total·received, API 오류 종류, 중단, 버린 행
                   state/rescue_state.json                                마지막 성공 실행(last_run_id)
   photo           bronze/rescue/image_runs/dt=/run_id=/manifest.json     bronze_run_id 가 같은 사진 실행의 저장·실패 칸
   silver_notice   ops/<env>/silver_notice/<run_id>.json                  Silver 가 멈추기 전에 남긴 건수·충돌 (storage/silver/ops_stats.py)
+  silver_photo    발행 기록의 photo_journal_key (Silver 사진 처리 journal)    적용·보류 칸 수, 처리 시각
   silver_publish  <발행 prefix>/silver_<run_id>.json                     READY 발행 기록
   gold_<task>     Gold gold_run_input(publish_id) → gold_inference_log·gold_model_request_log 를 gold_run_id 로 집계
+  gold_<태깅>      태깅은 gold_run_input 을 남기지 않고 Silver 발행이 아닌 현재 Silver 를 읽으므로, 이 발행 시각부터 다음 발행
+                  시각 전까지 gold_inference_log·gold_model_request_log 에 남은 태깅 작업 기록을 작업별로 모은다
+                  (태깅 DAG 는 발행 Asset 으로 돈다)
   스키마 관측      Glue 의 Silver·Gold 표 현재 schema-id·칼럼 → ops_schema_snapshot (바뀌었을 때만)
 RDS 동기화 단계(rds_<route>)는 동기화가 끝날 때 스스로 쓴다(serving/sync/cli.py). Gold 실패 건은 복사하지 않는다.
 
@@ -180,7 +188,8 @@ def photo_rows(env: str, manifest: Mapping[str, Any], *, manifest_key: str | Non
     status = {"aborted": "failed", "in_progress": "failed"}.get(manifest.get("status"), "warn" if failures else "ok")
     stage = ops_log.stage_row(
         env, run_id, "photo", status, started_at=manifest.get("generated_at") or at, finished_at=at,
-        output_count=counts.get("stored"), failed_count=counts.get("failed", len(failures)),
+        input_count=counts.get("to_process"), output_count=counts.get("stored"),
+        failed_count=counts.get("failed", len(failures)),
         stats={"photo_run_id": manifest.get("run_id"), "counts": counts},
         code_version=manifest.get("code_version"))
     return stage, failures
@@ -206,11 +215,27 @@ def silver_notice_rows(env: str, run_id: str, stats: Mapping[str, Any], *, stats
     hold_total = sum(sum(v.values()) for v in holds.values())
     stage = ops_log.stage_row(
         env, run_id, "silver_notice", "warn" if hold_total else "ok", started_at=at,
+        input_count=stats.get("total_input"),  # 2026-12-08 전 기록에는 없음
         output_count=int(stats.get("insert_count") or 0) + int(stats.get("update_count") or 0), failed_count=0,
-        stats={k: stats.get(k) for k in ("insert_count", "update_count", "history_count", "transitions",
+        stats={k: stats.get(k) for k in ("total_input", "unique_count", "unchanged_count",
+                                         "insert_count", "update_count", "history_count", "transitions",
                                          "actual_closed_count", "inferred_closed_count", "lookup_deferred_count",
                                          "event_conflict_count", "parse_hold")})
     return stage, failures
+
+
+def silver_photo_rows(env: str, run_id: str, journal: Mapping[str, Any], *, journal_key: str | None = None):
+    """Silver 사진 처리 journal → silver_photo 단계 줄. 입력 = 적용 + 보류 칸, 보류(다운로드 실패 칸)는 failed_count.
+    보류 칸은 사진 단계(photo)의 실패 줄과 같은 칸이라 실패 줄을 따로 만들지 않는다."""
+    applied, held = int(journal.get("applied_count") or 0), int(journal.get("failed_count") or 0)
+    at = journal.get("processed_at") or ops_log.now()
+    partial = journal.get("processing_status") != "APPLIED"
+    return ops_log.stage_row(
+        env, run_id, "silver_photo", "warn" if (held or partial or journal.get("needs_review")) else "ok",
+        started_at=at, finished_at=at, input_count=applied + held, output_count=applied, failed_count=held,
+        stats={"photo_run_id": journal.get("run_id"), "journal_key": journal_key,
+               **{k: journal.get(k) for k in ("manifest_status", "processing_status", "needs_review",
+                                              "current_snapshot_id")}})
 
 
 def publish_rows(env: str, run_id: str, record: Mapping[str, Any]):
@@ -225,8 +250,13 @@ def gold_rows(env: str, run_id: str, run_inputs: Iterable[Mapping[str, Any]],
               inference: Iterable[Mapping[str, Any]], requests: Iterable[Mapping[str, Any]]):
     """gold_run_input 한 행 = 단계 하나. 처리 상태별 건수와 호출 수·비용·지연."""
     by_run: dict[str, Counter] = defaultdict(Counter)
+    last: dict[str, Any] = {}
     for row in inference:
-        by_run[row.get("gold_run_id")][row.get("status") or "UNKNOWN"] += 1
+        gid = row.get("gold_run_id")
+        by_run[gid][row.get("status") or "UNKNOWN"] += 1
+        at = row.get("gold_updated_at")
+        if at is not None and (gid not in last or at > last[gid]):
+            last[gid] = at
     calls: dict[str, dict[str, Any]] = defaultdict(lambda: {"calls": 0, "errors": 0, "cost_usd": 0.0, "latency": [],
                                                               "models": Counter()})
     for row in requests:
@@ -249,12 +279,79 @@ def gold_rows(env: str, run_id: str, run_inputs: Iterable[Mapping[str, Any]],
                           "latency_p50_ms": lat[len(lat) // 2] if lat else None,
                           "latency_p95_ms": lat[min(len(lat) - 1, int(len(lat) * 0.95))] if lat else None,
                           "models": dict(c["models"])})
-        started = ri.get("started_at")
         stages.append(ops_log.stage_row(
             env, run_id, f"gold_{task}", "warn" if failed else "ok",
-            started_at=started.isoformat() if hasattr(started, "isoformat") else (started or ops_log.now()),
+            started_at=_iso(ri.get("started_at")) or ops_log.now(), finished_at=_iso(last.get(gid)),
             publish_id=ri.get("publish_id"), gold_run_id=gid, input_count=sum(counts.values()),
             output_count=counts.get("OK", 0), failed_count=failed, stats=stats))
+    return stages
+
+
+TAG_TASKS = ("photo_trait", "photo_breed", "photo_cat_trait", "text_personality", "text_health")
+FAILED_STATUSES = ("FAILED", "BAD_IMAGE", "READ_ERROR", "SHA_MISMATCH")
+
+
+def _iso(v: Any) -> str | None:
+    return v.isoformat() if hasattr(v, "isoformat") else v
+
+
+def tag_rows(env: str, run_id: str, publish_id: str, inference: Iterable[Mapping[str, Any]],
+             requests: Iterable[Mapping[str, Any]]):
+    """발행 시각 창 안의 태깅 기록 → gold_<작업> 단계 줄 (작업 하나 = 줄 하나, 그 창에 돈 태깅 실행을 합친다).
+    input = 그 창에 처리 기록이 남은 대상, output = 실패가 아닌 것(OK 와 NO_RESULT·NO_TEXT·NO_PHOTO 같은 '태그 없음'
+    판정), failed = 실패 상태. 시작·끝은 요청·처리 기록의 처음·마지막 시각.
+    요청 기록의 task 가 작업 이름이 아니면(글 태깅은 한 요청으로 성격·건강을 같이 묻고 task=text_jev) gold_run_id 가 같은
+    작업들에 같이 붙이고 stats.shared_request_tasks 에 적는다(비용이 작업마다 겹쳐 보임)."""
+    by_task: dict[str, dict[str, Any]] = defaultdict(lambda: {"status": Counter(), "runs": set(), "versions": set(),
+                                                               "first": None, "last": None, "calls": 0, "errors": 0,
+                                                               "cost_usd": 0.0, "latency": []})
+
+    def span(t, at):
+        if at is not None:
+            t["first"] = at if t["first"] is None or at < t["first"] else t["first"]
+            t["last"] = at if t["last"] is None or at > t["last"] else t["last"]
+
+    tasks_of_run: dict[str, set[str]] = defaultdict(set)
+    for row in inference:
+        if row.get("task") not in TAG_TASKS:
+            continue
+        t = by_task[row.get("task")]
+        t["status"][row.get("status") or "UNKNOWN"] += 1
+        t["runs"].add(row.get("gold_run_id"))
+        tasks_of_run[row.get("gold_run_id")].add(row.get("task"))
+        t["versions"].add(row.get("version"))
+        span(t, row.get("gold_updated_at"))
+    for row in requests:
+        task = row.get("task")
+        targets = [task] if task in TAG_TASKS else sorted(tasks_of_run.get(row.get("gold_run_id"), ()))
+        for name in targets:
+            t = by_task[name]
+            if task not in TAG_TASKS:
+                t.setdefault("shared", set()).add(task)
+            t["calls"] += 1
+            t["errors"] += int((row.get("status") or "OK") != "OK")
+            t["cost_usd"] += float(row.get("cost_usd") or 0)
+            if row.get("latency_ms") is not None:
+                t["latency"].append(int(row["latency_ms"]))
+            span(t, row.get("requested_at"))
+    stages = []
+    for task in sorted(by_task):
+        t = by_task[task]
+        counts, lat = t["status"], sorted(t["latency"])
+        failed = sum(counts[s] for s in FAILED_STATUSES)
+        runs = sorted(r for r in t["runs"] if r)
+        stages.append(ops_log.stage_row(
+            env, run_id, f"gold_{task}", "warn" if failed else "ok",
+            started_at=_iso(t["first"]) or ops_log.now(), finished_at=_iso(t["last"]), publish_id=publish_id,
+            gold_run_id=runs[-1] if len(runs) == 1 else None, input_count=sum(counts.values()),
+            output_count=sum(counts.values()) - failed, failed_count=failed,
+            stats={"versions": sorted(v for v in t["versions"] if v), "gold_run_ids": runs,
+                   **({"shared_request_tasks": sorted(t["shared"])} if t.get("shared") else {}),
+                   "status_counts": dict(counts), "calls": t["calls"], "call_errors": t["errors"],
+                   "cost_usd": round(t["cost_usd"], 6),
+                   "latency_p50_ms": lat[len(lat) // 2] if lat else None,
+                   "latency_p95_ms": lat[min(len(lat) - 1, int(len(lat) * 0.95))] if lat else None,
+                   "attribution": "publish_window"}))
     return stages
 
 
@@ -308,6 +405,8 @@ def collect_s3(s3, bucket: str, env: str, run_id: str, publish_prefix: str = PUB
         failures += fl
     else:
         stages.append(_skipped(env, run_id, "bronze", "manifest 없음"))
+    if manifest and stages[-1].get("finished_at") is None:
+        stages[-1]["finished_at"] = _last_modified(s3, bucket, key)  # manifest 에 끝 시각이 없어 파일 시각으로
     photo, pkey = _photo_manifest(s3, bucket, run_id)
     if photo:
         st, fl = photo_rows(env, photo, manifest_key=pkey)
@@ -326,9 +425,52 @@ def collect_s3(s3, bucket: str, env: str, run_id: str, publish_prefix: str = PUB
     else:
         stages.append(_skipped(env, run_id, "silver_notice", "Silver 건수 기록 없음"))
     record = _get_json(s3, bucket, f"{publish_prefix.rstrip('/')}/silver_{run_id}.json")
-    stages.append(publish_rows(env, run_id, record) if record and record.get("status") == "READY"
+    ready = bool(record and record.get("status") == "READY")
+    jkey = (record or {}).get("photo_journal_key") if ready else None
+    journal = _get_json(s3, bucket, jkey) if jkey else None
+    stages.append(silver_photo_rows(env, run_id, journal, journal_key=jkey) if journal
+                  else _skipped(env, run_id, "silver_photo", "발행 기록에 사진 journal 없음"))
+    stages.append(publish_rows(env, run_id, record) if ready
                   else _skipped(env, run_id, "silver_publish", "READY 발행 없음"))
     return stages, failures
+
+
+def _last_modified(s3, bucket: str, key: str) -> str | None:
+    try:
+        return _iso(s3.head_object(Bucket=bucket, Key=key)["LastModified"])
+    except Exception:  # noqa: BLE001 - 시각이 없으면 화면에 소요 시간만 안 보인다
+        return None
+
+
+def publish_window(s3, bucket: str, publish_prefix: str, run_id: str) -> tuple[str | None, str | None]:
+    """(이 발행의 published_at, 다음 READY 발행의 published_at). 이 발행이 없으면 (None, None)."""
+    prefix = f"{publish_prefix.rstrip('/')}/"
+    mine = _get_json(s3, bucket, f"{prefix}silver_{run_id}.json")
+    if not mine or mine.get("status") != "READY" or not mine.get("published_at"):
+        return None, None
+    later = []
+    for page in s3.get_paginator("list_objects_v2").paginate(Bucket=bucket, Prefix=f"{prefix}silver_"):
+        for obj in page.get("Contents", []):
+            m = re.search(r"/silver_([^/]+)\.json$", obj["Key"])
+            if m and m.group(1) > run_id:  # run_id 는 시작 시각 순
+                rec = _get_json(s3, bucket, obj["Key"])
+                if rec and rec.get("status") == "READY" and rec.get("published_at"):
+                    later.append(rec["published_at"])
+    return mine["published_at"], min(later) if later else None
+
+
+def latest_publish_run(s3, bucket: str, publish_prefix: str) -> str | None:
+    """가장 큰 publish_seq 의 READY 발행의 bronze_run_id (after_tagging 의 --run-id latest)."""
+    best = None
+    for page in s3.get_paginator("list_objects_v2").paginate(Bucket=bucket, Prefix=f"{publish_prefix.rstrip('/')}/silver_"):
+        for obj in page.get("Contents", []):
+            if not obj["Key"].endswith(".json"):
+                continue
+            rec = _get_json(s3, bucket, obj["Key"])
+            if rec and rec.get("status") == "READY" and (best is None or
+                                                          int(rec.get("publish_seq") or 0) > int(best.get("publish_seq") or 0)):
+                best = rec
+    return (best or {}).get("bronze_run_id")
 
 
 def collect_gold(catalog, gold_env, env: str, run_id: str, publish_id: str):
@@ -342,12 +484,35 @@ def collect_gold(catalog, gold_env, env: str, run_id: str, publish_id: str):
     if not ids:
         return []
     inference = catalog.load_table(gold_env.table(gc.INFERENCE_LOG_TABLE)).scan(
-        row_filter=In("gold_run_id", ids), selected_fields=("gold_run_id", "status")).to_arrow().to_pylist()
+        row_filter=In("gold_run_id", ids), selected_fields=("gold_run_id", "status", "gold_updated_at")).to_arrow().to_pylist()
     requests = catalog.load_table(gold_env.table(gc.REQUEST_LOG_TABLE)).scan(
         row_filter=In("gold_run_id", ids),
         selected_fields=("gold_run_id", "status", "cost_usd", "latency_ms", "requested_model", "response_model"),
     ).to_arrow().to_pylist()
     return gold_rows(env, run_id, run_inputs, inference, requests)
+
+
+def collect_tags(catalog, gold_env, env: str, run_id: str, publish_id: str, since: str, until: str | None):
+    """[since, until) 에 남은 태깅 작업의 처리·요청 기록 (publish_window)."""
+    from pyiceberg.expressions import And, GreaterThanOrEqual, In, LessThan
+
+    from rebom.common import gold_catalog as gc
+
+    def window(col):
+        f = GreaterThanOrEqual(col, since)
+        return And(f, LessThan(col, until)) if until else f
+
+    inference = catalog.load_table(gold_env.table(gc.INFERENCE_LOG_TABLE)).scan(
+        row_filter=And(In("task", TAG_TASKS), window("gold_updated_at")),
+        selected_fields=("task", "version", "status", "gold_run_id", "gold_updated_at")).to_arrow().to_pylist()
+    runs = sorted({r["gold_run_id"] for r in inference if r.get("gold_run_id")})
+    if not runs:
+        return []
+    # 요청 기록은 작업 이름이 아닐 수 있어(text_jev) 태깅 실행 id 로 고른다
+    requests = catalog.load_table(gold_env.table(gc.REQUEST_LOG_TABLE)).scan(
+        row_filter=And(In("gold_run_id", runs), window("requested_at")),
+        selected_fields=("task", "status", "cost_usd", "latency_ms", "requested_at", "gold_run_id")).to_arrow().to_pylist()
+    return tag_rows(env, run_id, publish_id, inference, requests)
 
 
 def observed_tables(env: str, gold_env) -> list[tuple[str, str, str]]:
@@ -396,12 +561,14 @@ def s3_client(profile: str | None = None):
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--run-id", required=True, help="Bronze 수집 실행 id")
+    ap.add_argument("--run-id", required=True, help="Bronze 수집 실행 id. latest = 가장 큰 순번 READY 발행의 실행")
     ap.add_argument("--env", default="test", choices=ops_log.ENVS, help="Silver 환경 (기록의 env)")
     ap.add_argument("--gold-env", default="test", choices=("test", "prod"))
     ap.add_argument("--bucket", default=DATA_BUCKET)
     ap.add_argument("--publish-prefix", default=PUBLISH_PREFIX)
     ap.add_argument("--skip-gold", action="store_true")
+    ap.add_argument("--gold-only", action="store_true",
+                    help="Gold 단계(gold_<작업>)만 모은다. after_tagging 끝에서 글 임베딩·태깅을 덧붙일 때")
     ap.add_argument("--skip-schema", action="store_true")
     ap.add_argument("--dry-run", action="store_true", help="RDS 에 쓰지 않고 모은 줄만 출력")
     ap.add_argument("--profile", default=None, help="AWS 프로필 (PC). 파드는 노드 역할")
@@ -409,6 +576,13 @@ def main(argv: list[str] | None = None) -> int:
     args = ap.parse_args(argv)
 
     s3 = s3_client(args.profile)
+    if args.run_id == "latest":
+        args.run_id = latest_publish_run(s3, args.bucket, args.publish_prefix)
+        if not args.run_id:
+            print(json.dumps({"run_id": "latest", "skipped": "READY 발행 없음"}, ensure_ascii=False))
+            return 0
+    if args.gold_only:
+        args.skip_gold, args.skip_schema = False, True
     if not RUN_ID.fullmatch(args.run_id or ""):
         # 수집이 중단(aborted)·실패하면 XCom 이 없어 "None" 이 온다. 그날 manifest 가 있으면(중단) 그 실행을 기록하고,
         # 없으면(수집이 manifest 도 못 쓰고 실패) 쓸 것이 없다. 화면은 그날 bronze 줄이 없으면 "실행 안 됨"으로 본다.
@@ -419,7 +593,8 @@ def main(argv: list[str] | None = None) -> int:
                              ensure_ascii=False))
             return 0
         args.run_id, args.skip_gold, args.skip_schema = found, True, True
-    stages, failures = collect_s3(s3, args.bucket, args.env, args.run_id, args.publish_prefix)
+    stages, failures = ([], []) if args.gold_only else collect_s3(s3, args.bucket, args.env, args.run_id,
+                                                                    args.publish_prefix)
     schemas, notes = [], []
     if not (args.skip_gold and args.skip_schema):
         try:
@@ -428,7 +603,11 @@ def main(argv: list[str] | None = None) -> int:
 
             catalog, gold_env = get_aws_catalog(profile=args.profile), get_gold_environment(args.gold_env)
             if not args.skip_gold:
-                stages += collect_gold(catalog, gold_env, args.env, args.run_id, f"silver_{args.run_id}")
+                publish_id = f"silver_{args.run_id}"
+                stages += collect_gold(catalog, gold_env, args.env, args.run_id, publish_id)
+                since, until = publish_window(s3, args.bucket, args.publish_prefix, args.run_id)
+                if since:
+                    stages += collect_tags(catalog, gold_env, args.env, args.run_id, publish_id, since, until)
             if not args.skip_schema:
                 schemas = collect_schemas(catalog, args.env, args.run_id, observed_tables(args.env, gold_env))
         except Exception as exc:  # noqa: BLE001 - Gold·스키마를 못 읽어도 S3 쪽 기록은 쓴다

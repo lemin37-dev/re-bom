@@ -337,3 +337,12 @@ def test_wikidata_uses_only_fci_or_kennel_club_referenced_statements():
 
 def test_fixed_texts_do_not_name_dog_api():
     assert "Dog API" not in api.FIXED["breed_unknown"] and "FCI" not in api.FIXED["breed_unknown"]  # 고양이에도 쓰는 문구
+
+
+def test_missing_field_evidence_only_when_that_field_is_asked():
+    """품종을 통째로 물으면 '공개 자료에 없음' 칸(수명)을 근거로 넣지 않는다(12-08)."""
+    assert "breedinfo.life_span" not in breed_info.breed_evidence("말티즈", message="말티즈에 대해 알려줘")
+    assert breed_info.MISSING in breed_info.breed_evidence("말티즈", message="말티즈 수명은?")["breedinfo.life_span"][0]
+    assert "breedinfo.life_span" in breed_info.breed_evidence("말티즈")  # 말을 모르면 그대로
+    assert breed_info.asks_field("비숑 몇 kg까지 커?", "weight") and breed_info.asks_field("비숑 성격은?", "temperament")
+    assert not breed_info.asks_field("페르시안에 대해 알려줘", "life_span")

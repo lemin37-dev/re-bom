@@ -5,6 +5,7 @@ import ast
 import io
 import json
 import re
+import sys
 from pathlib import Path
 
 import pytest
@@ -149,9 +150,11 @@ def test_notice_stats_counts_without_values():
             {"event_type": "INITIAL", "previous_state_raw": None, "process_state_raw": "보호중"},
         ],
         "actual_closed_ids": ["2"], "inferred_closed_ids": [], "lookup_deferred_ids": [], "event_conflicts": [],
+        "total_input": 5, "unique_count": 4, "unchanged_count": 1,
     }
     s = ops_stats.build_notice_stats(prepared, [{"desertion_no": "2"}, {"desertion_no": "3"}])
     assert (s["insert_count"], s["update_count"]) == (1, 2)
+    assert (s["total_input"], s["unique_count"], s["unchanged_count"]) == (5, 4, 1)  # 화면의 입력 건수
     assert s["transitions"] == {"보호중 → 종료(입양)": 1}
     assert s["parse_hold"] == {"weight_parse_status": {"ambiguous": 1}, "color_parse_status": {"needs_review": 1}}
     assert "비공개 내용" not in json.dumps(s, ensure_ascii=False)
@@ -195,7 +198,7 @@ BRONZE = {
     ],
 }
 PHOTO = {"run_id": "20261127T032004-71be0d", "bronze_run_id": RUN, "status": "ok", "generated_at": "2026-11-27T03:20:04+09:00",
-         "updated_at": "2026-11-27T03:41:10+09:00", "counts": {"stored": 212, "failed": 2},
+         "updated_at": "2026-11-27T03:41:10+09:00", "counts": {"stored": 212, "failed": 2, "to_process": 214},
          "failed": [{"desertionNo": "448567202600131", "slot": 2, "status": "failed", "reason": "not_found", "attempts": 1},
                     {"desertionNo": "448567202600132", "slot": 1, "status": "gave_up", "reason": "timeout", "attempts": 3}]}
 
@@ -206,7 +209,7 @@ def test_bronze_and_photo_rows():
     assert [f["reason_code"] for f in failures] == ["count_mismatch", "dropped_row"]
     assert failures[0]["subject_key"] == "list_protect 20261120~20261127"
     stage, failures = ops_summary.photo_rows("test", PHOTO)
-    assert stage["stage"] == "photo" and stage["output_count"] == 212
+    assert (stage["stage"], stage["input_count"], stage["output_count"]) == ("photo", 214, 212)
     assert [(f["subject_key"], f["reason_code"]) for f in failures] == [
         ("448567202600131#2", "not_found"), ("448567202600132#1", "gave_up")]
     aborted, fl = ops_summary.bronze_rows("test", {**BRONZE, "status": "aborted", "partitions": [], "dropped_count": 0})
@@ -220,8 +223,24 @@ def test_silver_rows_blocking_conflicts_only():
     assert stage["status"] == "failed"
     assert [(f["subject_key"], f["blocking"]) for f in failures] == [("448567202600142", True)]
     ok, none = ops_summary.silver_notice_rows("test", RUN, {"ready": True, "insert_count": 286, "update_count": 512,
+                                                            "total_input": 19150,
                                                             "parse_hold": {"weight_parse_status": {"ambiguous": 61}}})
     assert ok["status"] == "warn" and ok["output_count"] == 798 and none == []  # 값 보류는 실패 줄이 아님
+    assert ok["input_count"] == 19150
+
+
+JOURNAL = {"run_id": "20261127T032004-71be0d", "manifest_status": "ok", "processing_status": "APPLIED",
+           "applied_count": 212, "failed_count": 2, "needs_review": True,
+           "processed_at": "2026-11-26T18:45:00+00:00", "current_snapshot_id": 7}
+
+
+def test_silver_photo_rows_from_journal():
+    st = ops_summary.silver_photo_rows("test", RUN, JOURNAL, journal_key="j")
+    assert (st["stage"], st["status"], st["input_count"], st["output_count"], st["failed_count"]) == (
+        "silver_photo", "warn", 214, 212, 2)
+    assert st["finished_at"] == JOURNAL["processed_at"] and st["stats"]["journal_key"] == "j"
+    clean = ops_summary.silver_photo_rows("test", RUN, {**JOURNAL, "failed_count": 0, "needs_review": False})
+    assert clean["status"] == "ok"
 
 
 def test_gold_rows_counts_and_cost():
@@ -236,6 +255,54 @@ def test_gold_rows_counts_and_cost():
     assert (s["stage"], s["status"], s["input_count"], s["output_count"], s["failed_count"]) == ("gold_photo_trait", "warn", 3, 2, 1)
     assert s["stats"]["calls"] == 2 and s["stats"]["call_errors"] == 1 and s["stats"]["cost_usd"] == 0.003
     assert s["stats"]["models"] == {"m → m": 1, "m → n": 1}
+    assert s["finished_at"] is None  # 처리 시각이 없으면 비움
+
+
+def test_gold_rows_finished_at_is_last_inference():
+    from datetime import datetime, timezone
+
+    t1, t2 = datetime(2026, 12, 7, 18, 25, tzinfo=timezone.utc), datetime(2026, 12, 7, 18, 27, tzinfo=timezone.utc)
+    (s,) = ops_summary.gold_rows("test", RUN, [{"gold_run_id": "g1", "task": "image_embedding", "started_at": t1}],
+                                 [{"gold_run_id": "g1", "status": "OK", "gold_updated_at": t2},
+                                  {"gold_run_id": "g1", "status": "OK", "gold_updated_at": t1}], [])
+    assert (s["started_at"], s["finished_at"]) == (t1.isoformat(), t2.isoformat())
+
+
+def test_tag_rows_group_by_task_in_publish_window():
+    from datetime import datetime, timezone
+
+    at = lambda m: datetime(2026, 12, 7, 19, m, tzinfo=timezone.utc)  # noqa: E731
+    inference = [
+        {"task": "photo_trait", "version": "photo_trait@1", "status": "OK", "gold_run_id": "r1", "gold_updated_at": at(5)},
+        {"task": "photo_trait", "version": "photo_trait@1", "status": "FAILED", "gold_run_id": "r1", "gold_updated_at": at(9)},
+        {"task": "photo_breed", "version": "photo_breed@1", "status": "OK", "gold_run_id": "r1", "gold_updated_at": at(6)},
+        {"task": "photo_breed", "version": "photo_breed@1", "status": "NO_RESULT", "gold_run_id": "r1",
+         "gold_updated_at": at(7)},
+        {"task": "text_personality", "version": "text_personality@1", "status": "NO_TEXT", "gold_run_id": "t2",
+         "gold_updated_at": at(30)},
+        {"task": "text_health", "version": "text_health@2", "status": "OK", "gold_run_id": "t1", "gold_updated_at": at(20)},
+        {"task": "text_health", "version": "text_health@2", "status": "OK", "gold_run_id": "t2", "gold_updated_at": at(30)},
+    ]
+    requests = [{"task": "photo_trait", "status": "OK", "cost_usd": 0.01, "latency_ms": 900, "requested_at": at(1)},
+                {"task": "photo_trait", "status": "ERROR", "cost_usd": None, "latency_ms": 100, "requested_at": at(8)},
+                {"task": "text_jev", "status": "OK", "cost_usd": 0.002, "latency_ms": 500, "requested_at": at(29),
+                 "gold_run_id": "t2"}]
+    rows = {r["stage"]: r for r in ops_summary.tag_rows("prod", RUN, f"silver_{RUN}", inference, requests)}
+    assert set(rows) == {"gold_photo_trait", "gold_photo_breed", "gold_text_health", "gold_text_personality"}
+    pb = rows["gold_photo_breed"]  # '닮은 품종 없음'(NO_RESULT)도 처리 끝난 것
+    assert (pb["input_count"], pb["output_count"], pb["failed_count"]) == (2, 2, 0)
+    # 글 태깅은 한 요청(text_jev)으로 두 작업을 묻는다 → 같은 실행의 작업들에 같이 붙임
+    tp = rows["gold_text_personality"]
+    assert (tp["stats"]["calls"], tp["stats"]["shared_request_tasks"]) == (1, ["text_jev"])
+    assert rows["gold_text_health"]["stats"]["calls"] == 1
+    pt = rows["gold_photo_trait"]
+    assert (pt["status"], pt["input_count"], pt["output_count"], pt["failed_count"]) == ("warn", 2, 1, 1)
+    assert (pt["started_at"], pt["finished_at"]) == (at(1).isoformat(), at(9).isoformat())  # 첫 요청 ~ 마지막 처리
+    assert (pt["gold_run_id"], pt["publish_id"], pt["stats"]["calls"], pt["stats"]["call_errors"]) == (
+        "r1", f"silver_{RUN}", 2, 1)
+    th = rows["gold_text_health"]  # 창 안에 두 번 돈 실행은 합치고, gold_run_id 는 stats 에만
+    assert (th["input_count"], th["gold_run_id"], th["stats"]["gold_run_ids"]) == (2, None, ["t1", "t2"])
+    assert th["started_at"] == at(20).isoformat()
 
 
 class FakeS3:
@@ -265,8 +332,70 @@ def test_collect_s3_marks_missing_stages_skipped():
     })
     stages, failures = ops_summary.collect_s3(s3, "b", "test", RUN)
     assert [(s["stage"], s["status"]) for s in stages] == [
-        ("bronze", "warn"), ("photo", "warn"), ("silver_notice", "skipped"), ("silver_publish", "skipped")]
+        ("bronze", "warn"), ("photo", "warn"), ("silver_notice", "skipped"), ("silver_photo", "skipped"),
+        ("silver_publish", "skipped")]
     assert len(failures) == 4
+
+
+PUBLISH = {"bronze_run_id": RUN, "publish_id": f"silver_{RUN}", "publish_seq": 3, "status": "READY",
+           "published_at": "2026-11-26T18:30:00+00:00", "photo_journal_key": "journals/photo/p.json"}
+
+
+def test_collect_s3_reads_silver_photo_journal_from_publish():
+    s3 = FakeS3({f"pub/silver_{RUN}.json": PUBLISH, "journals/photo/p.json": JOURNAL})
+    stages, _ = ops_summary.collect_s3(s3, "b", "test", RUN, publish_prefix="pub")
+    by = {s["stage"]: s for s in stages}
+    assert (by["silver_photo"]["status"], by["silver_photo"]["output_count"]) == ("warn", 212)
+    assert by["silver_publish"]["status"] == "ok"
+
+
+def test_collect_s3_bronze_finished_at_from_file_time():
+    from datetime import datetime, timezone
+
+    key = f"bronze/rescue/raw/dt=2026-11-27/run_id={RUN}/manifest.json"
+    s3 = FakeS3({key: BRONZE})
+    s3.head_object = lambda Bucket, Key: {"LastModified": datetime(2026, 11, 26, 18, 1, 30, tzinfo=timezone.utc)}
+    stages, _ = ops_summary.collect_s3(s3, "b", "test", RUN)
+    assert stages[0]["finished_at"] == "2026-11-26T18:01:30+00:00"
+
+
+def test_publish_window_and_latest():
+    later = "20261128T030011-aaaaaa"
+    s3 = FakeS3({f"pub/silver_{RUN}.json": PUBLISH,
+                 f"pub/silver_{later}.json": {**PUBLISH, "bronze_run_id": later, "publish_seq": 4,
+                                               "published_at": "2026-11-27T18:30:00+00:00"},
+                 "pub/silver_20261129T030011-bbbbbb.json": {"status": "FAILED", "publish_seq": 5}})
+    assert ops_summary.publish_window(s3, "b", "pub", RUN) == ("2026-11-26T18:30:00+00:00", "2026-11-27T18:30:00+00:00")
+    assert ops_summary.publish_window(s3, "b", "pub", later) == ("2026-11-27T18:30:00+00:00", None)
+    assert ops_summary.publish_window(s3, "b", "pub", "20261101T030011-cccccc") == (None, None)
+    assert ops_summary.latest_publish_run(s3, "b", "pub") == later  # READY 중 가장 큰 순번
+
+
+def test_main_latest_gold_only(capsys, monkeypatch):
+    """after_tagging 끝: 가장 큰 순번 발행의 Gold 단계만 (S3 단계·스키마는 다시 쓰지 않음)."""
+    monkeypatch.setattr(ops_summary, "s3_client", lambda profile=None: FakeS3({}))
+    assert ops_summary.main(["--run-id", "latest", "--gold-only"]) == 0
+    assert "READY 발행 없음" in capsys.readouterr().out
+
+    seen = {}
+    monkeypatch.setattr(ops_summary, "s3_client", lambda profile=None: FakeS3({f"pub/silver_{RUN}.json": PUBLISH}))
+    monkeypatch.setattr(ops_summary, "collect_s3", lambda *a, **k: pytest.fail("gold-only 는 S3 단계를 모으지 않는다"))
+    monkeypatch.setattr(ops_summary, "collect_schemas", lambda *a, **k: pytest.fail("스키마도 읽지 않는다"))
+    monkeypatch.setattr(ops_summary, "collect_gold", lambda c, g, env, run, pub: seen.setdefault("gold", (run, pub)) and [])
+    monkeypatch.setattr(ops_summary, "collect_tags",
+                        lambda c, g, env, run, pub, since, until: seen.setdefault("tags", (since, until)) and [])
+    import types
+
+    import rebom.common.gold_catalog as gc
+    monkeypatch.setattr(gc, "get_gold_environment", lambda name: object())
+    # aws_catalog 는 boto3·pyiceberg 를 바로 import 한다. CI(기본 의존성)에는 없으니 가짜 모듈로 바꿔 끼운다.
+    fake_ac = types.ModuleType("rebom.storage.silver.aws_catalog")
+    fake_ac.get_aws_catalog = lambda profile=None: object()
+    monkeypatch.setitem(sys.modules, "rebom.storage.silver.aws_catalog", fake_ac)
+    assert ops_summary.main(["--run-id", "latest", "--gold-only", "--publish-prefix", "pub", "--dry-run"]) == 0
+    out = json.loads(capsys.readouterr().out)
+    assert out["run_id"] == RUN and out["notes"] == []
+    assert seen == {"gold": (RUN, f"silver_{RUN}"), "tags": (PUBLISH["published_at"], None)}
 
 
 def test_main_without_run_id_and_manifest_is_quiet(capsys, monkeypatch):
@@ -350,6 +479,49 @@ def test_sync_ops_rows():
     assert fail["reason_code"] == "config_hash_mismatch" and fail["blocking"] is True
     dry = sync_cli.build_parser().parse_args(["tag", "--dry-run", "--publish-id", f"silver_{RUN}"])
     assert sync_cli.ops_rows(dry, AT, result={}) == ([], [])
+
+
+def test_sync_ops_rows_finds_run_from_ref_without_publish_id():
+    """after_tagging 은 --publish-id 없이 돈다. 읽은 발행(Runner.ref)으로 키를 찾아야 rds_tag·rds_text_vector 가 남는다."""
+    sync_cli = pytest.importorskip("rebom.serving.sync.cli")
+
+    ref = {"silver_run_id": RUN, "publish_id": f"silver_{RUN}"}
+    for route, result in (("tag", {"publish_seq": 16, "gold_rows": 900, "tag": {"upserts": 10, "deletes": 2}}),
+                          ("text_vector", {"publish_seq": 16, "gold_rows": 800,
+                                           "text_vector": {"upserts": 5, "deletes": 0, "unchanged": 795}})):
+        args = sync_cli.build_parser().parse_args([route])
+        assert sync_cli.ops_rows(args, AT, result=result) == ([], [])  # 예전 동작: 키를 몰라 쓰지 않음
+        (stage,), _ = sync_cli.ops_rows(args, AT, result=result, ref=ref)
+        assert (stage["stage"], stage["bronze_run_id"], stage["publish_id"]) == (f"rds_{route}", RUN, f"silver_{RUN}")
+    # 결과 없이 실패해도 기록한다
+    args = sync_cli.build_parser().parse_args(["tag"])
+    (stage,), (fail,) = sync_cli.ops_rows(args, AT, exc=RuntimeError("photo_vector 를 먼저"), ref=ref)
+    assert (stage["status"], stage["input_count"], fail["reason_code"]) == ("failed", None, "sync_error")
+    # 활성 버전이 없어 건너뛴 text_vector 는 skipped
+    args = sync_cli.build_parser().parse_args(["text_vector"])
+    (stage,), _ = sync_cli.ops_rows(args, AT, result={"route": "text_vector", "skipped": "없음"}, ref=ref)
+    assert (stage["status"], stage["output_count"]) == ("skipped", None)
+
+
+def test_sync_ops_rows_fill_counts():
+    """화면의 '입력 → 출력' 칸. 예전에는 stats 에만 있고 input_count·output_count 가 비어 '—' 로 보였다."""
+    sync_cli = pytest.importorskip("rebom.serving.sync.cli")
+
+    notice = {"silver_run_id": RUN, "silver_rows": 25189,
+              "notice": {"upserts": 21296, "unchanged": 0, "closed_now": 442}}
+    args = sync_cli.build_parser().parse_args(["notice_status"])
+    (stage,), _ = sync_cli.ops_rows(args, AT, result=notice)
+    assert (stage["input_count"], stage["output_count"]) == (25189, 21296)
+
+    photo = {"publish_id": f"silver_{RUN}", "publish_seq": 16, "silver_photos": 48733,
+             "photo": {"upserts": 637, "deletes": 3, "unchanged": 44098, "no_notice": 3995},
+             "image_vector": {"version": "image_embedding@1", "gold_vectors": 558, "upserts": 637, "deletes": 1}}
+    args = sync_cli.build_parser().parse_args(["photo_vector"])
+    (stage,), _ = sync_cli.ops_rows(args, AT, result=photo)
+    assert (stage["input_count"], stage["output_count"]) == (48733, 640 + 638)
+    # 활성 image_embedding 이 없으면 image_vector 는 안내 문장 → 사진 칸만 센다
+    (stage,), _ = sync_cli.ops_rows(args, AT, result={**photo, "image_vector": "건너뜀"})
+    assert stage["output_count"] == 640
 
 
 def test_sync_silver_env_sets_paths_and_ops_env(monkeypatch):

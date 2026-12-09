@@ -26,7 +26,7 @@ export function ChatReplyView({ reply, latest, disabled, onOpen, onSuggest }: {
   return <div className="chat-bot">
     <div className="chat-answer">
       {reply.sentences.map((s, i) => <p className="chat-sentence" key={i}>
-        {s.evidence.length > 0 && <span className={`chat-label ${LABEL_CLASS[s.label]}`}>{s.label}</span>}{s.text}
+        {s.evidence.length > 0 && <span className={`chat-label ${LABEL_CLASS[s.label]}`}>{s.topic ?? s.label}</span>}{s.text}
       </p>)}
       {(reply.references?.length ?? 0) > 0 && <p className="chat-references">
         <span>출처</span>

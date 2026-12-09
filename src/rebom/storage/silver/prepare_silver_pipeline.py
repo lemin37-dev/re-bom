@@ -73,5 +73,9 @@ def prepare_silver_pipeline(
         "inferred_closed_ids": notice["inferred_closed_ids"],
         "lookup_deferred_ids": verified["lookup_deferred_ids"],
         "event_conflicts": verified["event_conflicts"],
+        # 운영 기록(ops_stats) 입력 건수: Bronze 공고 행, 공고번호 기준 고유 수, 내용이 그대로인 공고
+        "total_input": prepared["total_input"],
+        "unique_count": prepared["unique_count"],
+        "unchanged_count": prepared["unchanged_count"],
         "iceberg_write": False,
     }

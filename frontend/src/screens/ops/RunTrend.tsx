@@ -49,7 +49,10 @@ export function RunTrend({ env, onUnauthorized }: { env: OpsEnv; onUnauthorized:
                     const st = r.stages[s]
                     return (
                       <td key={s} className={st ? `ops-cell ops-cell-${st.status}` : 'ops-cell'}>
-                        {st ? <><span className="ops-sr">{STATUS_LABELS[st.status] ?? st.status} </span>{fmtNum(st.outputCount)}{(st.failedCount ?? 0) > 0 && <em> ✕{fmtNum(st.failedCount)}</em>}</> : '—'}
+                        {st ? <>{st.outputCount === null
+                          ? <span className="ops-small">{STATUS_LABELS[st.status] ?? st.status}</span>
+                          : <><span className="ops-sr">{STATUS_LABELS[st.status] ?? st.status} </span>{fmtNum(st.outputCount)}</>}
+                          {(st.failedCount ?? 0) > 0 && <em> ✕{fmtNum(st.failedCount)}</em>}</> : '—'}
                       </td>
                     )
                   })}
@@ -59,7 +62,7 @@ export function RunTrend({ env, onUnauthorized }: { env: OpsEnv; onUnauthorized:
           </table>
         </div>
       )}
-      <p className="ops-foot">칸 색: 초록 정상 · 노랑 주의 · 빨강 실패 · 회색 건너뜀. 숫자 = 그 단계가 내보낸 건수, ✕ = 실패 수.</p>
+      <p className="ops-foot">칸 색: 초록 정상 · 노랑 주의 · 빨강 실패 · 회색 건너뜀. 숫자 = 그 단계가 내보낸 건수(건수가 없는 단계는 상태 글자), ✕ = 실패 수, — = 그 실행에 기록 없음.</p>
     </section>
   )
 }
