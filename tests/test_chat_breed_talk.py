@@ -11,7 +11,7 @@ from tests.test_chat_api import AnswerFake, RouteFake, app, body, route_answer, 
 
 def test_aspect_of_reads_what_was_asked():
     assert breed_talk.aspect_of("말티즈 알려줘") == "overview"
-    assert breed_talk.aspect_of("말티즈 알아두면 좋은 점 알려 주세요") == "tips"
+    assert breed_talk.aspect_of("말티즈 알아두면 좋은 점 알려 주세요") == "tips"  # 예전 카드 말도 특징으로
     assert breed_talk.aspect_of("말티즈 성격은 어때요?") == "personality"
     assert breed_talk.aspect_of("야근이 잦은데 말티즈 혼자 잘 지낼까?") == "alone"
     assert breed_talk.aspect_of("고양이를 키우는데 시츄 괜찮을까?") == "animals"
@@ -42,19 +42,23 @@ def test_trend_data_follows_the_rule_and_has_no_akc():
 def test_trend_evidence_says_direction_with_us_note():
     ev = breed_talk.trend_evidence("잭 러셀 테리어", ("cat",))
     value, label, source, url, note = ev["breedinfo.trend_cat"]
-    assert "고양이에게 공격적으로 행동함" in value and "많은 편" in value and value.endswith("(출처 Darwin's Ark 설문)")
+    assert "고양이에게 공격적으로 행동함" in value and "많은 편" in value and "(출처 Darwin's Ark 설문)" in value
+    # 경향만 말하지 않고 '그래서' 무엇을 확인하면 되는지(Re:봄 안내)를 함께 준다(12-09)
+    assert "그래서(Re:봄 안내): 고양이와 함께 산다면" in value
     assert label == "품종 자료" and source == "Darwin's Ark 설문" and "미국" in note
     assert topic_of(["breedinfo.trend_cat"]) == "생활 경향"
     assert breed_talk.trend_evidence("진도견", ("cat", "alone_whine")) == {}  # 자료 없는 품종은 말하지 않는다
 
 
-def test_overview_gets_only_size_and_looks_and_ends_with_ask_more(app):  # noqa: F811
+def test_overview_gets_breed_info_and_size_and_ends_with_ask_more(app):  # noqa: F811
     answer = AnswerFake(cite="breedinfo.weight")
     out = wire(app, RouteFake(route_answer(intent="breed", about_breeds=["말티즈"])), answer).post(
-        "/chat", json=body(uuid.uuid4(), "말티즈 알려줘")).json()
+        "/chat", json=body(uuid.uuid4(), "말티즈에 대해 알려줘")).json()
     ev = answer.evidence()
-    assert "breedinfo.weight" in ev and "breedinfo.coat" in ev
-    assert not {"breedinfo.history", "breedinfo.origin", "breedinfo.fci_group", "breedinfo.temperament"} & set(ev)
+    assert {"breedinfo.fci_group", "breedinfo.fci_standard", "breedinfo.weight", "breedinfo.height"} <= set(ev)
+    assert "breedinfo.notice_weight" not in ev  # 대표 몸무게가 있으면 공고 몸무게는 뺀다
+    assert not {"breedinfo.history", "breedinfo.origin", "breedinfo.coat", "breedinfo.appearance",
+                "breedinfo.temperament"} & set(ev)
     assert out["sentences"][-1]["text"] == api.ASK_MORE and out["sentences"][-1]["evidence"] == []
     assert "물은 것: 품종 개요" in answer.requests[0].prompt
 
@@ -90,19 +94,20 @@ def test_topic_cards_skip_what_was_already_asked(app):  # noqa: F811
 
 
 def test_no_topic_card_without_evidence():
-    # 스피츠: 성격·돌봄 칸도 생활 경향도 없다 → '알아두면 좋은 점'·'성격' 카드를 내지 않는다
+    # 스피츠: 특징·성격 칸이 없다 → '품종 특징'·'성격' 카드를 내지 않는다
     assert api.available_topics("스피츠") == ("guide", "history")
     # 그래서 스피츠 개요 뒤에는 보호소 질문 카드로 잇는다
     assert api.available_topics("말티즈")[:2] == ("tips", "personality")
 
 
 def test_said_breed_evidence_is_not_given_again(app):  # noqa: F811
-    answer = AnswerFake(cite="breedinfo.care")
-    client = wire(app, RouteFake(route_answer(intent="breed", about_breeds=["말티즈"])), answer)
+    # 다른 것을 물으면(고양이 → 손님) 앞에서 말한 생활 경향은 다시 주지 않는다
+    answer = AnswerFake(cite="breedinfo.trend_cat")
+    client = wire(app, RouteFake(route_answer(intent="breed", about_breeds=["잭 러셀 테리어"])), answer)
     sid = uuid.uuid4()
-    client.post("/chat", json=body(sid, "말티즈 알아두면 좋은 점 알려 주세요"))
-    client.post("/chat", json=body(sid, "말티즈 관리할 때 주의할 점은?"))
-    assert "breedinfo.care" in answer.evidence(0) and "breedinfo.care" not in answer.evidence(1)
+    client.post("/chat", json=body(sid, "고양이를 키우는데 잭 러셀 테리어 괜찮을까?"))
+    client.post("/chat", json=body(sid, "손님이 자주 오는데 잭 러셀 테리어는?"))
+    assert "breedinfo.trend_cat" in answer.evidence(0) and "breedinfo.trend_cat" not in answer.evidence(1)
 
 
 def test_overview_has_no_scope_and_gap_breed_offers_guide_card(app):  # noqa: F811
@@ -130,12 +135,15 @@ def test_animals_aspect_and_profile_noted(app):  # noqa: F811
 
 
 def test_repeated_evidence_sends_what_was_said_and_drops_spent_topic_card(app):  # noqa: F811
-    answer = AnswerFake(cite="breedinfo.temperament")
-    client = wire(app, RouteFake(route_answer(intent="breed", about_breeds=["말티즈"])), answer)
+    # 진도견 성격 근거는 국가유산청 설명 하나. '추가 정보'에서 말했으면 성격 카드를 내지 않고,
+    # 그래도 성격을 물으면 같은 근거를 앞 문장과 함께 넘긴다(되풀이하지 않게)
+    answer = AnswerFake(cite="breedinfo.heritage_temperament")
+    client = wire(app, RouteFake(route_answer(intent="breed", about_breeds=["진도견"])), answer)
     sid = uuid.uuid4()
-    first = client.post("/chat", json=body(sid, "말티즈 알아두면 좋은 점 알려 주세요")).json()
-    assert "breed.ask.personality.말티즈" not in [s["id"] for s in first["suggestions"]]  # 성격 근거를 이미 다 말함
-    client.post("/chat", json=body(sid, "말티즈 성격은 어때요?"))
+    client.post("/chat", json=body(sid, "진도견 추가 정보 알려줘"))
+    out = client.post("/chat", json=body(sid, "진도견 알려줘")).json()
+    assert "breed.ask.personality.진도견" not in [s["id"] for s in out["suggestions"]]
+    client.post("/chat", json=body(sid, "진도견 성격은 어때요?"))
     assert "앞 답에서 이미 한 말: 근거 있는 문장이에요." in answer.requests[-1].prompt
 
 
@@ -143,3 +151,57 @@ def test_evidence_id_in_sentence_text_is_removed():
     from rebom.serving.chat.answer import drop_ids
     assert drop_ids("확인하기 어려워요 (breedinfo.other 근거 기준으로 자료에 없어요). 보호소에") == "확인하기 어려워요. 보호소에"
     assert drop_ids("작은 개예요 (출처 Wikidata).") == "작은 개예요 (출처 Wikidata)."
+
+
+def test_same_question_again_is_answered_again(app):  # noqa: F811
+    # 같은 것을 다시 물으면(새로고침 전 질문을 다시 함) 이미 말한 근거도 다시 준다(12-09 dev 확인)
+    answer = AnswerFake(cite="breedinfo.trend_cat")
+    client = wire(app, RouteFake(route_answer(intent="breed", about_breeds=["잭 러셀 테리어"])), answer)
+    sid = uuid.uuid4()
+    for _ in range(2):
+        client.post("/chat", json=body(sid, "고양이를 키우는데 잭 러셀 테리어 괜찮을까?"))
+    assert "breedinfo.trend_cat" in answer.evidence(1)
+    assert "앞 답에서 이미 한 말" not in answer.requests[1].prompt
+
+
+
+def test_features_more_and_breed_info_questions_are_told_apart():
+    assert breed_talk.aspect_of("말티즈의 특징에 대해 알려줘") == "tips"
+    assert breed_talk.aspect_of("스피츠에 대한 특징들을 설명해줘") == "tips"
+    assert breed_talk.aspect_of("말티즈에 대해 추가적인 정보들을 알려줘") == "more"
+    assert breed_talk.aspect_of("말티즈 성격이나 특징 알려줘") == "more"
+    assert breed_talk.aspect_of("말티즈에 대해 알려줘") == "overview"
+    assert breed_talk.aspect_of("말티즈 성향은?") == "personality"
+
+
+def test_feature_question_gets_looks_coat_care_not_size(app):  # noqa: F811
+    answer = AnswerFake(cite="breedinfo.coat")
+    wire(app, RouteFake(route_answer(intent="breed", about_breeds=["말티즈"])), answer).post(
+        "/chat", json=body(uuid.uuid4(), "말티즈의 특징에 대해 알려줘"))
+    ev = answer.evidence()
+    assert {"breedinfo.appearance", "breedinfo.coat", "breedinfo.care"} <= set(ev)
+    assert not {"breedinfo.weight", "breedinfo.height", "breedinfo.temperament"} & set(ev)
+    assert not any(k.startswith("breedinfo.trend_") for k in ev)  # 생활 경향은 생활 궁합 질문에서만
+
+
+def test_feature_question_without_data_gets_other_and_shelter_questions(app):  # noqa: F811
+    answer = AnswerFake(cite="breedinfo.other")
+    wire(app, RouteFake(route_answer(intent="breed", about_breeds=["스피츠"])), answer).post(
+        "/chat", json=body(uuid.uuid4(), "스피츠에 대한 특징들을 설명해줘"))
+    ev = answer.evidence()
+    assert "breedinfo.other" in ev and "breedinfo.guide_questions" in ev
+
+
+def test_shelter_questions_are_two_and_fit_what_was_asked():
+    assert breed_talk.guide_questions("tips") == ("짖거나 하울링이 있어 아파트에서 지내기 어렵지는 않나요?",
+                                                  "털갈이가 심하거나 털 손질을 자주 해야 하나요?")
+    assert breed_talk.guide_questions("personality") == ("하루 산책량이나 활동량은 어떤가요?", "사람을 좋아하고 잘 따르나요?")
+    assert breed_talk.guide_questions("guide", ("고양이와 함께 삶",))[0] == "다른 개·고양이와 같은 공간에서 지낸 적이 있나요?"
+    assert all(len(breed_talk.guide_questions(a)) == 2 for a in (*breed_talk.LIFESTYLE, "guide", None))
+
+
+def test_fci_references_are_one(app):  # noqa: F811
+    answer = AnswerFake(cite="breedinfo.fci_standard")
+    out = wire(app, RouteFake(route_answer(intent="breed", about_breeds=["말티즈"])), answer).post(
+        "/chat", json=body(uuid.uuid4(), "말티즈 FCI 분류 알려줘")).json()
+    assert [r["label"] for r in out["references"]] == ["FCI"] and out["references"][0]["url"].endswith(".pdf")

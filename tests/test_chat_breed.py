@@ -116,7 +116,7 @@ def test_breed_question_by_name_returns_sources(app):  # noqa: F811
     assert ev["breedinfo.temperament"].endswith("(출처 국립축산과학원)")
     assert "breedinfo.scope" in ev and "breedinfo.resembled" not in ev
     assert out["sentences"][0]["label"] == "품종 자료"
-    assert out["references"] == [{"label": "FCI 65 MALTESE", "url": breed_info.table()["breeds"]["말티즈"]["fields"]
+    assert out["references"] == [{"label": "FCI", "url": breed_info.table()["breeds"]["말티즈"]["fields"]
                                   ["fci_standard"]["url"]}]
 
 
