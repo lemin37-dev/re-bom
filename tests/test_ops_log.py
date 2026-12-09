@@ -5,6 +5,7 @@ import ast
 import io
 import json
 import re
+import sys
 from pathlib import Path
 
 import pytest
@@ -383,10 +384,14 @@ def test_main_latest_gold_only(capsys, monkeypatch):
     monkeypatch.setattr(ops_summary, "collect_gold", lambda c, g, env, run, pub: seen.setdefault("gold", (run, pub)) and [])
     monkeypatch.setattr(ops_summary, "collect_tags",
                         lambda c, g, env, run, pub, since, until: seen.setdefault("tags", (since, until)) and [])
+    import types
+
     import rebom.common.gold_catalog as gc
-    import rebom.storage.silver.aws_catalog as ac
     monkeypatch.setattr(gc, "get_gold_environment", lambda name: object())
-    monkeypatch.setattr(ac, "get_aws_catalog", lambda profile=None: object())
+    # aws_catalog 는 boto3·pyiceberg 를 바로 import 한다. CI(기본 의존성)에는 없으니 가짜 모듈로 바꿔 끼운다.
+    fake_ac = types.ModuleType("rebom.storage.silver.aws_catalog")
+    fake_ac.get_aws_catalog = lambda profile=None: object()
+    monkeypatch.setitem(sys.modules, "rebom.storage.silver.aws_catalog", fake_ac)
     assert ops_summary.main(["--run-id", "latest", "--gold-only", "--publish-prefix", "pub", "--dry-run"]) == 0
     out = json.loads(capsys.readouterr().out)
     assert out["run_id"] == RUN and out["notes"] == []
