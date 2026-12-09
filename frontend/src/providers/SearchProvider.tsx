@@ -77,6 +77,10 @@ type SearchState = {
   resetFilters: () => void
   /** 로고를 눌렀을 때: 새로고침(F5)과 같이 탭·문장·사진·조건·태그·정렬·보기를 모두 처음으로(12-08) */
   resetAll: () => void
+  /** 검색창 전체 초기화(12-09): 지금 탭은 그대로, 문장·사진·조건·태그와 목록을 처음으로. 정렬·보기 방식은 유지 */
+  resetSearch: () => void
+  /** 검색창에 입력했거나 목록에 반영된 것이 하나라도 있는지 (전체 초기화 버튼 표시용) */
+  searchDirty: boolean
   /** 특정 보호센터의 아이들만 보기 */
   focusCenter: (center: CenterFilter) => void
   /** 보호센터 조건 해제 (조건·검색 상태도 처음으로) */
@@ -233,17 +237,22 @@ export function SearchProvider({ children }: { children: ReactNode }) {
   }
 
   /** 강아지·고양이를 바꾸면 문장·사진·조건·태그를 모두 처음으로 되돌리고, 그 탭의 최신 공고를 보여 줍니다(12-07 결정) */
-  function chooseSpecies(next: SearchSpecies) {
-    if (next === species) return
+  /** 문장·사진·조건·태그와 목록을 처음으로 (탭 전환·전체 초기화 공통) */
+  function clearSearch() {
     cancelRewrite()
     setCenterFilter(null)
-    setSpecies(next)
     setQuery('')
     setPhotoFile(null)
     setFilters(allFilters)
     setTags([])
     setSubmitted(prev => ({ query: '', filters: allFilters, tags: [], exclude: [], photo: null, seq: prev.seq + 1 }))
     setSearched(false)
+  }
+
+  function chooseSpecies(next: SearchSpecies) {
+    if (next === species) return
+    setSpecies(next)
+    clearSearch()
   }
 
   const value: SearchState = {
@@ -269,6 +278,9 @@ export function SearchProvider({ children }: { children: ReactNode }) {
       tags: (params.tags?.length ?? 0) > 0,
     },
     resetFilters: () => refine(tags, allFilters),
+    resetSearch: clearSearch,
+    searchDirty: !!query.trim() || photoFile !== null || tags.length > 0 || centerFilter !== null
+      || JSON.stringify(filters) !== JSON.stringify(allFilters) || searched,
     resetAll: () => {
       cancelRewrite(); setCenterFilter(null)
       setSpecies(initialSpecies); setQuery(''); setPhotoFile(null); setFilters(initialFilters); setTags([])

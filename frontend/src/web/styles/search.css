@@ -47,3 +47,10 @@
 .view-button { background: white; padding: 7px 10px; border: 1px solid var(--color-line); border-radius: 8px; display: flex; align-items: center; gap: 4px; white-space: nowrap; }
 .view-button:hover,.view-button.on { background: var(--color-sage-light); }
 .demo-search-note { font-size: 9px; color: var(--color-muted); margin: -5px 0 14px; }
+/* 검색창 전체 초기화(탭 줄 오른쪽)·문장 지우기 버튼 (12-09) */
+.search-card-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
+.search-card-head .species-tabs { margin-bottom: 0; }
+.reset-search { min-height: 32px; padding: 0 4px; font-size: 13px; color: var(--color-muted); text-decoration: underline; text-underline-offset: 4px; }
+.reset-search:hover { color: var(--color-ink); }
+.clear-sentence { flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: 50%; color: var(--color-muted); background: #f1f2ea; }
+.clear-sentence:hover { background: #e4e8da; color: var(--color-ink); }

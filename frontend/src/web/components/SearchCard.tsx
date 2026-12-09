@@ -9,14 +9,18 @@ import { useSearch } from '@/providers/SearchProvider'
 
 /** 웹 검색 카드: 강아지·고양이 탭 · 문장 입력 · 사진 첨부 · 조건 칩 · 사진 태그 */
 export function SearchCard() {
-  const { query, setQuery, photo, setPhoto, filters, species, openFilters, search, searching, filtersChanged, resetFilters, appliedSources: used } = useSearch()
+  const { query, setQuery, photo, setPhoto, filters, species, openFilters, search, searching, filtersChanged, resetFilters, resetSearch, searchDirty, appliedSources: used } = useSearch()
   const fileRef = useRef<HTMLInputElement>(null)
+  const inputRef = useRef<HTMLInputElement>(null)
   const pickPhoto = () => fileRef.current?.click()
 
   return <section className="search-card" aria-label="입양 친구 검색">
-    <SpeciesTabs />
+    {/* 탭 줄 오른쪽(찾아보기 위): 검색창 전체 초기화. 입력했거나 목록에 반영된 것이 있을 때만(12-09) */}
+    <div className="search-card-head"><SpeciesTabs />{searchDirty && <button type="button" className="reset-search" onClick={resetSearch}>검색 초기화</button>}</div>
     <form className="search-top" onSubmit={e => { e.preventDefault(); search() }}>
-      <div className="sentence-input"><Icon name="search" size={23} /><input aria-label="찾고 싶은 친구를 문장으로 입력" value={query} onChange={e => setQuery(e.target.value)} placeholder={searchPlaceholders[species].web} /></div>
+      <div className="sentence-input"><Icon name="search" size={23} /><input ref={inputRef} aria-label="찾고 싶은 친구를 문장으로 입력" value={query} onChange={e => setQuery(e.target.value)} placeholder={searchPlaceholders[species].web} />
+        {/* 문장만 지우기(12-09). 목록은 찾아보기를 눌러야 바뀜 */}
+        {query && <button type="button" className="clear-sentence" onClick={() => { setQuery(''); inputRef.current?.focus() }} aria-label="문장 지우기"><Icon name="close" size={15} /></button>}</div>
       {photo
         ? <div className="photo-chip">
             {/* eslint-disable-next-line @next/next/no-img-element */}
