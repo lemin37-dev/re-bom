@@ -48,3 +48,7 @@
 .mobile-app .mobile-information > summary > span { font-size: 18px; font-weight: 700; letter-spacing: -.5px; }
 .mobile-app details.mobile-information > summary > span > small { color: var(--color-sage); font-weight: 700; }
 .mobile-app :is(.information-section, .similar-section) .section-heading h2 { font-size: 18px; letter-spacing: -.5px; }
+
+/* ── K8 카드 제목 줄(12-09, A안): 이름 + 상태 배지 / 아래 줄에 출생 연도 · 체중. 긴 이름에서도 정보가 잘리지 않음 ── */
+.animal-card .card-title-row { align-items: flex-start; }
+.animal-card .card-title { flex-direction: column; align-items: flex-start; gap: 3px; min-width: 0; }

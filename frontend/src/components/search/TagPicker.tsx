@@ -47,7 +47,7 @@ export function TagPicker({ compact = false }: { compact?: boolean }) {
     {!categories.length && <p className="tag-empty">고양이 태그는 준비 중이에요. 고양이 특성에 맞는 태그를 따로 만들고 있어요.</p>}
 
     {categories.length > 0 && <div className="tag-row">
-      <span className="tag-row-label">범주</span>
+      <span className="tag-row-label">종류</span>
       <div className="tag-chips">
         {categories.map(c => {
           const picked = c.tags.filter(t => tags.includes(t.code)).length

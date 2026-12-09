@@ -60,7 +60,7 @@ export function clusterMarkers(
         radius: Math.min(20, 14 + Math.log2(members.length) * 1.5),
         tone: 'forest',
         label: String(count),
-        tooltip: `${members.length} locations / ${count} animals`,
+        tooltip: `보호센터 ${members.length}곳 · ${count}마리`,
       },
     }
   })
