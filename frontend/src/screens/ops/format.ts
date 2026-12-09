@@ -148,9 +148,12 @@ export const GOLD_GROUPS: [string, string[]][] = [
   ['글 태깅·요약', ['gold_text_personality', 'gold_text_health', 'gold_text_card']],
 ]
 
-export function goldGroups<T extends { stage: string }>(items: T[]): { name: string; items: T[] }[] {
+/** 묶음 색 키 (ops.css .ops-grp-<key>): 검색 벡터 청록, 사진 태깅 보라, 글 태깅·요약 주황, 기타 회색 */
+const GROUP_KEYS = ['vector', 'photo', 'text']
+
+export function goldGroups<T extends { stage: string }>(items: T[]): { name: string; key: string; items: T[] }[] {
   const order = new Map(GOLD_GROUPS.flatMap(([, stages], g) => stages.map((st, i) => [st, [g, i]] as const)))
-  const groups = GOLD_GROUPS.map(([name]) => ({ name, items: [] as T[] }))
+  const groups = GOLD_GROUPS.map(([name], g) => ({ name, key: GROUP_KEYS[g] ?? 'etc', items: [] as T[] }))
   const rest: T[] = []
   for (const it of items) {
     const at = order.get(it.stage)
@@ -158,5 +161,5 @@ export function goldGroups<T extends { stage: string }>(items: T[]): { name: str
     else rest.push(it)
   }
   for (const g of groups) g.items.sort((a, b) => (order.get(a.stage)?.[1] ?? 0) - (order.get(b.stage)?.[1] ?? 0))
-  return [...groups, { name: '기타', items: rest }].filter(g => g.items.length > 0)
+  return [...groups, { name: '기타', key: 'etc', items: rest }].filter(g => g.items.length > 0)
 }

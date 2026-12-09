@@ -354,3 +354,13 @@
 .ops .ops-subgroup-head { display: flex; justify-content: space-between; font-size: 11px; font-weight: 700; color: var(--ops-ink-2); padding: 2px 2px 0; }
 .ops .ops-group-row th { font-size: 11px; font-weight: 700; color: var(--ops-ink-2); background: var(--ops-soft); letter-spacing: .04em; }
 .ops .ops-scard-pending { border-style: dashed; opacity: .8; }
+
+/* Gold 묶음 색 (12-09 lemin: 묶음이 구분되게). 묶음 제목 글자·왼쪽 선·표 묶음 줄에만 쓴다 */
+.ops .ops-grp-vector { --ops-grp: #39c5cf; }
+.ops .ops-grp-photo { --ops-grp: #bc8cff; }
+.ops .ops-grp-text { --ops-grp: #ffa657; }
+.ops .ops-grp-etc { --ops-grp: var(--ops-muted); }
+.ops .ops-subgroup { border-left: 3px solid var(--ops-grp); padding-left: 8px; }
+.ops .ops-subgroup-head > span:first-child { color: var(--ops-grp); }
+.ops .ops-subgroup + .ops-subgroup { margin-top: 10px; }
+.ops tbody[class*='ops-grp-'] .ops-group-row th { color: var(--ops-grp); box-shadow: inset 3px 0 0 var(--ops-grp); }

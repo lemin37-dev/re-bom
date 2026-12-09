@@ -191,7 +191,7 @@ function Layer({ title, layer, stages, badge, onPick }: {
       {stages.length === 0 && <p className="ops-muted ops-small">이날 기록 없음</p>}
       {layer === 'gold'
         ? goldGroups(stages).map(g => (
-          <div key={g.name} className="ops-subgroup">
+          <div key={g.name} className={`ops-subgroup ops-grp-${g.key}`}>
             <div className="ops-subgroup-head">
               <span>{g.name}</span>
               <span className="ops-muted">{fmtNum(g.items.reduce((a, c) => a + (c.handled ?? 0), 0))}건</span>
@@ -349,14 +349,6 @@ function NoticePanel({ data }: { data: OpsDay }) {
 
 // ───────── 모델 표 ─────────
 
-/** 'google/gemini-embedding-2 → gemini-embedding-2' 처럼 응답 모델이 요청 모델과 같은 이름이면 요청 모델 하나만 */
-function modelName(pair: string) {
-  const [req, res] = pair.split(' → ')
-  if (!res || res === 'None' || res === req || req.endsWith(`/${res}`)) return req
-  if (!req || req === 'None') return res
-  return `${req} → ${res}`
-}
-
 function ModelTable({ rows }: { rows: OpsModelRow[] }) {
   const total = rows.reduce((a, r) => ({ handled: a.handled + (r.handled ?? 0), failed: a.failed + (r.failed ?? 0), cost: a.cost + (r.costUsd ?? 0), prevCost: a.prevCost + (r.prevCostUsd ?? 0) }),
     { handled: 0, failed: 0, cost: 0, prevCost: 0 })
@@ -375,15 +367,14 @@ function ModelTable({ rows }: { rows: OpsModelRow[] }) {
                 <tr><th scope="col">작업</th><th scope="col">처리</th><th scope="col">실패</th><th scope="col">소요 (p50 / p95)</th><th scope="col">비용</th><th scope="col">종료</th><th scope="col">전일 대비</th></tr>
               </thead>
               {goldGroups(rows).map(g => (
-              <tbody key={g.name}>
+              <tbody key={g.name} className={`ops-grp-${g.key}`}>
                 <tr className="ops-group-row"><th scope="rowgroup" colSpan={7}>{g.name}</th></tr>
                 {g.items.map(r => (
                   <tr key={r.stage} className={(r.failed ?? 0) > 0 || (r.missing && r.status === 'failed') ? 'is-bad' : ''}>
                     <th scope="row">
                       {cardName(r.stage)}
                       <span className="ops-small ops-muted ops-tech">{r.task}</span>
-                      <span className="ops-small ops-block">{r.models.map(modelName).join(', ') || <span className="ops-muted">모델 기록 없음</span>}</span>
-                      {r.versions.length > 0 && <span className="ops-small ops-muted ops-block">버전 {r.versions.join(', ')}</span>}
+                      <span className="ops-small ops-muted ops-block">{r.versions.length > 0 ? `버전 ${r.versions.join(', ')}` : '버전 기록 없음'}</span>
                     </th>
                     {r.missing
                       ? <td colSpan={6} className={r.status === 'failed' ? 'ops-bad ops-strong' : 'ops-muted'}>{(MISSING[r.status] ?? MISSING.failed).title}</td>
