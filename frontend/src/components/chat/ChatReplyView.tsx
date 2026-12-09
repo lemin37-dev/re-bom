@@ -4,12 +4,12 @@ import { cardMeta, isAvailable, statusLabel } from '@/lib/animal'
 import type { Animal } from '@/types/animal'
 import type { ChatAiNote, ChatLabel, ChatReply, ChatSuggestion } from '@/types/chat'
 
-/** 품종 친구 카드('○○ 친구들 만나기'·'○○와 비슷한 친구들 보기'). 서버 suggest.breed_friends·breed_like 의 ID 머리 */
-const FRIEND_PREFIXES = ['search.breed.', 'search.breedlike.']
+/** 친구 만나기 카드('○○ 친구들 만나기'·'○○와 비슷한 친구들 보기'·'경기 강아지 만나기'). 서버 suggest.breed_friends·breed_like·region_friends 의 ID 머리 */
+const FRIEND_PREFIXES = ['search.breed.', 'search.breedlike.', 'search.region.']
 
 const LABEL_CLASS: Record<ChatLabel, string> = {
   '공고': 'notice', 'AI 판단(사진)': 'ai', 'AI 판단(공고 글)': 'ai', 'AI 판단(사진·공고 글)': 'ai', '품종 자료': 'breed',
-  '검색 유사도': 'similar', '입양 안내': 'adopt',
+  '검색 유사도': 'similar', '입양 안내': 'adopt', '보호 현황': 'stats',
 }
 
 /** 챗봇 답 한 턴. 위에서부터 챗봇 답(근거 배지)·품종 자료 출처 → 찾은 아이 카드(1..N) → AI 판단 → 선택 카드.

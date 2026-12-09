@@ -3,9 +3,9 @@ import type { SearchSpecies } from './filters'
 import type { RewriteConditions } from './rewrite'
 
 /** 챗봇 API `POST /chat` (src/rebom/serving/chat/api.py) */
-export type ChatIntent = 'search' | 'explain' | 'notice' | 'breed' | 'adopt' | 'out_of_scope'
+export type ChatIntent = 'search' | 'explain' | 'notice' | 'breed' | 'adopt' | 'stats' | 'out_of_scope'
 /** 문장의 근거 종류. 코드가 근거 ID 로 정한다(AI 판단 > 품종 자료 > 검색 유사도 > 공고). 출처는 문장이 아니라 이 배지로만 알린다 */
-export type ChatLabel = '공고' | 'AI 판단(사진)' | 'AI 판단(공고 글)' | 'AI 판단(사진·공고 글)' | '품종 자료' | '검색 유사도' | '입양 안내'
+export type ChatLabel = '공고' | 'AI 판단(사진)' | 'AI 판단(공고 글)' | 'AI 판단(사진·공고 글)' | '품종 자료' | '검색 유사도' | '입양 안내' | '보호 현황'
 export type ChatFallback = 'route_error' | 'answer_error' | 'no_evidence' | 'out_of_scope' | 'no_focus' | 'no_breed' | 'turn_limit'
 /** 세션을 처음 연 곳: 검색 화면의 패널 버튼 / 상세 화면 */
 export type ChatEntry = 'panel' | 'detail'

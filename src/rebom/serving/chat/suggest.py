@@ -50,6 +50,14 @@ def breed_friends(name: str) -> Suggestion:
     return Suggestion(f"{BREED_PREFIX}{name}", f"{name} 친구들 만나기", f"{name} 친구들 보여 주세요")
 
 
+REGION_PREFIX = "search.region."
+
+
+def region_friends(sido: str, word: str) -> Suggestion:
+    """보호 현황 뒤 '경기 강아지 만나기'(12-09). 누르면 그 시·도로 찾는 말을 보낸다."""
+    return Suggestion(f"{REGION_PREFIX}{sido}", f"{sido} {word} 만나기", f"{sido}에 있는 {word} 보여 주세요")
+
+
 def breed_like(name: str, with_particle: str) -> Suggestion:
     return Suggestion(f"{BREED_LIKE_PREFIX}{name}", f"{with_particle} 비슷한 친구들 보기",
                       f"{with_particle} 비슷한 친구들을 찾아 주세요")

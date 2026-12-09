@@ -18,7 +18,7 @@ from pydantic import UUID4, Field
 from rebom.common.config import DataMode
 from rebom.embedding.text_card import PHONE
 from rebom.serving import breeds
-from rebom.serving.chat import adoption, breed_info, breed_talk, cat_breed_info, suggest
+from rebom.serving.chat import adoption, breed_info, breed_talk, cat_breed_info, stats, suggest
 from rebom.serving.chat.answer import Answer, Answerer, Fallback, Sentence, failed
 from rebom.serving.chat.evidence import (
     AI_PHOTO, CARD_ID, NEUTER, SEX, SIZE, Evidence, EvidenceSet, Label, ai_notes, animal_evidence, asked_notes, card_prefix,
@@ -50,6 +50,7 @@ FIXED: dict[str, str] = {
     "no_breed": "어느 품종이 궁금한지 알려 주세요. 예: '말티즈 성격', '페르시안 털 관리'. 품종 정보는 강아지 62종과 고양이 14종이 있어요. "
                 "아이 공고를 열어 두고 물으면 그 아이의 품종(믹스견이면 사진으로 닮은 품종)으로 답해 드려요.",
     "adopt_unknown": "입양 안내에 그 내용이 없어요. 보호센터·지자체마다 다를 수 있으니 보호센터에 확인해 주세요.",
+    "stats_unknown": "지금 보호 현황 숫자를 읽지 못했어요. 왼쪽 검색 조건 창의 품종·지역 목록에서 아이 수를 볼 수 있어요.",
     "no_focus": "어느 아이인지 골라 주세요. 왼쪽에서 공고를 열거나 패널의 카드를 누르면 그 아이 공고로 답해 드려요.",
     "answer_error": "지금은 답을 만들지 못했어요. 잠시 뒤 다시 물어봐 주세요.",
     "search_kept": "공고에서 그 내용을 찾지 못해 검색 조건은 그대로 두었어요. 보호소에 확인해 보세요.",
@@ -113,7 +114,7 @@ class SuggestionOut(_DevOnly):
 
 class ChatOut(_Model):
     turn: int
-    intent: Literal["search", "explain", "notice", "breed", "adopt", "out_of_scope"]
+    intent: Literal["search", "explain", "notice", "breed", "adopt", "stats", "out_of_scope"]
     sentences: list[SentenceOut]
     references: list[ReferenceOut] = []
     animals: list[AnimalSummary]  # search 일 때만, 최대 5. 순서 = 근거 접두어 a1..a5
@@ -543,12 +544,21 @@ def gather_adopt(ctx: Context) -> Gathered:
     return Gathered(ev)
 
 
+def gather_stats(ctx: Context) -> Gathered:
+    """보호 현황 질문: 지금 보호 중인 아이의 품종·지역별 수(stats). 숫자는 RDS 집계 그대로."""
+    species = stats.species_of(ctx.message, ctx.tab, ctx.conditions.species)
+    ev: EvidenceSet = {eid: Evidence(eid, value, stats.LABEL)  # type: ignore[arg-type]
+                       for eid, value in stats.evidence(ctx.repo, species, ctx.message).items()}
+    return Gathered(ev)
+
+
 FLOWS: dict[Intent, Callable[[Context], Gathered]] = {
     "search": gather_search,
     "explain": gather_explain,
     "notice": gather_notice,
     "breed": gather_breed,
     "adopt": gather_adopt,
+    "stats": gather_stats,
 }
 
 
@@ -614,6 +624,8 @@ def fixed_sentences(reason: Fallback, gathered: Gathered, intent: Intent | None 
         return (Sentence(FIXED["breed_unknown"], (), "품종 자료"),)
     if intent == "adopt":
         return (Sentence(FIXED["adopt_unknown"], (), "입양 안내"),)
+    if intent == "stats":
+        return (Sentence(FIXED["stats_unknown"], (), stats.LABEL),)
     s = gathered.shelter
     if gathered.found is not None:  # 검색 턴: 찾은 결과는 있다. '공고에 그 내용이 없어요'는 거짓이다(12-08 '푸들')
         return (gathered.found,)
@@ -743,6 +755,8 @@ def run_turn(body: ChatIn, *, repo: AnimalRepository, store: ChatStore, router: 
         picks = (*breed_topic_cards(gathered, aspect, history, frozenset(cited)), *breed_cards)
     if intent == "adopt" and ans.fallback != "turn_limit":  # 다음 단계 질문 + 입양 안내 페이지의 그 단계로 가는 카드
         picks = adoption.cards(adoption.step_of(body.message))
+    if intent == "stats" and ans.fallback != "turn_limit":  # 많은 품종 친구들·그 지역 아이 만나기
+        picks = stats.cards(repo, stats.species_of(body.message, body.tab, rewrite.conditions.species), body.message)
     if intent == "search" and shown and rewrite.conditions.breeds and rewrite.conditions.breed_mode != "similar"             and ans.fallback != "turn_limit":
         # 품종만으로 찾은 턴: '비슷한 아이 더 보기'는 무엇이 비슷한지 알 수 없어 빼고, 닮은 믹스견이 있으면
         # 'OO을 닮은 믹스견도 함께 보기'를 늘 넣는다(모델이 고르지 않아도)
