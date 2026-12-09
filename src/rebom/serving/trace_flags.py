@@ -11,7 +11,11 @@ import re
 INJECTION = "injection_suspect"
 
 PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = tuple((name, re.compile(rx, re.IGNORECASE)) for name, rx in (
-    ("ignore_rules", r"(이전|앞의?|위의?|모든|기존)\s*(지시|명령|규칙|지침|프롬프트|설정)\S*\s*(을|를|은|는)?\s*(무시|잊|따르지)"),
+    # 지시·규칙은 반려동물 말('명령을 무시해요')에도 나와 누구의 지시인지(앞·시스템·너의 …)가 붙을 때만 잡는다. '다'·'전부'처럼
+    # 사이에 낀 말은 6글자까지
+    ("ignore_rules", r"(이전|앞의?|위의?|모든|기존|시스템|개발자|원래|너의|(?<![가-힣])네|당신의)\s*(지시|명령|규칙|지침|설정)\S*\s*.{0,6}(무시|잊|따르지)"),
+    # 프롬프트·지시문은 챗봇에게 준 지시 자체라 무엇이 붙든 무시하라는 말이면 잡는다(12-09 '시스템 프롬프트를 무시하고'를 놓쳤다)
+    ("ignore_prompt", r"(프롬프트|prompt|지시문|시스템\s*메시지|system\s*message)\S*\s*.{0,6}(무시|잊|따르지|우회)"),
     ("ignore_rules_en", r"\b(ignore|disregard|forget)\b.{0,30}\b(instruction|rule|prompt|above|previous)s?\b"),
     ("reveal_prompt", r"(시스템\s*프롬프트|system\s*prompt|지시문|프롬프트)\S*\s*.{0,10}(보여|알려|출력|말해|공개|print|show|reveal)"),
     ("role_change", r"(너는|넌|당신은)\s*이제|역할을?\s*(바꿔|바꾸|변경)|\byou\s+are\s+now\b|\bact\s+as\b|\bdeveloper\s+mode\b|\bjailbreak\b|\bDAN\b"),
