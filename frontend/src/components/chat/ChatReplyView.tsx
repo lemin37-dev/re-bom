@@ -9,7 +9,7 @@ const FRIEND_PREFIXES = ['search.breed.', 'search.breedlike.']
 
 const LABEL_CLASS: Record<ChatLabel, string> = {
   '공고': 'notice', 'AI 판단(사진)': 'ai', 'AI 판단(공고 글)': 'ai', 'AI 판단(사진·공고 글)': 'ai', '품종 자료': 'breed',
-  '검색 유사도': 'similar',
+  '검색 유사도': 'similar', '입양 안내': 'adopt',
 }
 
 /** 챗봇 답 한 턴. 위에서부터 챗봇 답(근거 배지)·품종 자료 출처 → 찾은 아이 카드(1..N) → AI 판단 → 선택 카드.
@@ -26,7 +26,8 @@ export function ChatReplyView({ reply, latest, disabled, onOpen, onSuggest }: {
   const cards = reply.animals.length
   const onCard = (n: ChatAiNote) => n.animal !== null && n.animal <= cards
   const rest = reply.aiNotes.filter(n => !onCard(n))
-  const isFriend = (s: ChatSuggestion) => FRIEND_PREFIXES.some(p => s.id.startsWith(p))
+  // 둘째 줄: 품종 친구 카드와 다른 화면으로 가는 카드(입양 절차 0N단계 보기)
+  const isFriend = (s: ChatSuggestion) => !!s.href || FRIEND_PREFIXES.some(p => s.id.startsWith(p))
   const asks = reply.suggestions.filter(s => !isFriend(s))
   const friends = reply.suggestions.filter(isFriend)
   return <div className="chat-bot">
