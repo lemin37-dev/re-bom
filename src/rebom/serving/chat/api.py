@@ -289,24 +289,28 @@ def topic_evidence(name: str, aspect: str, profile: tuple[str, ...], p: str, mes
     if keep is None:
         return full
     out: dict[str, tuple] = {k: v for k, v in full.items() if k.rsplit(".", 1)[-1] in keep}
+    if aspect == "overview" and f"{p}breedinfo.weight" in out:  # 대표 몸무게가 있으면 보호 공고 몸무게는 빼서 한 줄로
+        out.pop(f"{p}breedinfo.notice_weight", None)
+    if aspect == "personality" and not out and f"{p}breedinfo.nias_summary" in full:  # 성격 칸이 없으면 품종 해설
+        out[f"{p}breedinfo.nias_summary"] = full[f"{p}breedinfo.nias_summary"]
     lifestyle = aspect in breed_talk.LIFESTYLE
-    if lifestyle or aspect in ("tips", "personality"):
-        axes = [aspect] + ([breed_talk.PROFILE_ASPECT[x] for x in profile if x in breed_talk.PROFILE_ASPECT]
-                           if lifestyle or aspect == "personality" else [])
+    if lifestyle:
+        axes = [aspect, *(breed_talk.PROFILE_ASPECT[x] for x in profile if x in breed_talk.PROFILE_ASPECT)]
         out |= breed_talk.trend_evidence(name, (k for a in axes for k in breed_talk.TRENDS.get(a, ())), p)
-    if lifestyle or aspect == "guide":
+    # 특징·성격을 물었는데 공개 자료에 그 칸이 없으면(스피츠 등) '자료에 없어요' + 보호소 질문으로 잇는다(12-09)
+    empty = aspect in ("tips", "personality", "more") and all(breed_info.MISSING in v[0] for v in out.values())
+    if lifestyle or aspect == "guide" or empty:
         out[f"{p}breedinfo.other"] = full[f"{p}breedinfo.other"]
-        out |= breed_talk.guide_evidence(p, edu=aspect == "guide" or "처음 키움" in profile)
+        out |= breed_talk.guide_evidence(p, aspect, profile, edu=aspect == "guide" or "처음 키움" in profile)
     return out
 
 
 def available_topics(name: str) -> tuple[str, ...]:
     """질문 카드로 낼 수 있는 aspect: 근거가 하나라도 있는 것만. '자료 없음'만 나올 카드는 내지 않는다."""
     fields = breed_info.table()["breeds"][name]["fields"]
-    own = breed_talk.trends()["breeds"].get(name, {})
-    have = {"tips": ("care", "coat", "heritage_coat"), "personality": ("temperament", "heritage_temperament", "nias_summary")}
-    out = [a for a, keys in have.items()
-           if any(fields.get(k) for k in keys) or any(k in own for k in breed_talk.TRENDS[a])]
+    have = {"tips": ("appearance", "care", "coat", "heritage_coat"),
+            "personality": ("temperament", "heritage_temperament", "nias_summary")}
+    out = [a for a, keys in have.items() if any(fields.get(k) for k in keys)]
     return (*out, "guide", "history")
 
 
@@ -538,16 +542,18 @@ FLOWS: dict[Intent, Callable[[Context], Gathered]] = {
 
 
 def references(sentences: tuple[Sentence, ...], ev: EvidenceSet) -> list[ReferenceOut]:
-    """남은 문장이 단 품종 자료 근거의 출처(중복 없이, 처음 나온 순)."""
-    out: dict[tuple[str, str | None], ReferenceOut] = {}
+    """남은 문장이 단 품종 자료 근거의 출처(출처 이름마다 하나, 처음 나온 순).
+    FCI 는 분류·원산지(품종 페이지)와 품종 표준(PDF)이 따로 나오던 것을 'FCI' 하나로 합치고, 표준을 썼으면 링크는 표준 PDF(12-09)."""
+    out: dict[str, ReferenceOut] = {}
     for s in sentences:
         for i in s.evidence:
             e = ev.get(i)
-            if e and e.source:
-                label = e.source
-                if e.source == "FCI" and i.endswith("fci_standard"):
-                    label = e.value.split(": ", 1)[-1].split(" (출처", 1)[0]
-                out.setdefault((label, e.url), ReferenceOut(label=label, url=e.url, note=e.note))
+            if not (e and e.source):
+                continue
+            if e.source not in out:
+                out[e.source] = ReferenceOut(label=e.source, url=e.url, note=e.note)
+            elif e.source == "FCI" and i.endswith("fci_standard") and e.url:
+                out[e.source] = ReferenceOut(label="FCI", url=e.url, note=out[e.source].note)
     return list(out.values())
 
 
@@ -560,6 +566,7 @@ NEXT_TOPICS: dict[str, tuple[str, ...]] = {
     "personality": ("tips", "guide"),
     "guide": ("tips", "personality"),
     "history": ("tips", "personality"),
+    "more": ("guide", "history"),
     "field": ("tips", "personality"),
     **{a: ("guide", "tips", "personality") for a in breed_talk.LIFESTYLE},
 }
@@ -628,7 +635,8 @@ def run_turn(body: ChatIn, *, repo: AnimalRepository, store: ChatStore, router: 
     recent = history[-RECENT:]
     aspect = breed_talk.aspect_of(message)
     profile = breed_talk.profile_of([*(t.user_text for t in history), message])
-    said = frozenset(breed_talk.said_ids(t.answer for t in history))
+    # 같은 것(같은 aspect)을 다시 물으면 다시 듣고 싶은 것이라 되풀이를 막지 않는다(12-09 dev 확인). 다른 것을 물을 때만 뺀다
+    said = frozenset(breed_talk.said_ids(t.answer for t in history if breed_talk.aspect_of(t.user_text) != aspect))
     cat_breeds = repo.breed_counts("cat")[0].keys()
     previous = previous_of(body, recent, cat_breeds)
     prev_shown = next((t.shown_desertion_nos for t in reversed(recent) if t.shown_desertion_nos), ())
@@ -670,7 +678,7 @@ def run_turn(body: ChatIn, *, repo: AnimalRepository, store: ChatStore, router: 
             if intent == "notice" and aspect in breed_talk.LIFESTYLE and not gathered.fallback:
                 # 보고 있는 아이의 생활 궁합: 공고에 적힌 말이 없으면 보호소에 물어볼 질문으로 잇는다
                 extra: EvidenceSet = {}
-                _put_breed(extra, breed_talk.guide_evidence(edu="처음 키움" in profile))
+                _put_breed(extra, breed_talk.guide_evidence("", aspect, profile, edu="처음 키움" in profile))
                 gathered = replace(gathered, evidence={**gathered.evidence, **extra})
             if basis and not gathered.fallback:  # '비슷한 친구들' 기준을 근거 맨 앞에
                 gathered = replace(gathered, evidence={**basis, **gathered.evidence})

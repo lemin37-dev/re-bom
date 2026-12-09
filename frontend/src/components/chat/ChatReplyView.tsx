@@ -4,6 +4,9 @@ import { cardMeta, isAvailable, statusLabel } from '@/lib/animal'
 import type { Animal } from '@/types/animal'
 import type { ChatAiNote, ChatLabel, ChatReply, ChatSuggestion } from '@/types/chat'
 
+/** 품종 친구 카드('○○ 친구들 만나기'·'○○와 비슷한 친구들 보기'). 서버 suggest.breed_friends·breed_like 의 ID 머리 */
+const FRIEND_PREFIXES = ['search.breed.', 'search.breedlike.']
+
 const LABEL_CLASS: Record<ChatLabel, string> = {
   '공고': 'notice', 'AI 판단(사진)': 'ai', 'AI 판단(공고 글)': 'ai', 'AI 판단(사진·공고 글)': 'ai', '품종 자료': 'breed',
   '검색 유사도': 'similar',
@@ -23,16 +26,20 @@ export function ChatReplyView({ reply, latest, disabled, onOpen, onSuggest }: {
   const cards = reply.animals.length
   const onCard = (n: ChatAiNote) => n.animal !== null && n.animal <= cards
   const rest = reply.aiNotes.filter(n => !onCard(n))
+  const isFriend = (s: ChatSuggestion) => FRIEND_PREFIXES.some(p => s.id.startsWith(p))
+  const asks = reply.suggestions.filter(s => !isFriend(s))
+  const friends = reply.suggestions.filter(isFriend)
   return <div className="chat-bot">
     <div className="chat-answer">
       {reply.sentences.map((s, i) => <p className="chat-sentence" key={i}>
         {s.evidence.length > 0 && <span className={`chat-label ${LABEL_CLASS[s.label]}`}>{s.topic ?? s.label}</span>}{s.text}
       </p>)}
+      {/* 출처는 한 문장으로: '출처: Wikidata, Re:봄 보호 공고' (12-09: 줄마다 나뉘어 보였다). 설명(note)은 그 출처 뒤 괄호 */}
       {(reply.references?.length ?? 0) > 0 && <p className="chat-references">
-        <span>출처</span>
-        {reply.references.map((r, i) => <span key={i}>{r.url
+        <strong>출처: </strong>
+        {reply.references.map((r, i) => <span key={i}>{i > 0 && ', '}{r.url
           ? <a href={r.url} target="_blank" rel="noopener noreferrer">{r.label}</a>
-          : r.label}{r.note && <span className="chat-reference-note"> · {r.note}</span>}</span>)}
+          : r.label}{r.note && <span className="chat-reference-note"> ({r.note})</span>}</span>)}
       </p>}
     </div>
     {reply.animals.length > 0 && <section className="chat-results" aria-label="찾은 아이들">
@@ -45,9 +52,11 @@ export function ChatReplyView({ reply, latest, disabled, onOpen, onSuggest }: {
       </ol>
     </section>}
     {rest.length > 0 && <ChatAiNotes notes={rest} />}
-    {latest && reply.suggestions.length > 0 && <div className="chat-suggestions">
-      {reply.suggestions.map(s => <button key={s.id} type="button" disabled={disabled} onClick={() => onSuggest(s)}>{s.label}</button>)}
-    </div>}
+    {/* 품종 답: 이어 물을 질문(1~2개) 줄과 '○○ 친구들 만나기'·'비슷한 친구들' 줄을 나눈다(12-09) */}
+    {latest && [asks, friends].filter(group => group.length > 0).map((group, row) =>
+      <div key={row} className="chat-suggestions">
+        {group.map(s => <button key={s.id} type="button" disabled={disabled} onClick={() => onSuggest(s)}>{s.label}</button>)}
+      </div>)}
   </div>
 }
 

@@ -36,15 +36,13 @@ const SESSION_KEY = 'rebom.chat.session'
 export type ChatSession = { id: string; entry: ChatEntry; turn?: number }
 
 /**
- * 탭을 닫으면 새 세션(sessionStorage, 11절 Q6). 처음 연 곳(entry)도 함께 둔다.
+ * 대화 창(ChatDock)이 새로 뜰 때마다 새 세션. 화면에 보이는 대화와 서버가 기억하는 대화(생활 정보·이미 말한 근거)를 같게 둔다.
+ * 그래서 새로고침·챗봇 없는 화면으로 이동하면 대화가 새로 시작된다(12-09: 전에는 화면은 비는데 sessionStorage 의 세션이 이어졌다).
+ * 처음 연 곳(entry)도 함께 둔다. sessionStorage 에는 전화 링크 이벤트(reportTelClick)가 붙을 마지막 세션만 적는다.
  * 멍이(강아지)·냥이(고양이) 대화는 축종마다 세션을 따로 둔다(서버 chat_session.tab 도 처음 축종으로 남는다).
  */
 export function chatSession(entry: ChatEntry, tab: SearchSpecies): ChatSession {
   const key = `${SESSION_KEY}.${tab}`
-  try {
-    const saved = JSON.parse(sessionStorage.getItem(key) ?? 'null') as ChatSession | null
-    if (saved?.id && (saved.entry === 'panel' || saved.entry === 'detail')) return saved
-  } catch { /* 깨진 값이면 새로 만든다 */ }
   const session: ChatSession = { id: crypto.randomUUID(), entry }
   try { sessionStorage.setItem(key, JSON.stringify(session)) } catch { /* 저장소를 못 쓰면 이 화면 동안만 쓴다 */ }
   return session

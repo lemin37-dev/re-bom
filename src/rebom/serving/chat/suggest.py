@@ -58,7 +58,7 @@ def breed_like(name: str, with_particle: str) -> Suggestion:
 # 누르면 message 가 그대로 사용자 말이 되어 router 를 거친다(품종 이름이 말에 들어 있어 같은 품종으로 이어진다).
 TOPIC_PREFIX = "breed.ask."
 TOPIC_CARDS: dict[str, tuple[str, str]] = {  # aspect → (카드 글, 보낼 말 틀)
-    "tips": ("알아두면 좋은 점", "{name} 알아두면 좋은 점 알려 주세요"),
+    "tips": ("품종 특징", "{name} 특징 알려 주세요"),  # 12-09: '알아두면 좋은 점' → 특징(외모·털·돌봄)
     "personality": ("성격은 어때요?", "{name} 성격은 어때요?"),
     "guide": ("보호소에 물어볼 질문", "{name} 입양 전에 보호소에 뭘 물어보면 좋을까요?"),
     "history": ("품종 역사·원산지", "{name} 역사와 원산지 알려 주세요"),

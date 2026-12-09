@@ -1,9 +1,12 @@
 """품종 대화(12-09 2차 방향). 코드만, LLM 없음.
 
 '○○ 알려줘'에 사전처럼 모든 칸을 늘어놓지 않고, 물은 것(aspect)에 맞는 근거만 준다.
-- overview: 한 줄 소개(크기·생김새·털)만. 뒤에 '추가로 궁금한 점을 물어보세요.'와 질문 카드가 붙는다(api).
-- tips(알아두면 좋은 점) / personality(성격) / 생활 궁합(alone·animals·people·activity·noise) / guide(보호소에 물어볼 질문)
-- history(역사·원산지·FCI)와 특정 칸(몸무게·수명 등)은 지금처럼 모든 칸을 준다(fields_for → None).
+- overview('○○ 알려줘'): 품종 정보(FCI 분류·표준, 국가유산 지정) + 품종 크기. 뒤에 '추가로 궁금한 점을 물어보세요.'와
+  질문 카드가 붙는다(api).
+- tips(품종 특징: 외모·털·기를 때 알아 둘 점) / personality(품종 성격) / more('추가 정보': 아직 말하지 않은 특징·성격)
+- 생활 궁합(alone·animals·people·activity·noise) / guide(보호소에 물어볼 질문)
+- history(역사·원산지)와 특정 칸(몸무게·수명 등)은 지금처럼 모든 칸을 준다(fields_for → None).
+12-09 dev 사용 뒤 고침: '특징'을 물어도 크기 한 줄이 나왔고, 생활 경향이 '그래서?' 없이 경향만 말했다.
 
 생활 경향(breed_trends.json): Darwin's Ark 미국 보호자 설문. 20마리 이상 + 99% 범위가 전체 평균을 벗어난 것만 있다.
 화면 출처 줄에 '미국에서 진행된 조사라 국내와 다를 수 있음'을 함께 보인다(TREND_NOTE).
@@ -19,7 +22,7 @@ from collections.abc import Iterable
 from functools import lru_cache
 from importlib import resources
 
-Aspect = str  # overview · tips · personality · alone · animals · people · activity · noise · guide · history · field
+Aspect = str  # overview · tips · personality · more · alone · animals · people · activity · noise · guide · history · field
 
 # 순서가 우선순위다(앞의 것이 먼저 맞으면 그것). 생활 궁합을 성격보다 먼저 본다('고양이랑 지낼 성격이야?' → animals)
 ASPECT_WORDS: tuple[tuple[Aspect, str], ...] = (
@@ -30,26 +33,29 @@ ASPECT_WORDS: tuple[tuple[Aspect, str], ...] = (
     ("people", r"손님|낯선|낯가림|아이(가|들|랑|와|하고)|아기|어린|자녀|애들|노인|부모님"),
     ("noise", r"짖|소리|시끄|층간|하울링|이웃"),
     ("activity", r"산책|운동|활동량|에너지|뛰어|놀아 ?줘|체력"),
-    ("tips", r"알아두면|알아 ?둘|키울 때|키우기|기를 때|관리|주의|돌봄|손질|미용|털 ?빠|빗질"),
-    ("personality", r"성격|성질|기질|순해|순한|온순|사나|얌전|친화|애교"),
+    ("more", r"추가(적인|로|의)? ?(정보|내용|특징)|더 (알려|자세히|궁금|있)|자세(히|한)|다른 정보|그 ?밖의?|나머지"),
+    ("tips", r"특징|특성|생김새|외모|외형|모습|어떻게 생|알아두면|알아 ?둘|키울 때|키우기|기를 때|관리|주의|돌봄|손질|미용|"
+             r"털|빗질"),
+    ("personality", r"성격|성질|기질|성향|순해|순한|온순|사나|얌전|친화|애교"),
 )
 LIFESTYLE: tuple[Aspect, ...] = ("alone", "animals", "people", "noise", "activity")
 
 # aspect → 쓰는 품종 칸(breed_info.FIELDS 이름). None 이면 모든 칸(지금까지와 같음)
 FIELDS: dict[Aspect, tuple[str, ...] | None] = {
-    "overview": ("weight", "notice_weight", "height", "heritage_height", "appearance", "coat", "heritage_coat",
-                 "nias_summary"),
-    "tips": ("care", "coat", "heritage_coat", "temperament", "heritage_temperament"),
-    "personality": ("temperament", "heritage_temperament", "nias_summary"),
+    # 품종 정보 + 품종 크기. 보호 공고 몸무게는 대표 몸무게가 없을 때만 남긴다(api.topic_evidence)
+    "overview": ("fci_group", "fci_standard", "heritage", "weight", "height", "heritage_height", "notice_weight"),
+    "tips": ("appearance", "coat", "heritage_coat", "care"),
+    # 성격 칸이 둘 다 없으면 품종 해설(nias_summary)을 쓴다(api.topic_evidence)
+    "personality": ("temperament", "heritage_temperament"),
+    "more": ("appearance", "coat", "heritage_coat", "care", "temperament", "heritage_temperament", "nias_summary"),
     "guide": (),
     "history": None,
     "field": None,
     **{a: ("temperament", "heritage_temperament") for a in LIFESTYLE},
 }
-# aspect → 생활 경향 칸(breed_trends questions 의 이름)
+# aspect → 생활 경향 칸(breed_trends questions 의 이름). 생활 궁합을 물었을 때만 쓴다: 특징·성격 답에 경향만 붙이면
+# '그래서 어떻다는 거지?'가 남았다(12-09 사용 뒤)
 TRENDS: dict[Aspect, tuple[str, ...]] = {
-    "tips": ("active", "calm", "recall"),
-    "personality": ("stranger_friendly", "stranger_fear", "calm", "dog_play"),
     "alone": ("alone_whine", "damage"),
     "animals": ("cat", "dog_play", "dog_pushy"),
     "people": ("stranger_friendly", "stranger_fear"),
@@ -61,7 +67,12 @@ FIELD_WORDS = r"몸무게|무게|kg|킬로|체중|키는|키가|체고|수명|�
 
 
 def aspect_of(message: str) -> Aspect:
-    """사용자 말 → 물은 것. 아무것도 맞지 않으면 overview(품종을 통째로 물음)."""
+    """사용자 말 → 물은 것. 아무것도 맞지 않으면 overview(품종을 통째로 물음).
+    특징과 성격을 함께 물으면('성격이나 특징') more."""
+    words = dict(ASPECT_WORDS)
+    if re.search(words["tips"], message) and re.search(words["personality"], message) \
+            and not any(re.search(words[a], message) for a in ("guide", "history", *LIFESTYLE)):
+        return "more"
     for aspect, pattern in ASPECT_WORDS:
         if re.search(pattern, message):
             return aspect
@@ -111,6 +122,35 @@ def trends() -> dict:
 
 Item = tuple[str, str, str | None, str | None, str | None]  # (값, label, 출처, 링크, 출처 줄 설명)
 
+# 생활 경향의 '그래서': 경향만 말하면 사용자가 무엇을 보면 되는지 남지 않았다(12-09). 설문 결과가 아니라 Re:봄 안내이고,
+# 맞는다·안 맞는다고 단정하지 않으며 확인할 것(보호소에 물을 것)으로 잇는다. (많은 편일 때, 적은 편일 때)
+TREND_ADVICE: dict[str, tuple[str, str]] = {
+    "alone_whine": ("혼자 있는 시간이 길다면 혼자 있을 때 낑낑대거나 불안해하지 않는지 보호소에 꼭 확인해 보세요.",
+                    "혼자 있는 시간이 긴 집이라도 상대적으로 부담이 덜할 수 있어요. 그래도 혼자 있을 때 모습은 보호소에 확인해 보세요."),
+    "damage": ("혼자 둘 때 문이나 물건을 망가뜨리지 않는지 보호소에 확인해 보세요.",
+               "혼자 둘 때 물건을 망가뜨리는 걱정은 상대적으로 덜할 수 있어요."),
+    "active": ("하루 산책·놀이 시간을 넉넉히 낼 수 있는지 먼저 생각해 보면 좋아요.",
+               "산책·놀이 시간이 아주 길지 않아도 상대적으로 부담이 덜할 수 있어요. 아이마다 다르니 하루 산책량은 보호소에 물어보세요."),
+    "calm": ("조용한 실내 생활을 바란다면 참고할 만해요. 실제 모습은 보호소에 확인해 보세요.",
+             "집 안에서도 놀이·활동 시간을 챙겨 줄 수 있는지 생각해 보면 좋아요."),
+    "cat": ("고양이와 함께 산다면 고양이와 지낸 적이 있는지, 그때 어땠는지 보호소에 꼭 확인해 보세요.",
+            "고양이와 함께 사는 집이라도 상대적으로 부담이 덜할 수 있어요. 그래도 고양이와 지낸 적이 있는지는 보호소에 확인해 보세요."),
+    "dog_play": ("다른 개와 함께 지내거나 산책 친구를 만들기가 상대적으로 수월할 수 있어요.",
+                 "다른 개를 키우고 있다면 다른 개와 지낸 적이 있는지 보호소에 확인해 보세요."),
+    "dog_pushy": ("다른 개를 키우고 있다면 첫 만남을 천천히 하고, 다른 개와 지낼 때 모습을 보호소에 확인해 보세요.",
+                  "다른 개와 함께 사는 집이라도 상대적으로 부담이 덜할 수 있어요."),
+    "stranger_friendly": ("손님이 자주 오는 집이라도 상대적으로 부담이 덜할 수 있어요.",
+                          "손님이 자주 온다면 처음 보는 사람을 만났을 때 어땠는지 보호소에 확인해 보세요."),
+    "stranger_fear": ("손님이 자주 온다면 처음 보는 사람을 만났을 때 어땠는지 보호소에 확인해 보세요.",
+                      "손님이 자주 오는 집이라도 상대적으로 부담이 덜할 수 있어요."),
+    "noise": ("아파트처럼 생활 소음이 많은 곳이라면 소리에 어떻게 반응하는지 보호소에 확인해 보세요.",
+              "생활 소음이 많은 곳이라도 상대적으로 부담이 덜할 수 있어요."),
+    "howl": ("아파트·공동주택이라면 짖음이나 하울링이 있었는지 보호소에 확인해 보세요.",
+             "소리 걱정이 있는 공동주택이라도 상대적으로 부담이 덜할 수 있어요."),
+    "recall": ("산책 훈련이 상대적으로 수월할 수 있어요. 그래도 산책할 때 목줄은 꼭 해 주세요.",
+               "산책할 때는 목줄을 꼭 하고, 불렀을 때 오는 연습이 필요할 수 있어요."),
+}
+
 
 def trend_evidence(name: str, keys: Iterable[str], prefix: str = "") -> dict[str, Item]:
     """품종의 생활 경향 근거. 자료에 없는 품종·칸은 넣지 않는다(말할 것이 없으면 말하지 않는다)."""
@@ -123,26 +163,50 @@ def trend_evidence(name: str, keys: Iterable[str], prefix: str = "") -> dict[str
             continue
         q = data["questions"][key]
         word = "많은" if t["dir"] == "more" else "적은"
+        advice = TREND_ADVICE[key][0 if t["dir"] == "more" else 1]
         out[f"{prefix}breedinfo.trend_{key}"] = (
             f"{name} 미국 보호자 설문: '{q['behavior']}'이라는 응답이 다른 품종보다 {word} 편 "
-            f"({name} {t['n']}마리 중 {t['pct']}%, 전체 {q['overall_pct']}%) (출처 {data['source']})",
+            f"({name} {t['n']}마리 중 {t['pct']}%, 전체 {q['overall_pct']}%) (출처 {data['source']}) "
+            f"→ 그래서(Re:봄 안내): {advice}",
             "품종 자료", data["source"], data["url"], TREND_NOTE)
     return out
 
 
 # ───────── 안내 근거 ─────────
 
-GUIDE_QUESTIONS = ("보호소에 물어보면 좋은 질문(Re:봄 안내): 혼자 두었을 때 짖거나 불안해했나요? / "
-                   "다른 개·고양이와 같은 공간에서 지낸 적이 있나요? / 산책은 하루에 얼마나 했고, 줄을 당기나요? / "
-                   "처음 보는 사람이나 아이를 만났을 때 어땠나요? / 배변은 어디서 하나요?")
+# 보호소에 물어볼 질문: 물은 것에 맞는 두 개만(12-09: 다섯 개를 늘어놓으면 길고, 특징을 물었는데 산책 질문이 나왔다).
+# 특징·성격 자료가 없는 품종도 그 주제로 보호소에 물을 질문을 남긴다
+GUIDE_BY_ASPECT: dict[Aspect, tuple[str, str]] = {
+    "alone": ("혼자 두었을 때 짖거나 불안해했나요?", "혼자 있을 때 물건을 망가뜨리거나 배변 실수를 하나요?"),
+    "animals": ("다른 개·고양이와 같은 공간에서 지낸 적이 있나요?", "다른 동물을 만났을 때 어떻게 반응하나요?"),
+    "people": ("처음 보는 사람이나 아이를 만났을 때 어땠나요?", "손님이 오면 짖거나 숨지는 않나요?"),
+    "noise": ("짖거나 하울링이 있어 아파트에서 지내기 어렵지는 않나요?", "초인종이나 바깥 소리에 많이 짖나요?"),
+    "activity": ("하루 산책량이나 활동량은 어떤가요?", "산책할 때 줄을 당기나요?"),
+    "tips": ("짖거나 하울링이 있어 아파트에서 지내기 어렵지는 않나요?", "털갈이가 심하거나 털 손질을 자주 해야 하나요?"),
+    "personality": ("하루 산책량이나 활동량은 어떤가요?", "사람을 좋아하고 잘 따르나요?"),
+    "more": ("털갈이가 심하거나 털 손질을 자주 해야 하나요?", "사람을 좋아하고 잘 따르나요?"),
+}
+GUIDE_DEFAULT = ("혼자 두었을 때 짖거나 불안해했나요?", "사람을 좋아하고 잘 따르나요?")
+
+
+def guide_questions(aspect: Aspect | None = None, profile: Iterable[str] = ()) -> tuple[str, ...]:
+    """물은 것에 맞는 질문 두 개. 보호소 질문 자체를 물으면 이 대화의 생활 정보에 닿는 것부터."""
+    if aspect in GUIDE_BY_ASPECT:
+        return GUIDE_BY_ASPECT[aspect]
+    picks = [GUIDE_BY_ASPECT[PROFILE_ASPECT[x]][0] for x in profile if x in PROFILE_ASPECT]
+    return tuple(dict.fromkeys([*picks, *GUIDE_DEFAULT]))[:2]
+
+
 EDU_URL = "https://apms.epis.or.kr/home/kor/main.do"
 GUIDE_EDU = ("동물사랑배움터 '반려견 입양 전 교육': 누구나 회원가입 후 온라인으로 들을 수 있는 3차시 교육으로, "
              "입양 전 마음가짐·사회화 교육(짖음 등 행동)·건강 관리를 다룸 (출처 동물사랑배움터)")
 
 
-def guide_evidence(prefix: str = "", *, edu: bool = False) -> dict[str, Item]:
-    """보호소에 물어볼 질문. edu: 입양 전 교육 안내도(처음 키운다고 했거나 보호소 질문을 물었을 때)."""
-    out: dict[str, Item] = {f"{prefix}breedinfo.guide_questions": (GUIDE_QUESTIONS, "품종 자료", None, None, None)}
+def guide_evidence(prefix: str = "", aspect: Aspect | None = None, profile: Iterable[str] = (), *,
+                   edu: bool = False) -> dict[str, Item]:
+    """보호소에 물어볼 질문(물은 것에 맞는 두 개). edu: 입양 전 교육 안내도(처음 키운다고 했거나 보호소 질문을 물었을 때)."""
+    text = "보호소에 물어보면 좋은 질문(Re:봄 안내): " + " / ".join(guide_questions(aspect, profile))
+    out: dict[str, Item] = {f"{prefix}breedinfo.guide_questions": (text, "품종 자료", None, None, None)}
     if edu:
         out[f"{prefix}breedinfo.guide_edu"] = (GUIDE_EDU, "품종 자료", "동물사랑배움터", EDU_URL, None)
     return out
