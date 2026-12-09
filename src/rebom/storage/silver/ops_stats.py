@@ -48,6 +48,9 @@ def build_notice_stats(prepared: Mapping[str, Any], previous_rows: Iterable[Mapp
         for row in history if row.get("event_type") != "INITIAL"
     )
     out.update({
+        "total_input": prepared.get("total_input"),
+        "unique_count": prepared.get("unique_count"),
+        "unchanged_count": prepared.get("unchanged_count"),
         "insert_count": inserted,
         "update_count": len(delta) - inserted,
         "history_count": len(history),

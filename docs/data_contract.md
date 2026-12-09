@@ -704,6 +704,21 @@ python -m rebom.serving.sync activate --version text_embedding@4 --by <이름> -
 - **누가 쓰나**
   - Silver(저장 이미지, DB 드라이버 없음): 준비가 끝난 직후(충돌로 멈추기 전에) 건수만 담은 JSON 을 `s3://<버킷>/ops/<env>/silver_notice/<bronze_run_id>.json` 에 쓴다(`storage/silver/ops_stats.py`). 공고 값은 넣지 않는다(공고번호·충돌 목록 이름·건수).
   - DAG 끝 `write_ops_summary`(임베딩 이미지, `trigger_rule=all_done`): `python -m rebom.common.ops_summary --run-id …` 가 Bronze manifest·사진 실행 기록·Silver 건수 파일·발행 기록·Gold 실행 기록을 읽어 단계별 요약·실패를 한 트랜잭션으로 쓰고, Silver·Gold 표 구조 지문을 남긴다. `--dry-run` 은 쓰지 않고 출력만 한다.
+  - `after_tagging` 끝 `write_ops_summary`(all_done, 2026-12-08): `--run-id latest --gold-only` 로 가장 큰 순번 READY 발행의 Gold 단계만 다시 모아 덮어쓴다. `rescue_ingest` 끝 요약은 글 임베딩·태깅보다 먼저 돌아 그 단계들이 빠지기 때문이다. Gold 만 모으므로 `embed_text` 뒤에만 이어 RDS 스위치(`rebom_rds_sync_enabled`)가 꺼진 날에도 돈다.
+- **단계별 건수·시각 출처** [2026-12-08]
+
+  | 단계 | input | output | failed | 시작 · 끝 |
+  |---|---|---|---|---|
+  | `bronze` | 구간 `total_count` 합 | 파일 `record_count` 합 | 경고 실패 수 | manifest `fetched_at` · manifest 파일 수정 시각 |
+  | `photo` | `counts.to_process` | `counts.stored` | `counts.failed` | manifest `generated_at` · `updated_at` |
+  | `silver_notice` | Bronze 공고 행 `total_input`(Silver 건수 파일, 12/8 이후) | insert + update | 0(차단은 실패 줄) | `observed_at` · 없음 |
+  | `silver_photo` | 적용 + 보류 칸 | `applied_count` | 보류 칸 `failed_count`(사진 단계 실패와 같은 칸) | 발행 기록 `photo_journal_key` 의 journal `processed_at` |
+  | `silver_publish` | 없음(화면은 발행 순번) | 없음 | 없음 | `published_at` |
+  | `gold_image_embedding`·`gold_text_embedding` | 처리 기록 수 | `OK` | 실패 상태 | `gold_run_input.started_at` · 처리 기록 마지막 `gold_updated_at` |
+  | `gold_<태깅 작업>` | 처리 기록 수 | 실패가 아닌 것(`OK`·`NO_RESULT`·`NO_TEXT`·`NO_PHOTO`) | 실패 상태 | 요청·처리 기록의 처음 · 마지막 |
+  | `rds_<경로>` | 아래 RDS 동기화 | | | 동기화 시작 · 끝 |
+
+  태깅은 `gold_run_input` 을 남기지 않고 발행본이 아닌 현재 Silver 를 읽으므로, 이 발행의 `published_at` 부터 다음 READY 발행의 `published_at` 전까지 `gold_inference_log` 에 남은 태깅 작업 기록을 작업별로 합친다(`stats.attribution = publish_window`, 실행 id 는 `stats.gold_run_ids`). 글 태깅은 한 요청(`task = text_jev`)으로 성격·건강을 같이 물어서, 요청 수·비용은 두 작업에 같이 붙고 `stats.shared_request_tasks` 에 적는다(합치면 두 번 셈).
   - RDS 동기화(`python -m rebom.serving.sync <경로>`): 끝날 때 `rds_<경로>` 단계를 직접 쓴다. 오래된 입력(종료 코드 4)은 `warn`/`stale_input`, `config_hash` 불일치는 `failed`/`config_hash_mismatch`, 그 밖은 `sync_error`. `--dry-run` 은 기록하지 않는다. 환경은 `REBOM_OPS_ENV`(기본 `test`). 건수: `input_count` = 읽은 입력 행(notice_status 는 Silver 공고, photo_vector 는 Silver 사진 칸, tag·text_vector 는 Gold 행), `output_count` = RDS 에 쓴 행(넣기·바꾸기 + 지우기, photo_vector 는 사진 칸과 사진 벡터의 합). 활성 버전이 없어 건너뛰면 `skipped`. 실행 키(`bronze_run_id`·`publish_id`)는 그 실행이 읽은 발행·공고 완료 기록에서 가져온다(`--publish-id` 없이 도는 `after_tagging` 의 tag·text_vector 도, 결과 없이 실패한 실행도 기록된다. 2026-12-08 전에는 이 둘이 빠졌고 건수 칸도 비어 있었다).
 - **기록은 본 작업을 멈추지 않는다**: 표가 아직 없거나 DB 가 닿지 않아도 예외를 삼키고 표준 오류에 `OPS_LOG_SKIPPED:`(S3 건수 파일은 `OPS_STATS_SKIPPED:`) 한 줄만 남긴다. `REBOM_OPS_LOG=off` 면 쓰지 않는다(로컬 시험용).
 - **수집(bronze) 단계 줄** [11/27]

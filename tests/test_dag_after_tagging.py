@@ -161,3 +161,23 @@ def test_no_immediate_failure_callback():
     """작업 실패는 출근 요약(daily_alert)이 Airflow API 로 모아 알린다 (12/3)."""
     src = DAG_FILE.read_text(encoding="utf-8")
     assert "on_failure_callback" not in src and "SlackWebhookNotifier" not in src
+
+
+def test_ops_summary_runs_last_for_gold_stages(monkeypatch):
+    """rescue_ingest 끝 요약은 글 임베딩·태깅보다 먼저 돈다. 여기서 같은 발행의 Gold 단계를 덧붙인다(12/8)."""
+    from rebom.common import ops_summary
+
+    args = _tasks()["write_ops_summary"]
+    assert args[:4] == ["--run-id", "latest", "--gold-only", "--env"]
+    assert args[args.index("--publish-prefix") + 1] == _constants(DAGS / "rescue_ingest.py")["SILVER_PUBLISH_PREFIX"]
+    assert args[args.index("--gold-env") + 1] == args[args.index("--env") + 1] == "prod"
+    src = DAG_FILE.read_text(encoding="utf-8")
+    assert 'cmds=["python", "-m", "rebom.common.ops_summary"]' in src
+    assert "embed_text >> write_ops_summary" in src  # RDS 스위치(ShortCircuit) 뒤가 아니라 꺼진 날에도 돈다
+    assert "sync_tag >> write_ops_summary" not in src and "rds_sync_enabled >> write_ops_summary" not in src
+    block = src[src.index('task_id="write_ops_summary"'):]
+    assert 'trigger_rule="all_done"' in block[:600]
+    # 인자를 실제 CLI 가 받는지 (발행이 없으면 아무것도 쓰지 않고 0)
+    monkeypatch.setattr(ops_summary, "s3_client", lambda profile=None: type(
+        "S3", (), {"get_paginator": lambda self, n: type("P", (), {"paginate": lambda self, **k: iter([{}])})()})())
+    assert ops_summary.main([*args, "--dry-run"]) == 0

@@ -8,6 +8,8 @@ photo_tags(tag_photos)·text_tags(tag_texts) 가 **둘 다** 성공하면(각 As
                                        가장 큰 순번의 READY 발행의 보호중 공고 중 카드가 새로 생기거나 바뀐 공고 → Gold 글 벡터
   [rds_sync_enabled, embed_text] → sync_tag           python -m rebom.serving.sync tag           Gold 태그(활성 버전) → RDS
   [rds_sync_enabled, embed_text] → sync_text_vector   python -m rebom.serving.sync text_vector   Gold 글 벡터 → RDS
+  embed_text → (all_done) write_ops_summary   python -m rebom.common.ops_summary --run-id latest --gold-only
+                                       글 임베딩·태깅 Gold 단계를 그 발행의 운영 기록(ops_run_summary)에 덧붙임
 
   전체 흐름: 수집 → 정제(Silver 발행) → 이미지 임베딩 → RDS 사진 벡터            (rescue_ingest)
                                     → 사진 태깅 · 글 태깅                    (photo_tags · text_tags)
@@ -20,6 +22,8 @@ photo_tags(tag_photos)·text_tags(tag_texts) 가 **둘 다** 성공하면(각 As
 - 태깅 하나가 실패하면 그날은 돌지 않는다(그 Asset 이 갱신되지 않음). 다음 날 둘 다 끝나면 돌고, 급하면 손으로 실행한다.
 - RDS 쓰기는 Variable rebom_rds_sync_enabled 가 "true" 일 때만(rescue_ingest 와 같은 스위치). 꺼져 있어도 글 임베딩(Gold)은 돈다.
 - 동시에 두 개가 돌지 않게 max_active_runs=1. RDS 쪽도 sync_state 행 잠금으로 순서가 지켜진다.
+- write_ops_summary: rescue_ingest 끝의 운영 기록 요약은 글 임베딩·태깅보다 먼저 돌아 그 단계들이 빠진다. 여기서 같은 발행
+  (가장 큰 순번)의 Gold 단계만 다시 모아 덮어쓴다(12/8). 기록이 실패해도 종료 코드 0.
 - 실제 처리는 임베딩 이미지(rebom/embed)가 한다. 이 파일에는 순서와 호출만 둔다 (AGENTS.md 3번).
 - Gemini 키(rebom/embed/prod/gemini_api_key)와 DB 접속(rebom/dev/rebom-db)은 노드 역할로 Secrets Manager 에서 읽는다.
 """
@@ -128,3 +132,15 @@ with DAG(
 
     [rds_sync_enabled, embed_text] >> sync_tag
     [rds_sync_enabled, embed_text] >> sync_text_vector
+
+    # 운영 기록: 이 발행의 Gold 단계(글 임베딩·태깅)를 덧붙인다. 글 임베딩이 실패해도 한 번(all_done)
+    write_ops_summary = embed_pod(
+        task_id="write_ops_summary",
+        name="write-ops-summary-after-tagging",
+        cmds=["python", "-m", "rebom.common.ops_summary"],
+        arguments=["--run-id", "latest", "--gold-only", "--env", SILVER_ENV, "--gold-env", GOLD_ENV,
+                   "--bucket", DATA_BUCKET, "--publish-prefix", SILVER_PUBLISH_PREFIX],
+        trigger_rule="all_done",
+        retries=0,
+    )
+    embed_text >> write_ops_summary  # Gold 만 모으므로 RDS 동기화를 기다리지 않는다(스위치가 꺼져도 돎)
