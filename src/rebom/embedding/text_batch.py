@@ -302,6 +302,12 @@ def species_specs(config: dict) -> list:
     return out
 
 
+def needed_tag_tasks(config: dict) -> set[str]:
+    """등록 설정이 버전을 적어야 하는 태그 작업: 기본 템플릿과 종별 템플릿이 쓰는 태그의 합."""
+    specs = (card_template.load(config["template_version"]), *species_specs(config))
+    return {task for spec in specs if spec.uses_tags for task in spec.tag_tasks}
+
+
 def _count(values) -> dict:
     out: dict = defaultdict(int)
     for v in values:
@@ -372,8 +378,11 @@ def run(catalog, gold, silver, version: str, *, limit: int, write: bool, embedde
         or any(not isinstance(value, str) or not value for value in versions.values())
     ):
         raise ValueError("tag_versions must map supported tag tasks to version strings")
-    if spec.uses_tags and set(versions) != set(spec.tag_tasks):
-        raise ValueError(f"{template} requires versions for {', '.join(spec.tag_tasks)}")
+    # 등록 태그 = 기본 템플릿 + 종별 템플릿이 쓰는 태그의 합(@7: 개 A4 text_personality + 고양이 C2 photo_cat_trait).
+    # 기본 템플릿 것만 비교하면 @7 이 실행 전에 멈춘다(12-09)
+    needed = needed_tag_tasks(config)
+    if spec.uses_tags and set(versions) != needed:
+        raise ValueError(f"{version} requires versions for {', '.join(sorted(needed))}")
     fingerprint = verify_template(catalog, gold, config, write=write)
     if limit < 1:
         raise ValueError("limit must be positive")
