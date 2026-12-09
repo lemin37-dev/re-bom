@@ -402,7 +402,7 @@ def test_day_view_kpis_models_notices_and_reasons():
     v = ops_day.day_view("2026-12-09", DAY_ROWS, DAY_REASONS, PREV_ROWS, [])
     assert v["prevDate"] == "2026-12-08" and v["runIds"] == [DAY_RUN, DAY_RUN2]
     assert v["kpis"] == {"failures": 2, "blocking": 0, "activeNotices": 9617, "modelHandled": 120,
-                         "modelFailed": 3, "costUsd": 0.4, "missingStages": 10}
+                         "modelFailed": 3, "costUsd": 0.4, "missingStages": 9}
     assert v["prevKpis"]["activeNotices"] == 9600 and v["prevKpis"]["costUsd"] == 0.25
     [m] = [m for m in v["models"] if not m["missing"]]
     assert m["task"] == "photo_tag" and m["models"] == ["a → a"] and m["prevCostUsd"] == 0.25
@@ -419,8 +419,13 @@ def test_day_view_marks_expected_stages_without_rows():
     assert te["missing"] and te["status"] == "failed" and te["handled"] is None
     assert "gold_text_card" in gold  # 글 임베딩도 없으면 카드 요약도 빠짐
     assert {m["task"] for m in v["models"] if m["missing"]} >= {"text_embedding", "text_card"}
-    rds = {c["stage"] for c in v["layers"]["rds"]["stages"]}
-    assert {"rds_photo_vector", "rds_text_vector"} <= rds
+    rds = {c["stage"]: c["status"] for c in v["layers"]["rds"]["stages"]}
+    assert rds["rds_photo_vector"] == "failed"
+    assert rds["rds_text_vector"] == "unrecorded"  # 12-10 전엔 이 동기화가 기록을 못 남겼다(실패 아님)
+    assert v["kpis"]["missingStages"] == 9
+    later = ops_day.day_view("2026-12-10", [{**r, "bronze_run_id": "20261210T030011-aaaaaa"} for r in DAY_ROWS],
+                             [], [], [])
+    assert {c["stage"]: c["status"] for c in later["layers"]["rds"]["stages"]}["rds_text_vector"] == "failed"
     # 오늘 아직 06시 전이면 실패가 아니라 '아직'
     early = ops_day.day_view("2026-12-09", DAY_ROWS, [], [], [], still_running=True)
     assert {c["status"] for c in early["layers"]["gold"]["stages"] if c.get("missing")} == {"pending"}

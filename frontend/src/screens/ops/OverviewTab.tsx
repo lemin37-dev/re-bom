@@ -206,6 +206,13 @@ function Layer({ title, layer, stages, badge, onPick }: {
 
 const VERB: Record<string, string> = { bronze: '수집', photo: '저장 대상', silver: '확인', gold: '처리', rds: '확인' }
 
+/** 기록 줄이 없는 단계 카드: failed = 실행 기록 없음, pending = 오늘 아직, unrecorded = 그때 버전은 기록을 못 남김 */
+const MISSING: Record<string, { title: string; note: string }> = {
+  failed: { title: '실행 기록 없음', note: '이날 이 단계가 돌지 않았거나 기록 전에 멈췄어요' },
+  pending: { title: '아직 안 돎', note: '보통 04시 전에 끝나요' },
+  unrecorded: { title: '기록 안 남김', note: '12-10 전 버전은 이 동기화의 운영 기록을 남기지 못했어요 (실패 아님)' },
+}
+
 function StageCard({ s, onPick }: { s: OpsDayCard; onPick: (stage: string) => void }) {
   const layer = stageLayer(s.stage)
   const r = s.result
@@ -213,15 +220,15 @@ function StageCard({ s, onPick }: { s: OpsDayCard; onPick: (stage: string) => vo
   const verb = s.stage === 'photo' ? VERB.photo : VERB[layer]
   const dur = fmtSec(s.durationSec)
   if (s.missing) {
-    const pending = s.status === 'pending'
+    const m = MISSING[s.status] ?? MISSING.failed
     return (
-      <div className={`ops-scard ops-scard-${pending ? 'pending' : 'failed'}`} title={stageLabel(s.stage)}>
+      <div className={`ops-scard ops-scard-${s.status === 'failed' ? 'failed' : 'pending'}`} title={stageLabel(s.stage)}>
         <span className="ops-scard-head">
           <b>{cardName(s.stage)}{techName(s.stage) && <span className="ops-small ops-muted ops-tech">{techName(s.stage)}</span>}</b>
-          <span className={`ops-dot ops-dot-${pending ? 'none' : 'bad'}`} aria-label={pending ? '아직' : '실행 기록 없음'} />
+          <span className={`ops-dot ops-dot-${s.status === 'failed' ? 'bad' : 'none'}`} aria-label={m.title} />
         </span>
-        <span className={`ops-scard-num${pending ? ' ops-muted' : ' ops-bad'}`}>{pending ? '아직 안 돎' : '실행 기록 없음'}</span>
-        <span className="ops-scard-note ops-muted">{pending ? '보통 04시 전에 끝나요' : '이날 이 단계가 돌지 않았거나 기록 전에 멈췄어요'}</span>
+        <span className={`ops-scard-num${s.status === 'failed' ? ' ops-bad' : ' ops-muted'}`}>{m.title}</span>
+        <span className="ops-scard-note ops-muted">{m.note}</span>
       </div>
     )
   }
@@ -379,7 +386,7 @@ function ModelTable({ rows }: { rows: OpsModelRow[] }) {
                       {r.versions.length > 0 && <span className="ops-small ops-muted ops-block">버전 {r.versions.join(', ')}</span>}
                     </th>
                     {r.missing
-                      ? <td colSpan={6} className={r.status === 'pending' ? 'ops-muted' : 'ops-bad ops-strong'}>{r.status === 'pending' ? '아직 안 돎' : '실행 기록 없음'}</td>
+                      ? <td colSpan={6} className={r.status === 'failed' ? 'ops-bad ops-strong' : 'ops-muted'}>{(MISSING[r.status] ?? MISSING.failed).title}</td>
                       : <>
                     <td>{fmtNum(r.handled)}</td>
                     <td className={(r.failed ?? 0) > 0 ? 'ops-bad ops-strong' : 'ops-muted'}>{fmtNum(r.failed)}</td>

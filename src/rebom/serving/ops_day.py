@@ -24,6 +24,9 @@ RDS_STAGES = ("rds_notice_status", "rds_photo_vector", "rds_tag", "rds_text_vect
 GOLD_STAGES = ("gold_image_embedding", "gold_text_embedding", "gold_text_card", "gold_photo_trait", "gold_photo_cat_trait",
                "gold_photo_breed", "gold_text_personality", "gold_text_health")
 EXPECTED_STAGES = (*BRONZE_STAGES, *SILVER_STAGES, *GOLD_STAGES, *RDS_STAGES)
+# 이 날짜 전에는 그 단계가 돌아도 운영 기록을 못 남겼다: after_tagging 의 tag·text_vector 동기화는 --publish-id 없이 돌아
+# 실행 id 를 몰라 기록을 건너뜀(12-03~, PR #185 로 12-09 09:49 고침 → 12-10 실행부터). 이 전에 빠지면 실패가 아니라 '기록 안 남김'
+RECORDED_SINCE = {"rds_tag": "2026-12-10", "rds_text_vector": "2026-12-10"}
 DONE_HOUR_KST = 6  # 평소 04시 전에 끝난다. 오늘 이 시각 전이면 빠진 단계는 '아직'(pending)
 
 
@@ -341,8 +344,8 @@ def missing_stages(cards: Mapping[str, Any]) -> list[str]:
     return out
 
 
-def _missing_card(stage: str, pending: bool) -> dict[str, Any]:
-    return {"stage": stage, "status": "pending" if pending else "failed", "missing": True, "handled": None,
+def _missing_card(stage: str, status: str) -> dict[str, Any]:
+    return {"stage": stage, "status": status, "missing": True, "handled": None,
             "result": {}, "finishedAt": None, "durationSec": None, "runIds": [], "publishSeq": None, "calls": None,
             "costUsd": None, "p50Ms": None, "p95Ms": None, "models": {}, "versions": []}
 
@@ -352,9 +355,13 @@ def day_view(day: str, rows: Iterable[Mapping[str, Any]], reason_rows: Iterable[
              *, still_running: bool = False) -> dict[str, Any]:
     """still_running: 오늘이고 아직 DONE_HOUR_KST 전 → 빠진 단계를 실패가 아니라 '아직'으로."""
     cards, prev_cards = stage_cards(rows), stage_cards(prev_rows)
-    missing = missing_stages(cards)
-    for st in missing:
-        cards[st] = _missing_card(st, still_running)
+    missing = []
+    for st in missing_stages(cards):
+        if day < RECORDED_SINCE.get(st, ""):
+            cards[st] = _missing_card(st, "unrecorded")
+            continue
+        missing.append(st)
+        cards[st] = _missing_card(st, "pending" if still_running else "failed")
     reasons, prev_reasons = day_reasons(reason_rows), day_reasons(prev_reason_rows)
     blocking_silver = sum(r["blocking"] for r in reasons if r["stage"].startswith("silver_"))
     layers: dict[str, dict[str, Any]] = {name: {"stages": []} for name in LAYERS}
