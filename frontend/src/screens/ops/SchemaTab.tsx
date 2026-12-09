@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from 'react'
 import { loadErd, opsApi } from '@/lib/ops-api'
-import type { ErdRef, ErdTable, OpsEnv, OpsSchemaTable } from '@/types/ops'
+import type { ErdRef, ErdTable, OpsEnv, OpsSchema, OpsSchemaTable } from '@/types/ops'
 import { ErdCanvas, refColor } from './ErdCanvas'
 import { fmtTime, shortHash } from './format'
 import { ErrorCard } from './OverviewTab'
@@ -31,6 +31,7 @@ export function SchemaTab({ env, onUnauthorized }: { env: OpsEnv; onUnauthorized
 
   return (
     <div className="ops-stack">
+      {schema.data && <SchemaKpis data={schema.data} />}
       <section className="ops-card" id="ops-erd">
         <div className="ops-drill-head">
           <div>
@@ -75,7 +76,7 @@ export function SchemaTab({ env, onUnauthorized }: { env: OpsEnv; onUnauthorized
         <section className="ops-card">
           <h2 className="ops-h2">RDS 마이그레이션 · 스키마 {schema.data.rdsVersion ?? '—'}</h2>
           {schema.data.pendingMigrations.length > 0
-            ? <p className="ops-warn">아직 적용 안 된 파일: {schema.data.pendingMigrations.join(', ')} → 사람이 python -m rebom.common.migrate apply 로 적용</p>
+            ? <p className="ops-warn">아직 적용 안 된 파일: {schema.data.pendingMigrations.join(', ')} → 사람이 python -m rebom.common.migrate apply --by &lt;이름&gt; 로 적용</p>
             : <p className="ops-muted">이미지에 든 마이그레이션이 모두 적용돼 있어요.</p>}
           <div className="ops-table-wrap">
             <table className="ops-table">
@@ -96,6 +97,38 @@ export function SchemaTab({ env, onUnauthorized }: { env: OpsEnv; onUnauthorized
         </section>
       )}
     </div>
+  )
+}
+
+/** ERD 탭 위 카드 4개 (12-09). 적용 뒤 바뀐 마이그레이션 파일(sha 다름)은 긴급으로 따로 둔다 */
+function SchemaKpis({ data }: { data: OpsSchema }) {
+  const observed = data.tables.filter(t => t.observed)
+  const differ = observed.filter(t => !t.matches)
+  const changed = data.migrations.filter(m => m.applied && m.shaMatches === false)
+  const lastApplied = data.migrations.filter(m => m.applied).map(m => m.appliedAt ?? '').sort().at(-1) || null
+  return (
+    <section className="ops-kpis" aria-label="스키마 요약">
+      <div className={`ops-kpi2 ops-accent-${differ.length ? 'warn' : 'ok'}`}>
+        <div className="ops-kpi2-head"><span>문서와 다른 표</span></div>
+        <strong className={differ.length ? 'ops-warn' : ''}>{differ.length} / {observed.length}</strong>
+        <span className="ops-muted ops-small">{differ.length ? differ.slice(0, 3).map(t => t.table).join(', ') + (differ.length > 3 ? ' …' : '') : '관측한 표 모두 문서와 같음'}</span>
+      </div>
+      <div className={`ops-kpi2 ops-accent-${changed.length ? 'bad' : 'ok'}${changed.length ? ' is-bad' : ''}`}>
+        <div className="ops-kpi2-head"><span>적용 뒤 바뀐 파일</span>{changed.length > 0 && <span className="ops-pill ops-pill-bad">긴급</span>}</div>
+        <strong className={changed.length ? 'ops-bad' : ''}>{changed.length}</strong>
+        <span className="ops-muted ops-small">{changed.length ? `sha 다름: ${changed.map(m => m.filename).join(', ')}` : '적용한 파일의 sha256 이 모두 같음'}</span>
+      </div>
+      <div className={`ops-kpi2 ops-accent-${data.pendingMigrations.length ? 'warn' : 'ok'}`}>
+        <div className="ops-kpi2-head"><span>적용 대기</span></div>
+        <strong className={data.pendingMigrations.length ? 'ops-warn' : ''}>{data.pendingMigrations.length}</strong>
+        <span className="ops-muted ops-small">{data.pendingMigrations.length ? data.pendingMigrations.slice(0, 3).join(', ') + (data.pendingMigrations.length > 3 ? ` 외 ${data.pendingMigrations.length - 3}개` : '') : '모두 적용됨'}</span>
+      </div>
+      <div className="ops-kpi2 ops-accent-info">
+        <div className="ops-kpi2-head"><span>스키마 버전</span></div>
+        <strong>{data.rdsVersion ?? '—'}</strong>
+        <span className="ops-muted ops-small">마지막 적용 {fmtTime(lastApplied)}</span>
+      </div>
+    </section>
   )
 }
 

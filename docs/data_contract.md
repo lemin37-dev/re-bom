@@ -743,7 +743,10 @@ python -m rebom.serving.sync activate --version text_embedding@4 --by <이름> -
 | 경로 | 내용 | 출처 |
 |---|---|---|
 | `GET /ops/overview` | 수집 상태(`ok`·`aborted`·`not_run`, 오늘 KST 기준)와 마지막 성공 시각, "오늘"(마지막 수집일) 단계 띠·카드·원인별 건수 | `ops_run_summary`, `ops_failure` |
-| `GET /ops/runs?days=14` | 실행별 단계 상태·건수 (추이) | `ops_run_summary` |
+| `GET /ops/day?date=YYYY-MM-DD` | [12-09] 날짜(수집 실행 id 의 KST 날짜) 하나의 현황: KPI 4개(실패·보호 중 공고·모델 처리·비용)와 전날 같은 KPI, 영역별(Bronze·Silver·Gold·RDS) 단계 카드(다룬 건수·결과·종료 시각·소요), SILVER 배지, 실패 원인, 모델 표, 공고 증감. 날짜를 안 주면 기록이 있는 가장 최근 날 | `ops_run_summary`, `ops_failure` |
+| `GET /ops/days` | [12-09] 기록이 있는 수집일 목록(최근 90개) | `ops_run_summary` |
+| `GET /ops/trace?date=` | [12-09] 그날(KST) 자연어(Rewrite)·챗봇 추적: KPI, 사람이 확인할 일(긴급·점검·판단, 보안 의심 포함), 추적 목록(문제 건 위로) | `chat_turn`, `rewrite_trace` |
+| `GET /ops/trace/{chat\|rewrite}/{id}` | [12-09] 한 건의 단계 상세(입력 → 의도 분류/모델 호출 → 검색 → 답 생성 → 근거 검증 → 결과). 챗봇 id 는 `세션:턴` | `chat_turn`, `rewrite_trace` |
 | `GET /ops/failures?run_id=…&stage=&reason_code=&blocking=` | 실패 건별 목록과 증거(`evidence`, 원문 위치 `evidence_ref`) | `ops_failure` |
 | `GET /ops/animals/{desertion_no}` | 공고 하나 추적: 그 공고·사진 칸(`번호#칸`)의 실패 기록과 서비스 표 상태(보호 상태·사진·태그 수) | `ops_failure`, `service_notice` |
 | `GET /ops/erd` | 문서(DBML) 흐름 ERD: 층·영역(TableGroup)·표·칼럼 설명과 예시(`예:` 줄)·값 목록(Enum)·연결(`links.dbml` 처리 연결 + RDS 외래키, 키 이름·색) | `ops_schema_catalog.json` (DB 안 읽음) |
@@ -751,7 +754,16 @@ python -m rebom.serving.sync activate --version text_embedding@4 --by <이름> -
 
 - **카드 규칙**: 수집 실패 = bronze·photo 실패 중 알려진 예외·재시도로 받아낸 건을 뺀 수, 정제 = Silver 의 차단(`blocking`) 건만(11/27 결정), 모델 = `gold_*` 단계 `failed_count` 합, 동기화 = `rds_*` 실패 수. 원인별 목록은 `count`·`knownException`·`recovered`·`actionable` 을 함께 준다.
 - **스키마 비교**: 층마다 타입 표기가 달라(DBML·Iceberg·PostgreSQL) 칼럼 **이름**만 비교하고(`missingInReal`·`extraInReal`), 실제 지문·`schema_id`·바뀐 횟수는 관측값 그대로 보여 준다. 문서 쪽은 API 이미지에 docs/ 가 없어 `src/rebom/serving/ops_schema_catalog.json` 으로 옮겨 둔다. DBML·마이그레이션을 고치면 `python scripts/schema/build_schema_catalog.py` 로 다시 만들고, 안 만들면 `tests/test_ops_api.py` 와 PR CI(`schema-version.yml`)가 실패한다.
-- **화면**: `frontend/` 의 `/ops` (`src/screens/ops/`). 서비스 화면 틀 없이 그리고 메뉴에 넣지 않는다. 탭1 수집·처리 현황(수집 상태, 카드, 단계 띠, 실패 원인 → 건별 → 증거, 공고 하나 추적, 최근 실행 추이), 탭2 테이블 흐름(`/ops/erd`)·스키마 비교·마이그레이션. 원인 코드·단계 설명은 DBML Enum(`ops_reason_code`) note 를 그대로 쓴다. 로그인 쿠키를 보내려고 요청마다 `credentials: 'include'`, 로컬 개발(웹 3000 → API 8000)을 위해 API CORS 는 `allow_credentials` 를 켠다(허용 주소는 `REBOM_CORS_ORIGINS` 목록만).
+- **화면**: `frontend/` 의 `/ops` (`src/screens/ops/`). 서비스 화면 틀 없이 그리고 메뉴에 넣지 않는다. 탭1 수집·처리 현황(날짜 기준 KPI·영역별 단계 카드, 실패 원인 → 건별 → 증거, 공고 증감, 모델 표, 공고 하나 추적), 탭2 자연어·챗봇 추적, 탭3 테이블 흐름(`/ops/erd`)·스키마 비교·마이그레이션. 14일 실행 추이(`/ops/runs`)는 12-09 재설계에서 뺐다. 원인 코드·단계 설명은 DBML Enum(`ops_reason_code`) note 를 그대로 쓴다. 로그인 쿠키를 보내려고 요청마다 `credentials: 'include'`, 로컬 개발(웹 3000 → API 8000)을 위해 API CORS 는 `allow_credentials` 를 켠다(허용 주소는 `REBOM_CORS_ORIGINS` 목록만).
+- **날짜 기준 현황 (2026-12-09 재설계)**: 카드는 '이 단계가 다룬 건수' 하나와 결과 줄만 보인다(입력 → 출력 화살표는 같은 실행의 입력·출력을 어제 → 오늘로 읽는 오해가 있어 없앴다). 하루에 실행이 여럿이면 단계마다 건수는 더하고, 상태는 가장 나쁜 것, 종료 시각은 가장 늦은 것, 소요는 합, p50 은 호출 수 가중 평균, p95 는 최대. 전일 대비는 전날 같은 지표. 다룬 건수와 결과:
+  - Bronze `bronze` 받은 행(output), `photo` 처리할 사진 칸(input) · 저장 · 실패 · 신규/교체/재시도(manifest `counts`).
+  - Silver `silver_notice` 고유 공고 수 · 신규(`insert_count`) · 수정(`update_count`) · 빠짐(실제·추정 종료) · 그대로. `silver_photo` 적용+보류 칸 · 신규/수정은 같은 날 `photo` 의 `new`·`replaced`, 빠짐·그대로는 기록이 없어 '—'. 발행(`silver_publish`)은 카드 대신 SILVER 배지: `published`(발행 완료) · `rds_behind`(발행했는데 RDS 공고 반영 안 됨·실패) · `blocked`(정제 실패·차단) · `pending`(발행 전), 순번은 툴팁.
+  - Gold `gold_<작업>` 처리 · 성공 · 실패, 호출·비용·지연은 모델 표에.
+  - RDS `rds_<경로>` 읽은 행 · 신규 · 수정 · 빠짐 · 그대로. 동기화 plan 의 `inserts`(RDS 에 없던 행, 12-09 추가)로 나눈다: 신규 = `inserts`, 수정 = `upserts − inserts`(공고는 `− closed_now`), 빠짐 = `deletes`(공고는 보호중 → 종료 `closed_now`). `inserts` 가 없는 옛 기록은 신규·수정을 '—'로 둔다. `rds_notice_status` 는 반영 뒤 보호중 공고 수(`active_total`)를 함께 남기고, 이것이 '보호 중 공고' KPI 다.
+  - 옛 기록 보정: `rds_photo_vector` 에 `silver_photos` 가 없으면 화면이 `upserts + unchanged + no_notice`(= 읽은 Silver 사진 칸)로 다룬 건수를 계산한다. Silver 공고 정제의 `total_input`·`unique_count`·`unchanged_count`, `rds_notice_status` 의 `active_total`(공고 완료 기록의 Silver 스냅샷 보호중 수), 태깅 단계의 모델명(`stats.models`)은 `python -m rebom.common.ops_backfill --env prod --since <날짜> [--gold]` 가 원본에서 다시 세어 빈 칸만 채운다(`stats.backfilled` 표시, AI 도구는 `--dry-run` 까지). RDS 신규·수정 구분(`inserts`)은 다시 셀 수 없어 '—'로 둔다.
+  - 빠진 단계: 그날 기록이 하나라도 있는데 매일 돌아야 하는 단계(`ops_day.EXPECTED_STAGES`: Bronze 2·Silver 2·Gold 8·RDS 4) 줄이 없으면 '실행 기록 없음' 실패 카드(`missing: true`, status failed)를 만들고 KPI `missingStages` 로 센다. 글 카드 요약(`gold_text_card`)은 새로 요약할 공고가 없으면 줄이 없으므로 글 임베딩도 없을 때만 빠짐이다. 오늘이고 06시(KST) 전이면 status pending('아직 안 돎')이고 세지 않는다. `rds_tag`·`rds_text_vector` 는 12-10 전 실행이면 status unrecorded('기록 안 남김', 세지 않음): after_tagging 동기화가 실행 id 를 몰라 기록을 건너뛰던 버그(PR #185 로 고침) 때문이다(`ops_day.RECORDED_SINCE`).
+  - 모델 표: 글 카드 LLM 정리(`gold_text_card`, embed_text 안에서 돌고 gold_run_input 이 없음)도 태깅처럼 발행 시각 창으로 모은다(12-09). 작업별 결과 버전(임베딩 `version`, 태깅 `versions`)을 보인다. 버전이 모델·프롬프트를 묶으므로 모델명은 화면에 따로 보이지 않는다(`stats.models` 는 기록에 남김). 운영 화면은 prod 기록만 본다(환경 선택 없음).
+- **자연어·챗봇 추적 (12-09)**: 이 탭만 새로고침 버튼으로 다시 읽는다(자동 폴링 없음). 보안 의심은 사용자 말에서 지시를 바꾸려는 말을 규칙으로 찾는다(`serving/trace_flags.py`: 규칙 무시·지시문 보여 달라·역할 바꾸기·형식 밖으로·태그 흉내·특수 토큰). 막는 것은 프롬프트·근거 검증(17.1)이 하고 여기서는 사람이 보게 표시만 한다. 등급: 긴급(보안 의심·모델 호출 실패), 점검(고정 문구 답이 된 분류·생성 실패, 잘린 답, 근거 검증에서 버린 문장, 10초 넘는 응답, 키 없음), 판단(근거 없음·범위 밖·공고 미선택·품종 자료 없음·턴 상한, Rewrite 가 조건을 못 뽑음).
 - **아직 안 하는 것**: Gold 건별 실패·모델 추적(작업·버전·비용, API 이미지에 Iceberg 읽기 없음).
 
 ### 16.5 검색 API 품종·중성화·지역 필터 [2026-12-01, 11/30 작업 지시서 작업 1]
@@ -845,3 +857,12 @@ python -m rebom.serving.sync activate --version text_embedding@4 --by <이름> -
 - 사용자 말(`chat_turn.user_text`)의 전화번호는 `[번호]` 로 바꿔 저장한다(그 뒤 `llm_io.clean` 으로 다듬은 값, 17.1). 공고 근거(`answer`·`raw_answer`)에 들어가는 특이사항·사회성·건강 원문도 같은 규칙으로 가린다.
 - 보호자 실명(`careOwnerNm`)은 근거에도 기록에도 넣지 않는다(서비스 표 `service_notice` 에 없다).
 - 세션은 화면이 만든 UUID 뿐이다. 로그인·IP·브라우저 정보는 저장하지 않는다.
+
+### 17.4 검색창 자연어 처리 기록 (rewrite_trace) [v0.11, 2026-12-09]
+
+`GET /query/rewrite` 한 번 = 1행(마이그레이션 `018_rewrite_trace.sql`, DBML `TableGroup search_log`). 전에는 로그 한 줄만 남아 Rewrite 가 문장을 어떻게 나눴는지 나중에 확인하기 어려웠다. `/ops` 추적 탭(16.4)이 읽는다.
+
+- 칸: 입력 문장(`input_text`, 전화번호는 `[번호]`), 검색 탭, 결과 출처(`model`·`fallback`)와 fallback 이유(`no_key`·`model_error`·`bad_answer`), 뽑은 조건, 남은 문장, 바꾼 말(`changes`), 질문지 버전, LLM 호출 기록 한 건(`llm`, `chat_turn.llm` 항목과 같은 칸, 부르지 않았으면 NULL), 전체 지연, 표시(`flags`, 보안 의심이면 `injection_suspect`).
+- 빈 문장(`empty`)은 기록하지 않는다.
+- 쓰기는 응답 뒤(FastAPI `BackgroundTasks`)에 하고, 실패하면(표 없음·연결 끊김) 경고 로그만 남기고 검색 응답은 그대로다. sample 모드는 메모리에 둔다.
+- 90일 보관: `created_at` 이 90일 지난 행을 `python -m rebom.serving.chat.retention` 이 챗봇 기록과 함께 지운다(같은 DAG `chat_retention`). 표가 없으면(018 적용 전) 건너뛴다.

@@ -4,7 +4,10 @@
   POST /ops/logout
   GET  /ops/me           로그인 확인
   GET  /ops/overview     "오늘"(마지막 수집일) 카드·단계 띠·원인별 건수 + 수집 상태(ok / aborted / not_run)·마지막 성공
-  GET  /ops/runs         최근 N일 실행별 단계 상태 (추이)
+  GET  /ops/day          날짜(KST 수집일) 하나의 현황: KPI·전일 KPI·영역별 단계 카드·실패 원인·모델 표·공고 증감 (12-09)
+  GET  /ops/days         기록이 있는 수집일 목록 (날짜 고르기)
+  GET  /ops/trace        그날 자연어(Rewrite)·챗봇 추적: KPI·사람이 확인할 일·추적 목록
+  GET  /ops/trace/{kind}/{id}  추적 한 건의 단계 상세
   GET  /ops/failures     한 실행의 실패 건별 목록 (단계·원인·차단만 거르기)
   GET  /ops/animals/{no} 공고 하나 추적: 실패 기록 + 서비스 표 상태
   GET  /ops/erd          문서(DBML) 흐름 ERD: 층·영역·표·칼럼 설명과 예시·값 목록·연결
@@ -26,7 +29,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from pydantic import BaseModel, Field
 
 from rebom.common.config import DataMode
-from rebom.serving import ops_auth
+from rebom.serving import ops_auth, ops_day, ops_trace
 from rebom.serving.ops_store import OpsNotReady
 
 log = logging.getLogger(__name__)
@@ -158,16 +161,6 @@ def overview(latest: Mapping[str, Any] | None, last_success: Mapping[str, Any] |
         "stages": stage_list,
         "reasons": reasons,
     }
-
-
-def runs_view(rows: Iterable[Mapping[str, Any]]) -> list[dict[str, Any]]:
-    runs: dict[str, dict[str, Any]] = {}
-    for r in rows:
-        run = runs.setdefault(r["bronze_run_id"], {"runId": r["bronze_run_id"], "date": run_date(r["bronze_run_id"]),
-                                                    "stages": {}})
-        run["stages"][r["stage"]] = {"status": r["status"], "inputCount": r.get("input_count"),
-                                     "outputCount": r.get("output_count"), "failedCount": r.get("failed_count")}
-    return list(runs.values())
 
 
 def load_catalog() -> dict[str, Any]:
@@ -322,12 +315,41 @@ def build_router(today=_today) -> APIRouter:
         counts = run(store.failure_counts, e, run_id) if run_id else []
         return {"env": e, **overview(latest, last_success, stages, counts, today())}
 
-    @router.get("/runs")
-    def get_runs(request: Request, env: Literal["test", "prod"] | None = None, days: int = Query(14, ge=1, le=90),
+    @router.get("/day")
+    def get_day(request: Request, day: str | None = Query(None, alias="date", pattern=ops_day.DATE.pattern),
+                env: Literal["test", "prod"] | None = None, store=Depends(require)) -> dict[str, Any]:
+        """날짜를 안 주면 기록이 있는 가장 최근 수집일."""
+        e = env_of(request, env)
+        days = run(store.run_days, e, 1)
+        d = day or (f"{days[0][:4]}-{days[0][4:6]}-{days[0][6:]}" if days else today())
+        prefix, prev = ops_day.day_prefix(d), ops_day.day_prefix(ops_day.prev_day(d))
+        running = d == today() and datetime.now(KST).hour < ops_day.DONE_HOUR_KST
+        return {"env": e, "today": today(), **ops_day.day_view(
+            d, run(store.day_stages, e, prefix), run(store.day_failure_counts, e, prefix),
+            run(store.day_stages, e, prev), run(store.day_failure_counts, e, prev), still_running=running)}
+
+    @router.get("/days")
+    def get_days(request: Request, env: Literal["test", "prod"] | None = None,
                  store=Depends(require)) -> dict[str, Any]:
         e = env_of(request, env)
-        first = (datetime.strptime(today(), "%Y-%m-%d").date() - timedelta(days=days - 1)).strftime("%Y%m%d")
-        return {"env": e, "days": days, "runs": runs_view(run(store.runs_since, e, first))}
+        return {"env": e, "today": today(),
+                "days": [f"{d[:4]}-{d[4:6]}-{d[6:]}" for d in run(store.run_days, e, 90)]}
+
+    @router.get("/trace")
+    def get_trace(request: Request, day: str | None = Query(None, alias="date", pattern=ops_day.DATE.pattern),
+                  store=Depends(require)) -> dict[str, Any]:
+        """대화·Rewrite 기록은 env 구분이 없다(검색 API 가 붙은 RDS 하나). 날짜는 KST 하루."""
+        d = day or today()
+        chat, rewrite = run(store.trace_rows, d)
+        return {"date": d, "today": today(), "readAt": datetime.now(KST).isoformat(timespec="seconds"),
+                **ops_trace.trace_view(chat, rewrite)}
+
+    @router.get("/trace/{kind}/{trace_id}")
+    def get_trace_one(kind: Literal["chat", "rewrite"], trace_id: str, store=Depends(require)) -> dict[str, Any]:
+        row = run(store.trace_one, kind, trace_id)
+        if row is None:
+            raise HTTPException(status_code=404, detail="기록이 없습니다")
+        return ops_trace.trace_detail(kind, row)
 
     @router.get("/failures")
     def get_failures(request: Request, run_id: str = Query(..., pattern=RUN_ID.pattern),

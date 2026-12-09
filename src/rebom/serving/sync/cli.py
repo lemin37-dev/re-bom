@@ -159,9 +159,11 @@ class Runner:
         pos = db.Position(silver_run_id=rec["bronze_run_id"], notice_snapshot_id=rec["notice_snapshot_id"])
 
         def work(c):
-            p = plan.plan_notices(rows, db.existing_notices(c), observed_at)
+            existing = db.existing_notices(c)
+            p = plan.plan_notices(rows, existing, observed_at)
             db.upsert_notices(c, p.upserts)
-            return {"silver_run_id": rec["bronze_run_id"], "silver_rows": len(rows), "notice": p.stats}
+            return {"silver_run_id": rec["bronze_run_id"], "silver_rows": len(rows), "notice": p.stats,
+                    "active_total": plan.protecting_total(existing, p.upserts)}
 
         return self.transaction(conn, "notice_status", pos, work)
 

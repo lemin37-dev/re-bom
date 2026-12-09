@@ -1,5 +1,7 @@
 import { API_BASE_URL } from '@/lib/api'
-import type { OpsAnimal, OpsEnv, OpsErd, OpsFailures, OpsOverview, OpsRuns, OpsSchema } from '@/types/ops'
+import type {
+  OpsAnimal, OpsDay, OpsDays, OpsEnv, OpsErd, OpsFailures, OpsOverview, OpsSchema, OpsTrace, OpsTraceDetail, TraceKind,
+} from '@/types/ops'
 
 /**
  * 운영 모니터링 API (/ops/*). 로그인하면 API 가 HttpOnly 서명 쿠키를 주고, 이후 요청은 그 쿠키로 통과한다.
@@ -43,7 +45,12 @@ export const opsApi = {
   logout: () => call<void>('/ops/logout', { method: 'POST' }),
   me: (signal?: AbortSignal) => call<{ ok: boolean }>('/ops/me', { signal }),
   overview: (env: OpsEnv, signal?: AbortSignal) => call<OpsOverview>(`/ops/overview${query({ env })}`, { signal }),
-  runs: (env: OpsEnv, days = 14, signal?: AbortSignal) => call<OpsRuns>(`/ops/runs${query({ env, days })}`, { signal }),
+  /** 날짜(KST 수집일) 하나의 현황. date 를 안 주면 기록이 있는 가장 최근 날 */
+  day: (env: OpsEnv, date: string | null, signal?: AbortSignal) => call<OpsDay>(`/ops/day${query({ env, date })}`, { signal }),
+  days: (env: OpsEnv, signal?: AbortSignal) => call<OpsDays>(`/ops/days${query({ env })}`, { signal }),
+  trace: (date: string | null, signal?: AbortSignal) => call<OpsTrace>(`/ops/trace${query({ date })}`, { signal }),
+  traceOne: (kind: TraceKind, id: string, signal?: AbortSignal) =>
+    call<OpsTraceDetail>(`/ops/trace/${kind}/${encodeURIComponent(id)}`, { signal }),
   failures: (
     p: { env: OpsEnv; runId: string; stage?: string; reasonCode?: string; blocking?: boolean; limit?: number; offset?: number },
     signal?: AbortSignal,

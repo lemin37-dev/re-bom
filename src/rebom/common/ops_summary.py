@@ -287,7 +287,9 @@ def gold_rows(env: str, run_id: str, run_inputs: Iterable[Mapping[str, Any]],
     return stages
 
 
-TAG_TASKS = ("photo_trait", "photo_breed", "photo_cat_trait", "text_personality", "text_health")
+# 발행 시각 창으로 모으는 Gold 작업: 태깅 + 글 카드 LLM 정리(text_card, embed_text 안에서 돌고 gold_run_input 을 남기지
+# 않음, 12-09 추가). 글 임베딩(text_embedding)은 gold_run_input 이 있어 collect_gold 가 모은다.
+TAG_TASKS = ("photo_trait", "photo_breed", "photo_cat_trait", "text_personality", "text_health", "text_card")
 FAILED_STATUSES = ("FAILED", "BAD_IMAGE", "READ_ERROR", "SHA_MISMATCH")
 
 
@@ -304,7 +306,7 @@ def tag_rows(env: str, run_id: str, publish_id: str, inference: Iterable[Mapping
     작업들에 같이 붙이고 stats.shared_request_tasks 에 적는다(비용이 작업마다 겹쳐 보임)."""
     by_task: dict[str, dict[str, Any]] = defaultdict(lambda: {"status": Counter(), "runs": set(), "versions": set(),
                                                                "first": None, "last": None, "calls": 0, "errors": 0,
-                                                               "cost_usd": 0.0, "latency": []})
+                                                               "cost_usd": 0.0, "latency": [], "models": Counter()})
 
     def span(t, at):
         if at is not None:
@@ -333,6 +335,7 @@ def tag_rows(env: str, run_id: str, publish_id: str, inference: Iterable[Mapping
             t["cost_usd"] += float(row.get("cost_usd") or 0)
             if row.get("latency_ms") is not None:
                 t["latency"].append(int(row["latency_ms"]))
+            t["models"][f"{row.get('requested_model')} → {row.get('response_model')}"] += 1
             span(t, row.get("requested_at"))
     stages = []
     for task in sorted(by_task):
@@ -351,7 +354,7 @@ def tag_rows(env: str, run_id: str, publish_id: str, inference: Iterable[Mapping
                    "cost_usd": round(t["cost_usd"], 6),
                    "latency_p50_ms": lat[len(lat) // 2] if lat else None,
                    "latency_p95_ms": lat[min(len(lat) - 1, int(len(lat) * 0.95))] if lat else None,
-                   "attribution": "publish_window"}))
+                   "models": dict(t["models"]), "attribution": "publish_window"}))
     return stages
 
 
@@ -511,7 +514,8 @@ def collect_tags(catalog, gold_env, env: str, run_id: str, publish_id: str, sinc
     # 요청 기록은 작업 이름이 아닐 수 있어(text_jev) 태깅 실행 id 로 고른다
     requests = catalog.load_table(gold_env.table(gc.REQUEST_LOG_TABLE)).scan(
         row_filter=And(In("gold_run_id", runs), window("requested_at")),
-        selected_fields=("task", "status", "cost_usd", "latency_ms", "requested_at", "gold_run_id")).to_arrow().to_pylist()
+        selected_fields=("task", "status", "cost_usd", "latency_ms", "requested_at", "gold_run_id",
+                         "requested_model", "response_model")).to_arrow().to_pylist()
     return tag_rows(env, run_id, publish_id, inference, requests)
 
 
