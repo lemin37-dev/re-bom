@@ -131,5 +131,3 @@
 .map-me { display:block; width:18px; height:18px; border-radius:50%; background:#2f7de1; border:3px solid white; box-shadow:0 0 0 6px rgba(47,125,225,.25); }
 @media(max-width:560px) { .guide-page .support-facts>div { grid-template-columns:1fr; } .guide-page .step-description h3 { font-size:20px; } }
 .provider-kakao .map-pill { position:static; transform:none; }
-/* 안내 문구 속 외부 링크(12-08, I8) */
-.guide-page .reference-note a { color: var(--color-forest); font-weight: 650; text-decoration: underline; text-underline-offset: 3px; }
