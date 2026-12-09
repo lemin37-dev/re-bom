@@ -192,12 +192,22 @@ function StageBox({ s, onPick }: { s: OpsStage; onPick: (stage: string) => void 
         <span className={`ops-chip ops-chip-${s.status}`}>{STATUS_LABELS[s.status] ?? s.status}</span>
       </span>
       <span className="ops-stage-nums">
-        {fmtNum(s.inputCount)} → {fmtNum(s.outputCount)}
+        {stageNums(s)}
         {(s.failedCount ?? 0) > 0 && <em> · 실패 {fmtNum(s.failedCount)}</em>}
       </span>
       <span className="ops-small ops-muted">{fmtTime(s.startedAt, false)}{dur ? ` · ${dur}` : ''}</span>
     </button>
   )
+}
+
+/** 단계 칸의 숫자. 발행은 건수가 없어 순번을, 건수가 둘 다 없으면(건너뜀 등) 이유를 보인다. */
+function stageNums(s: OpsStage) {
+  const seq = s.stats.publish_seq
+  if (s.stage === 'silver_publish' && typeof seq === 'number') return `발행 순번 ${seq}`
+  if (s.inputCount === null && s.outputCount === null) {
+    return typeof s.stats.why === 'string' ? s.stats.why : '건수 기록 없음'
+  }
+  return `${fmtNum(s.inputCount)} → ${fmtNum(s.outputCount)}`
 }
 
 function Bar({ label, n, max }: { label: string; n: number; max: number }) {
