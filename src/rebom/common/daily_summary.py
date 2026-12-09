@@ -10,7 +10,7 @@
 
 모으는 곳 (읽기만 한다. RDS·ops 기록에 쓰지 않는다):
   ops_summary.collect_s3 / collect_gold   수집·사진·Silver·발행 manifest, Gold 임베딩 집계 (운영 화면과 같은 계산)
-                                          단, ops 의 '알려진 예외' 판정은 쓰지 않는다. 건수 차이는 여기 규칙으로 본다.
+                                          단, ops 의 정보(evidence.info) 표시는 쓰지 않는다. 건수 차이는 여기 규칙으로 본다.
   gold/_work/{photo,text}_tags/<run>/targets.json   태깅 대상 수 → 상한에 걸렸는지 (로그를 읽지 않는다)
                                           태깅 숫자는 ops 연결 전이라 직접 읽는다. ops_summary 에 태깅 함수가 생기면 그 함수를 쓰도록 바꾼다.
   gold/image_embedding_canary/.../checks/           임베딩 기준 사진 코사인

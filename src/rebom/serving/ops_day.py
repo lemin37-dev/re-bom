@@ -261,14 +261,14 @@ def day_reasons(rows: Iterable[Mapping[str, Any]]) -> list[dict[str, Any]]:
     out: dict[tuple[str, str], dict[str, Any]] = {}
     for r in rows:
         key = (r["stage"], r["reason_code"])
-        count, known, recovered = int(r["count"]), int(r.get("known_exception") or 0), int(r.get("recovered") or 0)
+        count, info, recovered = int(r["count"]), int(r.get("info") or 0), int(r.get("recovered") or 0)
         o = out.setdefault(key, {"stage": key[0], "reasonCode": key[1], "count": 0, "blocking": 0,
-                                 "knownException": 0, "recovered": 0, "actionable": 0, "runIds": []})
+                                 "info": 0, "recovered": 0, "actionable": 0, "runIds": []})
         o["count"] += count
         o["blocking"] += int(r.get("blocking") or 0)
-        o["knownException"] += known
+        o["info"] += info
         o["recovered"] += recovered
-        o["actionable"] += count - known - recovered
+        o["actionable"] += count - info - recovered
         if r.get("bronze_run_id") and r["bronze_run_id"] not in o["runIds"]:
             o["runIds"].append(r["bronze_run_id"])
     for o in out.values():

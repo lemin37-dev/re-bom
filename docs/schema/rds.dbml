@@ -2,7 +2,7 @@
 // 2026-11-25 · 기준: 노션 "Gold 스키마 · 확정 규칙과 사진 임베딩 설계안"(11/22~) RDS 절, develop eb4e317
 // 쓰는 법: dbdiagram.io 편집 창에 통째로 붙여 넣기. 표 설명 = Table [note], 칼럼 설명·예시 = 칼럼 note('예:' 줄), 값 목록 = Enum.
 // 관리: 이 파일 = 표·칼럼 설명과 값 목록의 원본(그림은 dbdiagram.io 에 붙여 넣어 봄). 실제 DB = db/migrations/*.sql (dbdiagram export SQL 은 쓰지 않음)
-// 버전: 스키마 v0.13 = 마이그레이션 001~020. develop 머지 때 Actions(schema-version.yml)가 태그 schema-vX.Y 를 담(v0.1 = 001~007, v0.2 = 001~008, v0.3 = 001~009, v0.4 = 001~010, v0.5 = 001~011, v0.6 = 001~012, v0.7 = 001~014, v0.8 = 001~015, v0.9 = 001~016, v0.10 = 001~017, v0.11 = 001~018 은 이미 있음, v0.12 = 001~019 는 #196). 새 마이그레이션이면 번호를 고치고 태그가 이미 있으면 버전을 올림. RDS 적용 상태는 schema_migrations 표
+// 버전: 스키마 v0.14 = 마이그레이션 001~021. develop 머지 때 Actions(schema-version.yml)가 태그 schema-vX.Y 를 담(v0.1 = 001~007, v0.2 = 001~008, v0.3 = 001~009, v0.4 = 001~010, v0.5 = 001~011, v0.6 = 001~012, v0.7 = 001~014, v0.8 = 001~015, v0.9 = 001~016, v0.10 = 001~017, v0.11 = 001~018 은 이미 있음, v0.12 = 001~019 는 #196, v0.13 = 001~020). 새 마이그레이션이면 번호를 고치고 태그가 이미 있으면 버전을 올림. RDS 적용 상태는 schema_migrations 표
 // 실제 DB 타입: enum 으로 표시한 칼럼은 실제로는 text/varchar + CHECK. 칼럼 이름이 마이그레이션과 같은지 tests/test_rds_schema_doc.py 가 확인함
 // 벡터 표 2개(image_embedding·text_embedding)는 004 에서 지우고 이 모양으로 다시 만듦(11/25: RDS 데이터 비우고 S3 동기화 처음부터, HNSW 없음)
 
@@ -231,8 +231,8 @@ Enum ops_run_status {
 // 원인 코드 (ops_failure.reason_code, 008 CHECK 와 src/rebom/common/ops_log.py REASON_CODES 가 같은 목록). 값은 코드에 이미 있는 값을 그대로 쓰고, note 에 화면용 설명 · 조치 한 줄
 Enum ops_reason_code {
   "aborted" [note: 'Bronze 실행 중단(보호중 목록 0건 등). 상태 갱신 안 함 · 다음 실행이 같은 범위를 다시 받음']
-  "count_mismatch" [note: '구간 total 과 받은 건수가 다름 · 자동: 다음 실행이 다시 받음']
-  "dropped_row" [note: '형식이 틀려 버린 항목 · 사람 확인 (원문 구간 보기)']
+  "count_mismatch" [note: '구간 total 과 받은 건수가 다름. 정보(evidence.info, 021 부터 경고 아님) · 사람이 볼 것은 reprocess_hold']
+  "dropped_row" [note: '형식이 틀려 버린 항목(API null 레코드 등). 정보(evidence.info) · 원문 구간에서 확인 가능']
   "not_found" [note: '사진 주소 404 · 자동: 5일 뒤 한 번 재확인, 그래도 404 면 gave_up']
   "replaced_not_found" [note: '새로 바뀐 사진 주소가 404. 옛 버전 유지 · 자동: 5일 뒤 재확인']
   "gave_up" [note: '사진을 정해진 횟수만큼 실패 · 사람 확인 (다시 시도하지 않음)']
@@ -251,6 +251,7 @@ Enum ops_reason_code {
   "api_timeout" [note: '(009) 수집 API 응답 시간 초과 · 자동: 재시도(4번), 다 실패하면 그날 수집이 실패해 다음 실행이 같은 범위를 다시 받음']
   "api_http_error" [note: '(009) 수집 API HTTP 200 아님·연결 오류(게이트웨이 키 오류 401·403 포함) · 자동: 재시도, 계속되면 사람']
   "invalid_partition" [note: '(009) manifest 구간의 날짜·건수 형식이 틀림(invalid_date·invalid_date_range·invalid_count) · 사람 확인(수집 코드)']
+  "reprocess_hold" [note: '(021) 구간이 불완전한데 번호 조회로도 종료를 확인하지 못해 보호중으로 둔 공고(Silver 이벤트 reprocess_ids, 공고마다 한 줄) · 사람 확인(며칠째 남으면 원인 조사)']
 }
 
 // ───── 챗봇 대화 기록 값 목록 (012) ─────

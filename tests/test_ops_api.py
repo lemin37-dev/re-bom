@@ -81,26 +81,26 @@ def test_collection_status_ok_aborted_not_run():
     assert ops_api.collection_status(None, None, "2026-11-27")["status"] == "not_run"
 
 
-def test_overview_cards_separate_known_and_recovered_from_actionable():
+def test_overview_cards_separate_info_and_recovered_from_actionable():
     stages = [BRONZE_OK,
               {"bronze_run_id": RUN, "stage": "gold_photo_trait", "status": "warn", "failed_count": 3, "stats": {}},
               {"bronze_run_id": RUN, "stage": "silver_notice", "status": "failed",
                "stats": {"insert_count": 286, "update_count": 512, "transitions": {"보호중 → 종료(입양)": 41}}},
               {"bronze_run_id": RUN, "stage": "photo", "status": "ok", "stats": {}}]
     counts = [
-        {"stage": "bronze", "reason_code": "count_mismatch", "count": 3, "blocking": 0, "known_exception": 2, "recovered": 0},
-        {"stage": "bronze", "reason_code": "api_timeout", "count": 2, "blocking": 0, "known_exception": 0, "recovered": 2},
-        {"stage": "photo", "reason_code": "not_found", "count": 4, "blocking": 0, "known_exception": 0, "recovered": 0},
+        {"stage": "bronze", "reason_code": "count_mismatch", "count": 3, "blocking": 0, "info": 2, "recovered": 0},
+        {"stage": "bronze", "reason_code": "api_timeout", "count": 2, "blocking": 0, "info": 0, "recovered": 2},
+        {"stage": "photo", "reason_code": "not_found", "count": 4, "blocking": 0, "info": 0, "recovered": 0},
         {"stage": "silver_notice", "reason_code": "raw_content_conflict", "count": 1, "blocking": 1,
-         "known_exception": 0, "recovered": 0},
-        {"stage": "rds_tag", "reason_code": "stale_input", "count": 1, "blocking": 0, "known_exception": 0, "recovered": 0},
+         "info": 0, "recovered": 0},
+        {"stage": "rds_tag", "reason_code": "stale_input", "count": 1, "blocking": 0, "info": 0, "recovered": 0},
     ]
     view = ops_api.overview(BRONZE_OK, None, stages, counts, "2026-11-27")
     assert [s["stage"] for s in view["stages"]] == ["bronze", "photo", "silver_notice", "gold_photo_trait"]
     assert view["date"] == "2026-11-27" and view["collection"]["status"] == "ok"
     cards = view["cards"]
     assert (cards["received"], cards["inserted"], cards["updated"]) == (8697, 286, 512)
-    assert cards["collectFailures"] == 1 + 4  # 알려진 예외 2건·재시도로 받아낸 2건은 빼고
+    assert cards["collectFailures"] == 1 + 4  # 정보 2건·재시도로 받아낸 2건은 빼고
     assert (cards["cleanBlocking"], cards["modelFailures"], cards["syncFailures"]) == (1, 3, 1)
     timeout = next(r for r in view["reasons"] if r["reasonCode"] == "api_timeout")
     assert (timeout["recovered"], timeout["actionable"]) == (2, 0)
@@ -109,9 +109,12 @@ def test_overview_cards_separate_known_and_recovered_from_actionable():
 def test_failure_view_reads_flags_from_evidence():
     row = {"id": 7, "bronze_run_id": RUN, "stage": "bronze", "subject_type": "partition",
            "subject_key": "list_protect 2024-05-09~2024-05-09", "reason_code": "count_mismatch", "blocking": False,
-           "evidence": '{"known_exception": true, "known_reason": "알려진 예외(2024-05-09)"}', "message": "m"}
+           "evidence": '{"info": true, "known_reason": "알려진 예외(2024-05-09)"}', "message": "m"}
     view = ops_api.failure_view(row)
-    assert view["knownException"] and not view["recovered"] and view["evidence"]["known_reason"].startswith("알려진")
+    assert view["info"] and not view["recovered"] and view["evidence"]["info"] is True
+    held = ops_api.failure_view({**row, "reason_code": "reprocess_hold", "evidence": "{}", "held_days": 3,
+                                 "held_since": "20261125"})
+    assert (held["heldDays"], held["heldSince"]) == (3, "20261125")
 
 
 def test_schema_view_compares_names_and_migrations():
@@ -194,7 +197,7 @@ class FakeStore:
 
     def failure_counts(self, env, run_id):
         return [{"stage": "bronze", "reason_code": "api_http_error", "count": 1, "blocking": 0,
-                 "known_exception": 0, "recovered": 0}]
+                 "info": 0, "recovered": 0}]
 
     def failures(self, env, run_id, stage, reason, blocking, limit, offset):
         self.calls.append(("failures", run_id, stage, reason, blocking, limit, offset))
@@ -348,9 +351,9 @@ PREV_ROWS = [
 ]
 DAY_REASONS = [
     {"bronze_run_id": DAY_RUN, "stage": "photo", "reason_code": "not_found", "count": 2, "blocking": 0,
-     "known_exception": 0, "recovered": 0},
+     "info": 0, "recovered": 0},
     {"bronze_run_id": DAY_RUN2, "stage": "photo", "reason_code": "not_found", "count": 1, "blocking": 0,
-     "known_exception": 0, "recovered": 1},
+     "info": 0, "recovered": 1},
 ]
 
 

@@ -81,7 +81,7 @@ def test_write_then_read_overview_failures_and_schema(conn):
     assert view["collection"]["status"] == "ok" and view["collection"]["lastSuccessRunId"] == RUN
     assert [s["stage"] for s in view["stages"]] == ["bronze", "photo"]
     reasons = {r["reasonCode"]: r for r in view["reasons"]}
-    assert reasons["count_mismatch"]["knownException"] == 1 and reasons["count_mismatch"]["actionable"] == 0
+    assert reasons["count_mismatch"]["info"] == 1 and reasons["count_mismatch"]["actionable"] == 0
     assert reasons["api_timeout"]["recovered"] == 1
     assert view["cards"]["collectFailures"] == 1  # 사진 404 한 건만 실제 문제
 
@@ -107,3 +107,15 @@ def test_store_reports_missing_tables():
     c.close()
     with pytest.raises(OpsNotReady):
         _store().latest_bronze("test")
+
+
+def test_reprocess_hold_days_are_counted_on_read(conn):
+    """같은 공고의 보류 줄이 남은 실행 날짜 수를 읽을 때 센다(그 실행까지)."""
+    runs = ["20261125T030005-aaaaaa", "20261126T030005-bbbbbb", "20261127T030005-cccccc"]
+    for r in runs:
+        ops_log.write(conn, failures=ops_summary.reprocess_rows("test", r, {"reprocess_ids": ["X1"], "generated_at": "2026-11-27T03:10:00+09:00"}))
+    store = _store()
+    _, rows = store.failures("test", runs[2], "silver_notice", "reprocess_hold", False, 10, 0)
+    assert [(r["subject_key"], r["held_days"], r["held_since"]) for r in rows] == [("X1", 3, "20261125")]
+    _, rows = store.failures("test", runs[1], None, None, False, 10, 0)
+    assert rows[0]["held_days"] == 2

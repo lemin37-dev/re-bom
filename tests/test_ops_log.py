@@ -205,7 +205,7 @@ PHOTO = {"run_id": "20261127T032004-71be0d", "bronze_run_id": RUN, "status": "ok
 
 def test_bronze_and_photo_rows():
     stage, failures = ops_summary.bronze_rows("test", BRONZE, manifest_key="k")
-    assert (stage["status"], stage["input_count"], stage["output_count"]) == ("warn", 8700, 8697)
+    assert (stage["status"], stage["input_count"], stage["output_count"]) == ("ok", 8700, 8697)  # 건수 불일치·버린 항목은 정보
     assert [f["reason_code"] for f in failures] == ["count_mismatch", "dropped_row"]
     assert failures[0]["subject_key"] == "list_protect 20261120~20261127"
     stage, failures = ops_summary.photo_rows("test", PHOTO)
@@ -352,7 +352,7 @@ def test_collect_s3_marks_missing_stages_skipped():
     })
     stages, failures = ops_summary.collect_s3(s3, "b", "test", RUN)
     assert [(s["stage"], s["status"]) for s in stages] == [
-        ("bronze", "warn"), ("photo", "warn"), ("silver_notice", "skipped"), ("silver_photo", "skipped"),
+        ("bronze", "ok"), ("photo", "warn"), ("silver_notice", "skipped"), ("silver_photo", "skipped"),
         ("silver_publish", "skipped")]
     assert len(failures) == 4
 
@@ -445,21 +445,34 @@ def test_main_records_aborted_run_found_by_date(capsys, monkeypatch):
     assert out["schemas"] == 0  # 중단된 날은 Gold·스키마를 읽지 않는다
 
 
-def test_known_count_exception_is_listed_but_not_a_warning():
-    parts = [{"kind": "list_protect", "start_date": "2024-05-09", "end_date": "2024-05-09", "total_count": 31,
+def test_count_mismatch_and_dropped_row_are_info_not_warning():
+    """건수 불일치·버린 항목은 날짜와 상관없이 정보(evidence.info)로만 남고 단계를 warn 으로 만들지 않는다."""
+    parts = [{"kind": "list_protect", "start_date": "2025-08-07", "end_date": "2025-08-07", "total_count": 33,
               "received_count": 30, "complete": False, "reason": "count_mismatch"},
              {"kind": "list_notice", "start_date": "2023-02-01", "end_date": "2023-02-28", "total_count": 900,
               "received_count": 899, "complete": False, "reason": "count_mismatch"}]
     stage, failures = ops_summary.bronze_rows("test", {**BRONZE, "partitions": parts, "dropped_count": 2})
-    assert [f["evidence"]["known_exception"] for f in failures[:2]] == [True, True]
-    assert failures[0]["message"].startswith("알려진 예외(2024-05-09)")
-    assert failures[2]["reason_code"] == "dropped_row"  # null 레코드 2건 = 알려진 예외 구간 2개 → warn 아님
-    assert (stage["status"], stage["failed_count"], stage["stats"]["known_exception_partitions"]) == ("ok", 0, 2)
-    # 차이가 2건이면 알려진 예외가 아니다 (null 레코드 1건 + 다른 누락)
-    other = {**parts[0], "total_count": 32}
-    stage, failures = ops_summary.bronze_rows("test", {**BRONZE, "partitions": [other], "dropped_count": 0})
-    assert stage["status"] == "warn" and failures[0]["evidence"]["known_exception"] is False
-    assert ops_summary.known_exception({**parts[0], "start_date": "2024-05-10", "end_date": "2024-05-10"}) is None
+    assert [f["evidence"]["info"] for f in failures] == [True, True, True]
+    assert failures[2]["reason_code"] == "dropped_row"
+    assert (stage["status"], stage["failed_count"], stage["stats"]["info_partitions"]) == ("ok", 0, 2)
+    assert not hasattr(ops_summary, "KNOWN_COUNT_EXCEPTIONS")
+
+
+def test_reprocess_ids_become_one_hold_row_per_notice_on_silver_notice():
+    """Silver 이벤트의 보류 공고는 공고마다 silver_notice 실패 줄(reprocess_hold)이 되고 그 단계를 warn 으로 만든다."""
+    ekey = f"silver/rescue/events/dt=2026-11-27/run_id={RUN}/manifest.json"
+    rows = ops_summary.reprocess_rows("test", RUN, {"reprocess_ids": ["A1", "A2"], "generated_at": "t"},
+                                      events_key=ekey)
+    assert [(r["stage"], r["subject_type"], r["subject_key"], r["reason_code"]) for r in rows] == [
+        ("silver_notice", "animal", "A1", "reprocess_hold"), ("silver_notice", "animal", "A2", "reprocess_hold")]
+    assert rows[0]["evidence_ref"] == ekey and not rows[0]["blocking"]
+    assert ops_summary.reprocess_rows("test", RUN, {"reprocess_ids": []}) == []
+    objects = {f"bronze/rescue/raw/dt=2026-11-27/run_id={RUN}/manifest.json": BRONZE,
+               ekey: {"reprocess_ids": ["A1"], "generated_at": "t"}}
+    stages, failures = ops_summary.collect_s3(FakeS3(objects), "b", "test", RUN)
+    silver = next(s for s in stages if s["stage"] == "silver_notice")
+    assert (silver["status"], silver["failed_count"]) == ("warn", 1)
+    assert [f["reason_code"] for f in failures if f["stage"] == "silver_notice"] == ["reprocess_hold"]
 
 
 def test_api_error_kinds_become_failure_rows():

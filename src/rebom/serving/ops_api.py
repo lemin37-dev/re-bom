@@ -84,9 +84,10 @@ def failure_view(row: Mapping[str, Any]) -> dict[str, Any]:
         "id": row.get("id"), "runId": row.get("bronze_run_id"), "publishId": row.get("publish_id"),
         "stage": row["stage"], "subjectType": row["subject_type"], "subjectKey": row["subject_key"],
         "reasonCode": row["reason_code"], "message": row.get("message"), "attempts": row.get("attempts"),
-        "blocking": bool(row.get("blocking")), "knownException": bool(evidence.get("known_exception")),
+        "blocking": bool(row.get("blocking")), "info": bool(evidence.get("info")),
         "recovered": bool(evidence.get("recovered")), "evidence": evidence, "evidenceRef": row.get("evidence_ref"),
         "observedAt": _iso(row.get("observed_at")),
+        "heldDays": row.get("held_days"), "heldSince": row.get("held_since"),
     }
 
 
@@ -116,13 +117,13 @@ def collection_status(latest: Mapping[str, Any] | None, last_success: Mapping[st
 
 
 def reason_counts(rows: Iterable[Mapping[str, Any]]) -> list[dict[str, Any]]:
-    """원인별 건수. 알려진 예외·재시도로 받아낸 건은 따로 세어 화면이 '실제 문제'와 나눠 보여 준다."""
+    """원인별 건수. 정보(count_mismatch·dropped_row)·재시도로 받아낸 건은 따로 세어 화면이 '실제 문제'와 나눠 보여 준다."""
     out = []
     for r in rows:
-        count, known, recovered = int(r["count"]), int(r.get("known_exception") or 0), int(r.get("recovered") or 0)
+        count, info, recovered = int(r["count"]), int(r.get("info") or 0), int(r.get("recovered") or 0)
         out.append({"stage": r["stage"], "reasonCode": r["reason_code"], "count": count,
-                    "blocking": int(r.get("blocking") or 0), "knownException": known, "recovered": recovered,
-                    "actionable": count - known - recovered})
+                    "blocking": int(r.get("blocking") or 0), "info": info, "recovered": recovered,
+                    "actionable": count - info - recovered})
     return out
 
 

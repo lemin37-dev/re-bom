@@ -23,11 +23,11 @@ export type OpsReasonCount = {
   reasonCode: string
   count: number
   blocking: number
-  /** 알려진 예외(예: API null 레코드 날짜) */
-  knownException: number
+  /** 정보(count_mismatch·dropped_row, evidence.info) */
+  info: number
   /** 재시도로 결국 받아낸 건 */
   recovered: number
-  /** 실제로 봐야 할 건 = count - knownException - recovered */
+  /** 실제로 봐야 할 건 = count - info - recovered */
   actionable: number
 }
 
@@ -74,8 +74,11 @@ export type OpsFailure = {
   message: string | null
   attempts: number | null
   blocking: boolean
-  knownException: boolean
+  info: boolean
   recovered: boolean
+  /** 보류(reprocess_hold)만: 이 실행까지 보류가 기록된 날 수, 처음 기록된 날(YYYYMMDD) */
+  heldDays?: number | null
+  heldSince?: string | null
   evidence: Record<string, unknown>
   evidenceRef: string | null
   observedAt: string | null

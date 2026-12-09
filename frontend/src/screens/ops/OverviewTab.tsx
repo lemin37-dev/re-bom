@@ -137,7 +137,7 @@ function Kpis({ data }: { data: OpsDay }) {
           {k.blocking > 0 ? <span className="ops-pill ops-pill-bad">차단 {fmtNum(k.blocking)}</span> : <Delta value={diff(k.failures, p.failures)} goodWhenUp={false} />}
         </div>
         <strong className={k.failures > 0 ? 'ops-bad' : ''}>{fmtNum(k.failures)}건</strong>
-        <span className="ops-muted ops-small">어제 {fmtNum(p.failures)}건 · 알려진 예외·재시도 성공 제외</span>
+        <span className="ops-muted ops-small">어제 {fmtNum(p.failures)}건 · 정보·재시도 성공 제외</span>
         {(k.missingStages ?? 0) > 0 && <span className="ops-bad ops-small ops-strong">실행 기록 없는 단계 {fmtNum(k.missingStages)}개</span>}
       </div>
       <div className="ops-kpi2 ops-accent-ok">
@@ -303,9 +303,9 @@ function FailurePanel({ reasons, notes, onPick }: {
                   <b className={`ops-fail-n ops-t-${tone}`}>{fmtNum(r.actionable)}건</b>
                 </span>
                 {n?.action && <span className="ops-small ops-ink2">{n.action}</span>}
-                {(r.knownException > 0 || r.recovered > 0) && (
+                {(r.info > 0 || r.recovered > 0) && (
                   <span className="ops-small ops-muted">
-                    전체 {fmtNum(r.count)}건 중{r.knownException > 0 ? ` 알려진 예외 ${r.knownException}` : ''}{r.recovered > 0 ? ` 재시도 성공 ${r.recovered}` : ''} 제외
+                    전체 {fmtNum(r.count)}건 중{r.info > 0 ? ` 정보 ${r.info}` : ''}{r.recovered > 0 ? ` 재시도 성공 ${r.recovered}` : ''} 제외
                   </span>
                 )}
               </button>
