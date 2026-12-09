@@ -506,6 +506,30 @@
     "value": "rds_<route>"
    }
   ],
+  "rewrite_fallback": [
+   {
+    "note": "모델 키(OPENROUTER_KEY_QUERY_REWRITE)가 없어 부르지 않음",
+    "value": "no_key"
+   },
+   {
+    "note": "호출 실패·시간 초과 (llm.status error)",
+    "value": "model_error"
+   },
+   {
+    "note": "답이 잘렸거나 거부됐거나 JSON·값을 읽지 못함 (llm.status bad_answer)",
+    "value": "bad_answer"
+   }
+  ],
+  "rewrite_source": [
+   {
+    "note": "모델 답을 표의 값과 맞춰 씀",
+    "value": "model"
+   },
+   {
+    "note": "조건 없이 원문 그대로 남은 문장으로 (검색은 그대로 됨)",
+    "value": "fallback"
+   }
+  ],
   "sex_code": [
    {
     "note": "수컷",
@@ -795,6 +819,14 @@
     "ops_schema_snapshot"
    ]
   },
+  "search_log": {
+   "color": "#6A1B9A",
+   "layer": "rds",
+   "note": "검색창 자연어 처리 기록 (018). Query Rewrite 1번 = 1행. 90일 보관(chat_retention 과 같은 DAG). /ops 추적 탭이 읽음",
+   "tables": [
+    "rewrite_trace"
+   ]
+  },
   "search_vector": {
    "color": "#1565C0",
    "layer": "rds",
@@ -895,9 +927,13 @@
   {
    "filename": "017_chat_turn_llm_comment.sql",
    "sha256": "3c1c71fa053b55b2f1d62cb48aa214de3b3aeaf5918121deedc5ba4660dedf52"
+  },
+  {
+   "filename": "018_rewrite_trace.sql",
+   "sha256": "b989da72668131991ba320531526d4894a7f6c220541310506d6051449526dbd"
   }
  ],
- "rds_version": "v0.10",
+ "rds_version": "v0.11",
  "refs": [
   {
    "color": "#7A3FC2",
@@ -5305,6 +5341,147 @@
    "layer": "bronze",
    "note": "증분 수집의 기준 상태. 파일 하나(state/rescue_state.json)를 실행마다 덮어씀. 다음 실행은 last_enupd 를 하루 겹쳐 수정일 조회를 시작한다. 업로드가 모두 끝난 실행만 상태를 갱신하므로 last_run_id 가 \"최종 수집일\"의 기준. Silver 가 이어받는 다른 키(보호중·종료 목록)도 같은 파일에 있지만 Silver 단계 소유라 여기 적지 않음",
    "source": "docs/schema/bronze.dbml"
+  },
+  "rewrite_trace": {
+   "columnDocs": [
+    {
+     "example": "1024",
+     "notNull": false,
+     "note": "행 번호",
+     "pk": true
+    },
+    {
+     "example": "2026-12-09 14:03:05+09",
+     "notNull": true,
+     "note": "기록 시각. 90일 보관 기준",
+     "pk": false
+    },
+    {
+     "example": "dog",
+     "notNull": false,
+     "note": "그때의 검색 탭. 화면이 안 보냈으면 NULL",
+     "pk": false
+    },
+    {
+     "example": "서울에 사는 피부병 없는 작은 아이",
+     "notNull": true,
+     "note": "검색창 문장. 전화번호는 [번호] 로 가려 저장",
+     "pk": false
+    },
+    {
+     "example": "model",
+     "notNull": true,
+     "note": "결과 출처",
+     "pk": false
+    },
+    {
+     "example": "model_error",
+     "notNull": false,
+     "note": "fallback 이유. model 이면 NULL",
+     "pk": false
+    },
+    {
+     "example": "{\"species\":\"dog\",\"regions\":[\"서울특별시\"],\"size\":\"small\",\"exclude\":[\"피부병\"]}",
+     "notNull": true,
+     "note": "뽑은 검색 조건 (Rewrite Conditions)",
+     "pk": false
+    },
+    {
+     "example": "피부가 건강한",
+     "notNull": true,
+     "note": "조건으로 뽑고 남은 문장(글 벡터 검색에 씀)",
+     "pk": false
+    },
+    {
+     "example": "[{\"from\":\"피부병 없는\",\"to\":\"피부가 건강한\",\"kind\":\"negation\"}]",
+     "notNull": true,
+     "note": "바꾼 말 {from, to, kind: negation·expansion}",
+     "pk": false
+    },
+    {
+     "example": "query-rewrite-v7",
+     "notNull": true,
+     "note": "질문지 버전",
+     "pk": false
+    },
+    {
+     "example": "{\"step\":\"query_rewrite\",\"prompt_version\":\"query-rewrite-v7\",\"model\":\"anthropic/claude-haiku-5.5\",\"status\":\"ok\",\"cost_usd\":0.0009,\"latency_ms\":820}",
+     "notNull": false,
+     "note": "LLM 호출 기록 한 건(chat_turn.llm 항목과 같은 칸). 부르지 않았으면(no_key) NULL",
+     "pk": false
+    },
+    {
+     "example": "860",
+     "notNull": false,
+     "note": "Rewrite 전체 처리 시간 ms",
+     "pk": false
+    },
+    {
+     "example": "{injection_suspect}",
+     "notNull": true,
+     "note": "저장할 때 붙인 표시. injection_suspect = 지시를 바꾸려는 말(보안 의심, serving/trace_flags.py)",
+     "pk": false
+    }
+   ],
+   "columns": [
+    [
+     "id",
+     "bigserial"
+    ],
+    [
+     "created_at",
+     "timestamptz"
+    ],
+    [
+     "tab",
+     "chat_tab"
+    ],
+    [
+     "input_text",
+     "text"
+    ],
+    [
+     "source",
+     "rewrite_source"
+    ],
+    [
+     "fallback_reason",
+     "rewrite_fallback"
+    ],
+    [
+     "conditions",
+     "jsonb"
+    ],
+    [
+     "rest_text",
+     "text"
+    ],
+    [
+     "changes",
+     "jsonb"
+    ],
+    [
+     "prompt_version",
+     "text"
+    ],
+    [
+     "llm",
+     "jsonb"
+    ],
+    [
+     "latency_ms",
+     "integer"
+    ],
+    [
+     "flags",
+     "\"text[]\""
+    ]
+   ],
+   "fingerprint": "21dc30d69f7c2125402bca1830679b5e2e18ecded6b2581211920dc7d19cb272",
+   "group": "search_log",
+   "layer": "rds",
+   "note": "(018) 검색창 자연어 처리(GET /query/rewrite) 1번 = 1행. 입력(전화번호는 [번호]), 뽑은 조건, 남은 문장, 바꾼 말, LLM 호출 기록. /ops 추적 탭이 읽음. created_at 90일 뒤 retention 이 지움",
+   "source": "docs/schema/rds.dbml"
   },
   "schema_migrations": {
    "columnDocs": [

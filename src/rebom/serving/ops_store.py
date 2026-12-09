@@ -14,6 +14,11 @@ SUMMARY_COLS = ("bronze_run_id, publish_id, gold_run_id, stage, status, started_
 FAILURE_COLS = ("id, bronze_run_id, publish_id, stage, subject_type, subject_key, reason_code, message, attempts, "
                 "evidence, evidence_ref, blocking, observed_at")
 
+CHAT_COLS = ("session_id, turn_no, created_at, user_text, suggestion_id, focus_desertion_no, tab, intent, conditions, "
+             "rest_text, shown_desertion_nos, dropped_sentences, fallback_reason, llm, latency_ms")
+REWRITE_COLS = ("id, created_at, tab, input_text, source, fallback_reason, conditions, rest_text, changes, "
+                "prompt_version, llm, latency_ms, flags")
+
 
 class OpsNotReady(RuntimeError):
     """운영 기록 표가 없다(마이그레이션 008 적용 전)."""
@@ -55,13 +60,27 @@ class OpsStore:
         return self.rows(f"SELECT {SUMMARY_COLS} FROM ops_run_summary WHERE env = %s AND bronze_run_id = %s "
                          "ORDER BY started_at, stage", (env, run_id))
 
-    def runs_since(self, env: str, first_run_prefix: str) -> list[dict[str, Any]]:
-        """실행 id 가 first_run_prefix(YYYYMMDD) 이상인 실행들의 단계 요약 (14일 추이)."""
-        return self.rows("SELECT bronze_run_id, stage, status, input_count, output_count, failed_count, started_at "
-                         "FROM ops_run_summary WHERE env = %s AND bronze_run_id >= %s "
-                         "ORDER BY bronze_run_id, stage", (env, first_run_prefix))
+    def day_stages(self, env: str, prefix: str) -> list[dict[str, Any]]:
+        """수집일(실행 id 앞 8자리 YYYYMMDD)이 같은 모든 실행의 단계 줄."""
+        return self.rows(f"SELECT {SUMMARY_COLS} FROM ops_run_summary WHERE env = %s AND bronze_run_id LIKE %s "
+                         "ORDER BY bronze_run_id, started_at, stage", (env, f"{prefix}T%"))
+
+    def run_days(self, env: str, limit: int = 90) -> list[str]:
+        """기록이 있는 수집일(YYYYMMDD), 최근 것 먼저."""
+        rows = self.rows("SELECT DISTINCT left(bronze_run_id, 8) AS d FROM ops_run_summary WHERE env = %s "
+                         "AND bronze_run_id ~ '^[0-9]{8}T' ORDER BY d DESC LIMIT %s", (env, limit))
+        return [r["d"] for r in rows]
 
     # ───────── 실패 ─────────
+
+    def day_failure_counts(self, env: str, prefix: str) -> list[dict[str, Any]]:
+        return self.rows(
+            "SELECT bronze_run_id, stage, reason_code, count(*) AS count, "
+            "count(*) FILTER (WHERE blocking) AS blocking, "
+            "count(*) FILTER (WHERE evidence->>'known_exception' = 'true') AS known_exception, "
+            "count(*) FILTER (WHERE evidence->>'recovered' = 'true') AS recovered "
+            "FROM ops_failure WHERE env = %s AND bronze_run_id LIKE %s "
+            "GROUP BY bronze_run_id, stage, reason_code", (env, f"{prefix}T%"))
 
     def failure_counts(self, env: str, run_id: str) -> list[dict[str, Any]]:
         return self.rows(
@@ -102,6 +121,38 @@ class OpsStore:
                          "(SELECT count(*) FROM service_notice_photo p WHERE p.desertion_no = n.desertion_no) AS photos, "
                          "(SELECT count(*) FROM service_notice_tag t WHERE t.desertion_no = n.desertion_no) AS tags "
                          "FROM service_notice n WHERE n.desertion_no = %s", (desertion_no,))
+        return rows[0] if rows else None
+
+    # ───────── 자연어·챗봇 추적 (012 chat_turn, 018 rewrite_trace) ─────────
+
+    def _maybe(self, sql: str, args: Sequence[Any]) -> list[dict[str, Any]] | None:
+        """표가 없으면(마이그레이션 적용 전) None."""
+        try:
+            return self.rows(sql, args)
+        except OpsNotReady:
+            return None
+
+    def trace_rows(self, day: str, limit: int = 2000) -> tuple[list[dict[str, Any]] | None, list[dict[str, Any]] | None]:
+        """KST 하루(day = YYYY-MM-DD)의 챗봇 턴·Rewrite 기록 (최근 것 먼저). 표가 없으면 그쪽은 None."""
+        span = "created_at >= (%s::date)::timestamp AT TIME ZONE 'Asia/Seoul' " \
+               "AND created_at < (%s::date + 1)::timestamp AT TIME ZONE 'Asia/Seoul'"
+        chat = self._maybe(f"SELECT {CHAT_COLS} FROM chat_turn WHERE {span} ORDER BY created_at DESC LIMIT %s",
+                           (day, day, limit))
+        rewrite = self._maybe(f"SELECT {REWRITE_COLS} FROM rewrite_trace WHERE {span} "
+                              "ORDER BY created_at DESC LIMIT %s", (day, day, limit))
+        return chat, rewrite
+
+    def trace_one(self, kind: str, trace_id: str) -> dict[str, Any] | None:
+        if kind == "chat":
+            session, _, turn = trace_id.rpartition(":")
+            if not session or not turn.isdigit():
+                return None
+            rows = self.rows(f"SELECT {CHAT_COLS}, answer, raw_answer, suggestions FROM chat_turn "
+                             "WHERE session_id::text = %s AND turn_no = %s", (session, int(turn)))
+        else:
+            if not trace_id.isdigit():
+                return None
+            rows = self.rows(f"SELECT {REWRITE_COLS} FROM rewrite_trace WHERE id = %s", (int(trace_id),))
         return rows[0] if rows else None
 
     # ───────── 스키마 ─────────

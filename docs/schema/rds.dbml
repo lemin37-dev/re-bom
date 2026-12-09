@@ -2,7 +2,7 @@
 // 2026-11-25 · 기준: 노션 "Gold 스키마 · 확정 규칙과 사진 임베딩 설계안"(11/22~) RDS 절, develop eb4e317
 // 쓰는 법: dbdiagram.io 편집 창에 통째로 붙여 넣기. 표 설명 = Table [note], 칼럼 설명·예시 = 칼럼 note('예:' 줄), 값 목록 = Enum.
 // 관리: 이 파일 = 표·칼럼 설명과 값 목록의 원본(그림은 dbdiagram.io 에 붙여 넣어 봄). 실제 DB = db/migrations/*.sql (dbdiagram export SQL 은 쓰지 않음)
-// 버전: 스키마 v0.10 = 마이그레이션 001~017. develop 머지 때 Actions(schema-version.yml)가 태그 schema-vX.Y 를 담(v0.1 = 001~007, v0.2 = 001~008, v0.3 = 001~009, v0.4 = 001~010, v0.5 = 001~011, v0.6 = 001~012, v0.7 = 001~014, v0.8 = 001~015, v0.9 = 001~016 은 이미 있음). 새 마이그레이션이면 번호를 고치고 태그가 이미 있으면 버전을 올림. RDS 적용 상태는 schema_migrations 표
+// 버전: 스키마 v0.11 = 마이그레이션 001~018. develop 머지 때 Actions(schema-version.yml)가 태그 schema-vX.Y 를 담(v0.1 = 001~007, v0.2 = 001~008, v0.3 = 001~009, v0.4 = 001~010, v0.5 = 001~011, v0.6 = 001~012, v0.7 = 001~014, v0.8 = 001~015, v0.9 = 001~016, v0.10 = 001~017 은 이미 있음). 새 마이그레이션이면 번호를 고치고 태그가 이미 있으면 버전을 올림. RDS 적용 상태는 schema_migrations 표
 // 실제 DB 타입: enum 으로 표시한 칼럼은 실제로는 text/varchar + CHECK. 칼럼 이름이 마이그레이션과 같은지 tests/test_rds_schema_doc.py 가 확인함
 // 벡터 표 2개(image_embedding·text_embedding)는 004 에서 지우고 이 모양으로 다시 만듦(11/25: RDS 데이터 비우고 S3 동기화 처음부터, HNSW 없음)
 
@@ -285,6 +285,19 @@ Enum chat_fallback {
   "no_focus" [note: 'notice 의도인데 왼쪽에 고른 공고가 없음 ("아이를 골라 주세요")']
   "no_breed" [note: '(015) breed 의도인데 품종 이름도 고른 공고의 품종도 자료에 없음 ("어느 품종인지 알려 주세요")']
   "turn_limit" [note: '세션당 30턴을 넘음. LLM 을 부르지 않음']
+}
+
+// Rewrite 결과 출처 (rewrite_trace.source, 018)
+Enum rewrite_source {
+  "model" [note: '모델 답을 표의 값과 맞춰 씀']
+  "fallback" [note: '조건 없이 원문 그대로 남은 문장으로 (검색은 그대로 됨)']
+}
+
+// Rewrite fallback 이유 (rewrite_trace.fallback_reason, 018). 빈 문장(empty)은 기록하지 않아 값에 없음
+Enum rewrite_fallback {
+  "no_key" [note: '모델 키(OPENROUTER_KEY_QUERY_REWRITE)가 없어 부르지 않음']
+  "model_error" [note: '호출 실패·시간 초과 (llm.status error)']
+  "bad_answer" [note: '답이 잘렸거나 거부됐거나 JSON·값을 읽지 못함 (llm.status bad_answer)']
 }
 
 // 화면 이벤트 (chat_event.event)
@@ -758,4 +771,40 @@ TableGroup chat_log [color: #6A1B9A, note: '챗봇 대화 기록 (012, 이름 �
   chat_session
   chat_turn
   chat_event
+}
+
+Table rewrite_trace [note: '''(018) 검색창 자연어 처리(GET /query/rewrite) 1번 = 1행. 입력(전화번호는 [번호]), 뽑은 조건, 남은 문장, 바꾼 말, LLM 호출 기록. /ops 추적 탭이 읽음. created_at 90일 뒤 retention 이 지움'''] {
+  id bigserial [pk, note: '''행 번호
+예: 1024''']
+  created_at timestamptz [not null, default: `now()`, note: '''기록 시각. 90일 보관 기준
+예: 2026-12-09 14:03:05+09''']
+  tab chat_tab [note: '''그때의 검색 탭. 화면이 안 보냈으면 NULL
+예: dog''']
+  input_text text [not null, note: '''검색창 문장. 전화번호는 [번호] 로 가려 저장
+예: 서울에 사는 피부병 없는 작은 아이''']
+  source rewrite_source [not null, note: '''결과 출처
+예: model''']
+  fallback_reason rewrite_fallback [note: '''fallback 이유. model 이면 NULL
+예: model_error''']
+  conditions jsonb [not null, default: `'{}'::jsonb`, note: '''뽑은 검색 조건 (Rewrite Conditions)
+예: {"species":"dog","regions":["서울특별시"],"size":"small","exclude":["피부병"]}''']
+  rest_text text [not null, default: '', note: '''조건으로 뽑고 남은 문장(글 벡터 검색에 씀)
+예: 피부가 건강한''']
+  changes jsonb [not null, default: `'[]'::jsonb`, note: '''바꾼 말 {from, to, kind: negation·expansion}
+예: [{"from":"피부병 없는","to":"피부가 건강한","kind":"negation"}]''']
+  prompt_version text [not null, note: '''질문지 버전
+예: query-rewrite-v7''']
+  llm jsonb [note: '''LLM 호출 기록 한 건(chat_turn.llm 항목과 같은 칸). 부르지 않았으면(no_key) NULL
+예: {"step":"query_rewrite","prompt_version":"query-rewrite-v7","model":"anthropic/claude-haiku-5.5","status":"ok","cost_usd":0.0009,"latency_ms":820}''']
+  latency_ms integer [note: '''Rewrite 전체 처리 시간 ms
+예: 860''']
+  flags "text[]" [not null, note: '''저장할 때 붙인 표시. injection_suspect = 지시를 바꾸려는 말(보안 의심, serving/trace_flags.py)
+예: {injection_suspect}''']
+  indexes {
+    (created_at)
+  }
+}
+
+TableGroup search_log [color: #6A1B9A, note: '검색창 자연어 처리 기록 (018). Query Rewrite 1번 = 1행. 90일 보관(chat_retention 과 같은 DAG). /ops 추적 탭이 읽음'] {
+  rewrite_trace
 }

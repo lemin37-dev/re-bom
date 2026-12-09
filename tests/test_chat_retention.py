@@ -51,8 +51,9 @@ def test_run_deletes_sessions_older_than_90_days(capsys):
     assert retention.main([], connect=lambda: conn) == 0
     assert "3건 삭제" in capsys.readouterr().out
     assert conn.expired == 0
-    [sql] = conn.sql
+    sql, trace_sql = conn.sql
     assert re.fullmatch(r"DELETE FROM chat_session WHERE started_at < now\(\) - interval '90 days'", sql)
+    assert re.fullmatch(r"DELETE FROM rewrite_trace WHERE created_at < now\(\) - interval '90 days'", trace_sql)
 
 
 def test_turns_and_events_go_with_their_session():

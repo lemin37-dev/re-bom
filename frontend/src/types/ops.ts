@@ -62,9 +62,6 @@ export type OpsOverview = {
   reasons: OpsReasonCount[]
 }
 
-export type OpsRunStage = { status: StageStatus; inputCount: number | null; outputCount: number | null; failedCount: number | null }
-export type OpsRun = { runId: string; date: string | null; stages: Record<string, OpsRunStage> }
-export type OpsRuns = { env: OpsEnv; days: number; runs: OpsRun[] }
 
 export type OpsFailure = {
   id: number | null
@@ -151,4 +148,161 @@ export type OpsSchema = {
   tables: OpsSchemaTable[]
   migrations: OpsMigration[]
   pendingMigrations: string[]
+}
+
+// ── 현황 탭: 날짜 기준 (GET /ops/day, 2026-12-09 재설계) ──
+/** 결과 줄. 단계마다 키가 다르고, 기록이 없는 값은 null('—') */
+export type OpsCardResult = {
+  new?: number | null
+  updated?: number | null
+  removed?: number | null
+  unchanged?: number | null
+  changed?: number | null
+  failed?: number | null
+  ok?: number | null
+  received?: number | null
+  duplicates?: number | null
+  dropped?: number | null
+  stored?: number | null
+  replaced?: number | null
+  retry?: number | null
+  applied?: number | null
+  vectorChanged?: number | null
+}
+export type OpsDayCard = {
+  stage: string
+  status: StageStatus
+  /** 이 단계가 다룬 건수 (카드의 큰 숫자) */
+  handled: number | null
+  result: OpsCardResult
+  finishedAt: string | null
+  durationSec: number | null
+  runIds: string[]
+  calls: number | null
+  costUsd: number | null
+  p50Ms: number | null
+  p95Ms: number | null
+  models: Record<string, number>
+  prevHandled: number | null
+  activeTotal?: number
+}
+export type SilverBadge = { state: 'published' | 'rds_behind' | 'blocked' | 'pending' | 'none'; publishSeq: number | null }
+export type OpsDayReason = OpsReasonCount & { runIds: string[] }
+export type OpsDayKpis = {
+  failures: number
+  blocking: number
+  activeNotices: number | null
+  modelHandled: number | null
+  modelFailed: number | null
+  costUsd: number | null
+}
+export type OpsModelRow = {
+  stage: string
+  task: string
+  models: string[]
+  handled: number | null
+  failed: number | null
+  calls: number | null
+  p50Ms: number | null
+  p95Ms: number | null
+  costUsd: number | null
+  finishedAt: string | null
+  durationSec: number | null
+  status: StageStatus
+  prevHandled: number | null
+  prevCostUsd: number | null
+}
+export type OpsDay = {
+  env: OpsEnv
+  today: string
+  date: string
+  prevDate: string
+  runIds: string[]
+  kpis: OpsDayKpis
+  prevKpis: OpsDayKpis
+  layers: {
+    bronze: { stages: OpsDayCard[] }
+    silver: { stages: OpsDayCard[]; badge: SilverBadge }
+    gold: { stages: OpsDayCard[] }
+    rds: { stages: OpsDayCard[] }
+  }
+  reasons: OpsDayReason[]
+  models: OpsModelRow[]
+  notices: {
+    new: number | null
+    updated: number | null
+    removed: number | null
+    unchanged: number | null
+    activeTotal: number | null
+    prevActiveTotal: number | null
+    delta: number | null
+    silverNew: number | null
+    silverClosed: number | null
+  }
+}
+export type OpsDays = { env: OpsEnv; today: string; days: string[] }
+
+// ── 자연어·챗봇 추적 탭 (GET /ops/trace) ──
+export type TraceKind = 'chat' | 'rewrite'
+export type TraceSeverity = 'urgent' | 'check' | 'judge'
+export type TraceItem = {
+  kind: TraceKind
+  id: string
+  at: string | null
+  text: string
+  tab: string | null
+  /** 챗봇은 의도(search·explain…), Rewrite 는 model·fallback */
+  outcome: string
+  fallbackReason: string | null
+  problems: string[]
+  severity: TraceSeverity | null
+  latencyMs: number | null
+  costUsd: number | null
+  conditions: Record<string, unknown>
+  restText: string
+}
+export type TraceTodo = {
+  code: string
+  severity: TraceSeverity
+  label: string
+  count: number
+  kinds: TraceKind[]
+  samples: { kind: TraceKind; id: string; at: string | null; text: string }[]
+}
+export type OpsTrace = {
+  date: string
+  today: string
+  readAt: string
+  ready: { chat: boolean; rewrite: boolean }
+  kpis: {
+    chatTurns: number
+    rewrites: number
+    sessions: number
+    fallbacks: number
+    fallbackRate: number | null
+    security: number
+    llmCalls: number
+    llmErrors: number
+    costUsd: number | null
+    p95LatencyMs: number | null
+  }
+  todos: TraceTodo[]
+  items: TraceItem[]
+  total: number
+}
+export type TraceStep = {
+  name: string
+  status: 'ok' | 'warn' | 'error' | 'skip'
+  detail: Record<string, unknown>
+  llm: Record<string, unknown> | null
+}
+export type OpsTraceDetail = {
+  kind: TraceKind
+  id: string
+  at: string | null
+  problems: string[]
+  problemLabels: string[]
+  severity: TraceSeverity | null
+  costUsd: number | null
+  steps: TraceStep[]
 }

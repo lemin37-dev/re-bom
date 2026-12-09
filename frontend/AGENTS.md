@@ -55,7 +55,7 @@ src/
 │  ├─ adoption-guide/    # AdoptionGuide
 │  ├─ shelter-directory/ # ShelterDirectory
 │  ├─ about/             # AboutPage
-│  ├─ ops/               # OpsScreen: 로그인, 탭1 수집·처리 현황, 탭2 흐름 ERD·스키마 비교 (ops.css 는 .ops 범위만)
+│  ├─ ops/               # OpsScreen: 로그인, 탭1 수집·처리 현황(날짜 기준), 탭2 자연어·챗봇 추적, 탭3 흐름 ERD·스키마 비교 (ops.css 는 .ops 범위만, 다크)
 │  └─ common/            # Checklist, SupportCards (여러 화면에서 사용)
 ├─ components/           # 공통 UI
 │  ├─ layout/            # ExperienceShell(웹/앱 틀 조립), SiteFooter

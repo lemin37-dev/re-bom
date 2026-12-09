@@ -2,248 +2,358 @@
 
 import { useMemo, useState } from 'react'
 import { loadErd } from '@/lib/ops-api'
-import type { OpsEnv, OpsOverview, OpsReasonCount, OpsStage } from '@/types/ops'
+import type { OpsDay, OpsDayCard, OpsDayReason, OpsEnv, OpsModelRow, SilverBadge } from '@/types/ops'
 import { AnimalTrace } from './AnimalTrace'
 import { FailureDrill, type DrillGroup } from './FailureDrill'
-import { enumNotes, fmtDuration, fmtNum, fmtTime, stageLabel, stageLayer, STATUS_LABELS } from './format'
-import { RunTrend } from './RunTrend'
+import { cardName, diff, enumNotes, fmtNum, fmtSec, fmtDay, fmtMs, fmtTime, fmtUsd, stageLabel, stageLayer } from './format'
 import { type Loaded, useOpsData } from './useOps'
 
-const GROUPS: Record<DrillGroup, { title: string; match: (stage: string) => boolean; blockingOnly?: boolean; source: string }> = {
-  collect: { title: '수집 실패', match: s => s === 'bronze' || s === 'photo', source: '출처 ops_failure (수집 manifest·사진 기록에서 요약 태스크가 씀)' },
-  clean: { title: '정제 차단', match: s => s.startsWith('silver'), blockingOnly: true, source: '출처 ops_failure · 실행을 멈춘 건만 (값 보류는 세지 않음)' },
-  model: { title: '모델 처리 실패', match: s => s.startsWith('gold'), source: '건별은 Gold 처리 로그에 있어요. 지금 화면은 단계 요약의 실패 수만 보여요' },
-  sync: { title: 'RDS 동기화 실패', match: s => s.startsWith('rds'), source: '출처 ops_failure (동기화 경로별)' },
+/**
+ * 탭1 수집·처리 현황 (2026-12-09 재설계). 기준은 날짜(KST 수집일) 하나, 전일 대비는 전날 같은 지표.
+ * 카드는 '이 단계가 다룬 건수' 하나 + 결과 줄. 입력 → 출력 화살표는 쓰지 않는다
+ * (같은 실행의 입력·출력을 어제 → 오늘로 읽는 오해가 있었다).
+ */
+
+const GROUPS: Record<DrillGroup, { title: string; blockingOnly?: boolean; source: string }> = {
+  collect: { title: '수집 실패', source: '출처 ops_failure (수집 manifest·사진 기록에서 요약 태스크가 씀)' },
+  clean: { title: '정제 차단', blockingOnly: true, source: '출처 ops_failure · 실행을 멈춘 건만 (값 보류는 세지 않음)' },
+  model: { title: '모델 처리 실패', source: '건별은 Gold 처리 로그에 있어요. 지금 화면은 단계 요약의 실패 수만 보여요' },
+  sync: { title: 'RDS 동기화 실패', source: '출처 ops_failure (동기화 경로별)' },
 }
 
-const COLLECTION_TEXT = {
-  ok: '정상 수집',
-  aborted: '수집 중단',
-  not_run: '오늘 실행 안 됨',
-} as const
+const LAYERS = [
+  { key: 'bronze', title: 'BRONZE' },
+  { key: 'silver', title: 'SILVER' },
+  { key: 'gold', title: 'GOLD' },
+  { key: 'rds', title: 'RDS' },
+] as const
 
-export function OverviewTab({ env, overview, onUnauthorized }: { env: OpsEnv; overview: Loaded<OpsOverview>; onUnauthorized: () => void }) {
-  const [group, setGroup] = useState<DrillGroup | null>(null)
-  const [stageFocus, setStageFocus] = useState<string | null>(null)
-  const [trace, setTrace] = useState<string | null>(null)
-  const erd = useOpsData(() => loadErd(), [], onUnauthorized)
-  const reasonNotes = useMemo(() => enumNotes(erd.data?.tables, 'ops_failure', 'reason_code'), [erd.data])
-
-  const { data, error, loading } = overview
-  if (loading && !data) return <p className="ops-muted ops-pad">불러오는 중…</p>
-  if (error && !data) return <ErrorCard message={error.message} onRetry={overview.reload} />
-  if (!data) return null
-
-  const c = data.cards
-  const transitions = Object.entries(c.transitions ?? {})
-  const transitionTotal = transitions.reduce((n, [, v]) => n + v, 0)
-  const pick = (g: DrillGroup, stage: string | null = null) => {
-    setGroup(g)
-    setStageFocus(stage)
-    requestAnimationFrame(() => document.getElementById('ops-drill')?.scrollIntoView({ behavior: 'smooth', block: 'start' }))
-  }
-
-  return (
-    <div className="ops-stack">
-      <CollectionBanner data={data} onReload={overview.reload} loading={loading} />
-
-      <section className="ops-cards" aria-label="핵심 숫자">
-        <Kpi label="받은 공고" value={c.received} hint="Bronze 가 받은 건수" />
-        <Kpi label="신규" value={c.inserted} hint="Silver 에 새로 들어온 공고" />
-        <Kpi label="내용 변경" value={c.updated} hint="정제행이 바뀐 공고 (updTm 제외 비교)" />
-        <Kpi label="상태 변화" value={transitionTotal} hint="processState 가 바뀐 공고" />
-        <Kpi label="수집 실패" value={c.collectFailures} tone="bad" hint="알려진 예외·재시도 성공 제외" onClick={() => pick('collect')} active={group === 'collect'} />
-        <Kpi label="정제 차단" value={c.cleanBlocking} tone="bad" hint="Silver 실행을 멈춘 건" onClick={() => pick('clean')} active={group === 'clean'} />
-        <Kpi label="모델 실패" value={c.modelFailures} tone="bad" hint="Gold 단계 실패 수" onClick={() => pick('model')} active={group === 'model'} />
-        <Kpi label="동기화 실패" value={c.syncFailures} tone="bad" hint="RDS 반영 실패" onClick={() => pick('sync')} active={group === 'sync'} />
-      </section>
-
-      <StageFlow data={data} onPick={s => pick(groupOf(s), s)} />
-
-      {group && (
-        <div id="ops-drill">
-          <FailureDrill
-            key={`${group}:${stageFocus ?? ''}`}
-            env={env}
-            runId={data.runId}
-            group={group}
-            title={GROUPS[group].title}
-            source={GROUPS[group].source}
-            blockingOnly={Boolean(GROUPS[group].blockingOnly)}
-            reasons={data.reasons.filter(r => GROUPS[group].match(r.stage) && (!stageFocus || r.stage === stageFocus))}
-            stageFocus={stageFocus}
-            onClearStage={() => setStageFocus(null)}
-            reasonNotes={reasonNotes}
-            onTrace={no => { setTrace(no); requestAnimationFrame(() => document.getElementById('ops-trace')?.scrollIntoView({ behavior: 'smooth' })) }}
-            onClose={() => { setGroup(null); setStageFocus(null) }}
-            onUnauthorized={onUnauthorized}
-          />
-        </div>
-      )}
-
-      <div className="ops-grid-2">
-        <section className="ops-card">
-          <h2 className="ops-h2">상태 변화 내역 <span className="ops-count">{fmtNum(transitionTotal)}건</span></h2>
-          {transitions.length === 0
-            ? <p className="ops-muted">이번 실행에서 상태가 바뀐 공고가 없어요.</p>
-            : <ul className="ops-bars">{transitions.map(([k, v]) => <Bar key={k} label={k} n={v} max={transitions[0][1]} />)}</ul>}
-          <p className="ops-foot">processState 문자열 비교. (없음) → 보호중 은 처음 본 공고예요.</p>
-        </section>
-        <ReasonSummary reasons={data.reasons} notes={reasonNotes} onPick={r => pick(groupOf(r.stage), r.stage)} />
-      </div>
-
-      <div id="ops-trace">
-        <AnimalTrace key={trace ?? ''} env={env} initial={trace} onUnauthorized={onUnauthorized} reasonNotes={reasonNotes} />
-      </div>
-
-      <RunTrend env={env} onUnauthorized={onUnauthorized} />
-    </div>
-  )
+const BADGE: Record<SilverBadge['state'], { text: string; tone: Tone }> = {
+  published: { text: '발행 완료', tone: 'ok' },
+  rds_behind: { text: 'RDS 뒤처짐', tone: 'warn' },
+  blocked: { text: '발행 차단', tone: 'bad' },
+  pending: { text: '발행 전', tone: 'none' },
+  none: { text: '기록 없음', tone: 'none' },
 }
+
+type Tone = 'ok' | 'warn' | 'bad' | 'none' | 'info'
 
 function groupOf(stage: string): DrillGroup {
   const layer = stageLayer(stage)
   return layer === 'bronze' ? 'collect' : layer === 'silver' ? 'clean' : layer === 'gold' ? 'model' : 'sync'
 }
 
-function CollectionBanner({ data, onReload, loading }: { data: OpsOverview; onReload: () => void; loading: boolean }) {
-  const col = data.collection
-  const tone = col.status === 'ok' ? (col.warn ? 'warn' : 'ok') : 'bad'
+export function OverviewTab({ env, day, onUnauthorized }: { env: OpsEnv; day: Loaded<OpsDay>; onUnauthorized: () => void }) {
+  const [drill, setDrill] = useState<{ group: DrillGroup; stage: string | null } | null>(null)
+  const [trace, setTrace] = useState<string | null>(null)
+  const erd = useOpsData(() => loadErd(), [], onUnauthorized)
+  const reasonNotes = useMemo(() => enumNotes(erd.data?.tables, 'ops_failure', 'reason_code'), [erd.data])
+
+  const { data, error, loading } = day
+  if (loading && !data) return <p className="ops-muted ops-pad">불러오는 중…</p>
+  if (error && !data) return <ErrorCard message={error.message} onRetry={day.reload} />
+  if (!data) return null
+
+  const pick = (stage: string) => {
+    setDrill({ group: groupOf(stage), stage })
+    requestAnimationFrame(() => document.getElementById('ops-drill')?.scrollIntoView({ behavior: 'smooth', block: 'start' }))
+  }
+  const drillReasons = drill ? data.reasons.filter(r => groupOf(r.stage) === drill.group && (!drill.stage || r.stage === drill.stage)) : []
+  const drillRun = drillReasons.flatMap(r => r.runIds).sort().at(-1) ?? data.runIds.at(-1) ?? null
+  const runCount = data.runIds.length
+
   return (
-    <section className={`ops-card ops-banner ops-tone-${tone}`} aria-live="polite">
-      <div>
-        <p className="ops-banner-state">
-          <span className={`ops-dot ops-dot-${tone}`} aria-hidden="true" />
-          {COLLECTION_TEXT[col.status]}{col.status === 'ok' && col.warn ? ' · 주의 건 있음' : ''}
+    <div className={`ops-stack${loading ? ' is-loading' : ''}`}>
+      <Kpis data={data} />
+
+      <section className="ops-card">
+        <p className="ops-muted ops-small ops-mb">
+          {fmtDay(data.date)} 하루 합계{runCount > 1 ? ` (실행 ${runCount}회)` : ''} · Bronze → Silver → Gold → RDS
+          {runCount === 0 && ' · 이날 기록이 없어요'}
         </p>
-        <p className="ops-muted">
-          오늘(KST) {col.today} · 마지막 실행 {fmtTime(col.lastRunAt)} ({col.lastRunStatus ? STATUS_LABELS[col.lastRunStatus] ?? col.lastRunStatus : '없음'})
-          {' · '}마지막 성공 {fmtTime(col.lastSuccessAt)}
-        </p>
+        <div className="ops-layers">
+          {LAYERS.map(l => (
+            <Layer key={l.key} title={l.title} layer={l.key} stages={data.layers[l.key].stages}
+                   badge={l.key === 'silver' ? data.layers.silver.badge : null} onPick={pick} />
+          ))}
+        </div>
+      </section>
+
+      <div className="ops-split">
+        <FailurePanel reasons={data.reasons} notes={reasonNotes} onPick={r => pick(r.stage)} />
+        <NoticePanel data={data} />
       </div>
-      <div className="ops-banner-ids">
-        <code title="bronze_run_id">{data.runId ?? '실행 기록 없음'}</code>
-        <button type="button" className="ops-btn ops-btn-ghost" onClick={onReload} disabled={loading}>{loading ? '새로고침…' : '새로고침'}</button>
-      </div>
-      {col.status === 'not_run' && (
-        <p className="ops-banner-note">오늘 날짜의 수집 기록이 없어요. 아래 숫자는 마지막 수집일({data.date ?? '—'}) 기준이에요. API 가 4번 모두 실패한 날도 이렇게 보이며, 그 경우는 Slack 태스크 실패 알림으로 확인해요.</p>
+
+      {drill && (
+        <div id="ops-drill">
+          <FailureDrill
+            key={`${drill.group}:${drill.stage ?? ''}:${data.date}`}
+            env={env}
+            runId={drillRun}
+            group={drill.group}
+            title={GROUPS[drill.group].title}
+            source={`${GROUPS[drill.group].source}${runCount > 1 ? ` · 건별은 이날 마지막 실행(${drillRun ?? '—'}) 기준` : ''}`}
+            blockingOnly={Boolean(GROUPS[drill.group].blockingOnly)}
+            reasons={drillReasons}
+            stageFocus={drill.stage}
+            onClearStage={() => setDrill({ ...drill, stage: null })}
+            reasonNotes={reasonNotes}
+            onTrace={no => { setTrace(no); requestAnimationFrame(() => document.getElementById('ops-trace')?.scrollIntoView({ behavior: 'smooth' })) }}
+            onClose={() => setDrill(null)}
+            onUnauthorized={onUnauthorized}
+          />
+        </div>
       )}
+
+      <ModelTable rows={data.models} />
+
+      <div id="ops-trace">
+        <AnimalTrace key={trace ?? ''} env={env} initial={trace} onUnauthorized={onUnauthorized} reasonNotes={reasonNotes} />
+      </div>
+    </div>
+  )
+}
+
+// ───────── KPI ─────────
+
+function Delta({ value, money, goodWhenUp = true }: { value: number | null; money?: boolean; goodWhenUp?: boolean }) {
+  if (value === null) return <span className="ops-pill ops-pill-none">어제 기록 없음</span>
+  if (Math.abs(value) < (money ? 0.005 : 1)) return <span className="ops-pill ops-pill-none">변화 없음</span>
+  const up = value > 0
+  const text = money ? `${up ? '▲ +' : '▼ −'}$${Math.abs(value).toFixed(2)}` : `${up ? '▲ +' : '▼ −'}${fmtNum(Math.abs(value))}`
+  const tone = money ? 'warn' : up === goodWhenUp ? 'ok' : 'bad'
+  return <span className={`ops-pill ops-pill-${tone}`}>{text}</span>
+}
+
+function Kpis({ data }: { data: OpsDay }) {
+  const k = data.kpis
+  const p = data.prevKpis
+  const n = data.notices
+  return (
+    <section className="ops-kpis" aria-label="핵심 숫자">
+      <div className={`ops-kpi2 ops-accent-${k.failures > 0 ? 'bad' : 'ok'}${k.failures > 0 ? ' is-bad' : ''}`}>
+        <div className="ops-kpi2-head">
+          <span>실패</span>
+          {k.blocking > 0 ? <span className="ops-pill ops-pill-bad">차단 {fmtNum(k.blocking)}</span> : <Delta value={diff(k.failures, p.failures)} goodWhenUp={false} />}
+        </div>
+        <strong className={k.failures > 0 ? 'ops-bad' : ''}>{fmtNum(k.failures)}건</strong>
+        <span className="ops-muted ops-small">어제 {fmtNum(p.failures)}건 · 알려진 예외·재시도 성공 제외</span>
+      </div>
+      <div className="ops-kpi2 ops-accent-ok">
+        <div className="ops-kpi2-head"><span>보호 중 공고</span><Delta value={diff(k.activeNotices, p.activeNotices)} /></div>
+        <strong>{fmtNum(k.activeNotices)}</strong>
+        <span className="ops-muted ops-small">
+          어제 {fmtNum(p.activeNotices)}
+          {n.new !== null && <> · 신규 <span className="ops-c-new">+{fmtNum(n.new)}</span></>}
+          {n.removed !== null && <> / 종료 <span className="ops-c-del">−{fmtNum(n.removed)}</span></>}
+        </span>
+      </div>
+      <div className="ops-kpi2 ops-accent-info">
+        <div className="ops-kpi2-head"><span>모델 처리</span><Delta value={diff(k.modelHandled, p.modelHandled)} /></div>
+        <strong>{k.modelHandled === null ? '—' : `${fmtNum(k.modelHandled)}건`}</strong>
+        <span className="ops-muted ops-small">어제 {fmtNum(p.modelHandled)}건 · 실패 {fmtNum(k.modelFailed)}건</span>
+      </div>
+      <div className="ops-kpi2 ops-accent-warn">
+        <div className="ops-kpi2-head"><span>모델 비용</span><Delta value={diff(k.costUsd, p.costUsd)} money /></div>
+        <strong>{fmtUsd(k.costUsd)}</strong>
+        <span className="ops-muted ops-small">
+          어제 {fmtUsd(p.costUsd)}
+          {k.costUsd !== null && k.modelHandled ? ` · 건당 ${fmtUsd(k.costUsd / k.modelHandled, 4)}` : ''}
+        </span>
+      </div>
     </section>
   )
 }
 
-function Kpi({ label, value, hint, tone, onClick, active }: { label: string; value: number | null; hint: string; tone?: 'bad'; onClick?: () => void; active?: boolean }) {
-  const bad = tone === 'bad' && (value ?? 0) > 0
-  const body = (
-    <>
-      <span className="ops-kpi-label">{label}</span>
-      <strong className="ops-kpi-value">{fmtNum(value)}</strong>
-      <span className="ops-kpi-hint">{hint}</span>
-    </>
-  )
-  if (!onClick) return <div className="ops-kpi">{body}</div>
+// ───────── 영역별 단계 카드 ─────────
+
+function layerSummary(stages: OpsDayCard[]): { text: string; tone: Tone } {
+  if (stages.length === 0) return { text: '기록 없음', tone: 'none' }
+  const failed = stages.filter(s => s.status === 'failed').length
+  const warn = stages.filter(s => s.status === 'warn').length
+  if (failed) return { text: `실패 ${failed}`, tone: 'bad' }
+  if (warn) return { text: `주의 ${warn}`, tone: 'warn' }
+  return { text: '정상', tone: 'ok' }
+}
+
+function Layer({ title, layer, stages, badge, onPick }: {
+  title: string; layer: string; stages: OpsDayCard[]; badge: SilverBadge | null; onPick: (stage: string) => void
+}) {
+  const sum = badge ? BADGE[badge.state] : layerSummary(stages)
+  const tip = badge?.publishSeq !== null && badge?.publishSeq !== undefined ? `발행 순번 ${badge.publishSeq}` : undefined
   return (
-    <button type="button" className={`ops-kpi ops-kpi-btn${bad ? ' is-bad' : ''}${active ? ' is-active' : ''}`} onClick={onClick} aria-pressed={active}>
-      {body}
+    <div className={`ops-layer ops-layer-${layer}`}>
+      <div className="ops-layer-head">
+        <span>{title}</span>
+        <span className={`ops-pill ops-pill-${sum.tone}`} title={tip}>{sum.text}</span>
+      </div>
+      {stages.length === 0 && <p className="ops-muted ops-small">이날 기록 없음</p>}
+      {stages.map(s => <StageCard key={s.stage} s={s} onPick={onPick} />)}
+    </div>
+  )
+}
+
+const VERB: Record<string, string> = { bronze: '수집', photo: '저장 대상', silver: '확인', gold: '처리', rds: '확인' }
+
+function StageCard({ s, onPick }: { s: OpsDayCard; onPick: (stage: string) => void }) {
+  const layer = stageLayer(s.stage)
+  const r = s.result
+  const split = layer === 'silver' || layer === 'rds'
+  const verb = s.stage === 'photo' ? VERB.photo : VERB[layer]
+  const dur = fmtSec(s.durationSec)
+  return (
+    <button type="button" className={`ops-scard ops-scard-${s.status}`} onClick={() => onPick(s.stage)} title={stageLabel(s.stage)}>
+      <span className="ops-scard-head">
+        <b>{cardName(s.stage)}</b>
+        <span className={`ops-dot ops-dot-${s.status === 'failed' ? 'bad' : s.status === 'warn' ? 'warn' : s.status === 'ok' ? 'ok' : 'none'}`} aria-label={s.status} />
+      </span>
+      <span className="ops-scard-num">{s.handled === null ? '—' : `${fmtNum(s.handled)}건 ${verb}`}</span>
+      {split && (
+        <span className="ops-scard-split">
+          <span className="ops-c-new">신규 {r.new === null || r.new === undefined ? '—' : `+${fmtNum(r.new)}`}</span>
+          <span className="ops-c-mod">수정 {fmtNum(r.updated)}</span>
+          <span className="ops-c-del">빠짐 {r.removed === null || r.removed === undefined ? '—' : `−${fmtNum(r.removed)}`}</span>
+        </span>
+      )}
+      <span className={`ops-scard-note${(r.failed ?? 0) > 0 ? ' ops-bad' : s.status === 'warn' ? ' ops-warn' : ''}`}>{note(s)}</span>
+      <span className="ops-scard-end">종료 {fmtTime(s.finishedAt, false)}{dur ? ` · ${dur}` : ''}</span>
     </button>
   )
 }
 
-function StageFlow({ data, onPick }: { data: OpsOverview; onPick: (stage: string) => void }) {
-  const layers: { key: string; title: string }[] = [
-    { key: 'bronze', title: 'Bronze' },
-    { key: 'silver', title: 'Silver' },
-    { key: 'gold', title: 'Gold' },
-    { key: 'rds', title: 'RDS' },
-  ]
-  const byLayer = (k: string) => data.stages.filter(s => stageLayer(s.stage) === k)
-  const publish = data.stages.find(s => s.stage === 'silver_publish')
+/** 결과 줄(큰 숫자 아래). 화살표 없이 '무엇이 어떻게 됐나'만 */
+function note(s: OpsDayCard) {
+  const r = s.result
+  const layer = stageLayer(s.stage)
+  const failed = r.failed ?? 0
+  if (s.stage === 'bronze') {
+    const parts = [r.duplicates ? `중복 ${fmtNum(r.duplicates)} 제외` : null, r.dropped ? `버린 항목 ${fmtNum(r.dropped)}` : null, failed ? `실패 ${fmtNum(failed)}` : null]
+    return parts.filter(Boolean).join(' · ') || '전부 받음'
+  }
+  if (s.stage === 'photo') {
+    const parts = [`저장 ${fmtNum(r.stored)}`, r.new !== null && r.new !== undefined ? `신규 ${fmtNum(r.new)}` : null,
+      r.replaced ? `교체 ${fmtNum(r.replaced)}` : null, failed ? `실패 ${fmtNum(failed)}` : null]
+    return parts.filter(Boolean).join(' · ')
+  }
+  if (layer === 'gold') return failed ? `성공 ${fmtNum(r.ok)} · 실패 ${fmtNum(failed)}` : '전부 성공'
+  const parts = [`그대로 ${fmtNum(r.unchanged)}`]
+  if (s.stage === 'silver_photo') parts.push(`보류 ${fmtNum(failed)}`)
+  else if (failed) parts.push(`실패 ${fmtNum(failed)}`)
+  if (s.stage === 'rds_photo_vector' && r.vectorChanged !== null && r.vectorChanged !== undefined) parts.push(`벡터 바뀜 ${fmtNum(r.vectorChanged)}`)
+  return parts.join(' · ')
+}
+
+// ───────── 실패 원인 ─────────
+
+function FailurePanel({ reasons, notes, onPick }: {
+  reasons: OpsDayReason[]; notes: Record<string, { label: string; action: string | null }>; onPick: (r: OpsDayReason) => void
+}) {
+  const actionable = reasons.reduce((n, r) => n + r.actionable, 0)
+  return (
+    <section className={`ops-card${actionable > 0 ? ' ops-card-bad' : ''}`}>
+      <div className="ops-panel-head">
+        <h2 className={`ops-h2${actionable > 0 ? ' ops-bad' : ''}`}>이날 실패 {fmtNum(actionable)}건 · 원인별</h2>
+        <span className="ops-muted ops-small">차단 건이 위로</span>
+      </div>
+      {reasons.length === 0 && <p className="ops-muted">기록된 실패가 없어요.</p>}
+      <ul className="ops-fail-list">
+        {reasons.map(r => {
+          const tone: Tone = r.blocking > 0 ? 'bad' : r.actionable > 0 ? 'warn' : 'info'
+          const n = notes[r.reasonCode]
+          return (
+            <li key={`${r.stage}:${r.reasonCode}`}>
+              <button type="button" className={`ops-fail ops-fail-${tone}`} onClick={() => onPick(r)}>
+                <span className="ops-fail-top">
+                  <span className="ops-row">
+                    <span className={`ops-pill ops-pill-${tone} ops-pill-sq`}>{tone === 'bad' ? '차단' : tone === 'warn' ? '경고' : '참고'}</span>
+                    <b>{n?.label || r.reasonCode}</b>
+                    <span className="ops-muted ops-small">{stageLabel(r.stage)} · <code>{r.reasonCode}</code></span>
+                  </span>
+                  <b className={`ops-fail-n ops-t-${tone}`}>{fmtNum(r.actionable)}건</b>
+                </span>
+                {n?.action && <span className="ops-small ops-ink2">{n.action}</span>}
+                {(r.knownException > 0 || r.recovered > 0) && (
+                  <span className="ops-small ops-muted">
+                    전체 {fmtNum(r.count)}건 중{r.knownException > 0 ? ` 알려진 예외 ${r.knownException}` : ''}{r.recovered > 0 ? ` 재시도 성공 ${r.recovered}` : ''} 제외
+                  </span>
+                )}
+              </button>
+            </li>
+          )
+        })}
+      </ul>
+      <p className="ops-foot">누르면 아래에서 건별 → 증거(원문) → 공고 추적으로 내려가요.</p>
+    </section>
+  )
+}
+
+// ───────── 공고 증감 ─────────
+
+function NoticePanel({ data }: { data: OpsDay }) {
+  const n = data.notices
   return (
     <section className="ops-card">
-      <h2 className="ops-h2">단계 진행 · Bronze → Silver → Gold → RDS</h2>
-      <p className="ops-muted ops-ids">
-        bronze_run_id <code>{data.runId ?? '—'}</code>
-        {publish?.publishId && <> · publish_id <code>{publish.publishId}</code></>}
+      <div className="ops-panel-head">
+        <h2 className="ops-h2">공고 증감</h2>
+        <span className="ops-muted ops-small">RDS 보호 중 공고</span>
+      </div>
+      <div className="ops-notice-total">
+        <span className="ops-muted">{fmtNum(n.prevActiveTotal)}</span>
+        <span className="ops-muted">→</span>
+        <strong>{fmtNum(n.activeTotal)}</strong>
+        <Delta value={n.delta} />
+      </div>
+      <div className="ops-notice-grid">
+        <div><span>신규</span><b className="ops-c-new">{n.new === null ? '—' : `+${fmtNum(n.new)}`}</b></div>
+        <div><span>내용 변경</span><b className="ops-c-mod">{fmtNum(n.updated)}</b></div>
+        <div><span>종료</span><b className="ops-c-del">{n.removed === null ? '—' : `−${fmtNum(n.removed)}`}</b></div>
+      </div>
+      <p className="ops-foot">
+        앞 숫자 = {fmtDay(data.prevDate)} 마지막 반영 뒤, 뒤 숫자 = {fmtDay(data.date)} 마지막 반영 뒤 · 변경 없음 {fmtNum(n.unchanged)}건
+        {n.silverClosed !== null && <><br />Silver 종료 판정 {fmtNum(n.silverClosed)}건(확인 + 추정) · RDS 의 &lsquo;종료&rsquo;는 서비스가 본 보호중 → 종료 전환만 셉니다</>}
       </p>
-      {data.stages.length === 0
-        ? <p className="ops-muted">이 실행의 단계 기록이 아직 없어요. 다음 수집 실행의 마지막 태스크(write_ops_summary)가 채워요.</p>
+    </section>
+  )
+}
+
+// ───────── 모델 표 ─────────
+
+function ModelTable({ rows }: { rows: OpsModelRow[] }) {
+  const total = rows.reduce((a, r) => ({ handled: a.handled + (r.handled ?? 0), failed: a.failed + (r.failed ?? 0), cost: a.cost + (r.costUsd ?? 0), prevCost: a.prevCost + (r.prevCostUsd ?? 0) }),
+    { handled: 0, failed: 0, cost: 0, prevCost: 0 })
+  return (
+    <section className="ops-card">
+      <div className="ops-panel-head">
+        <h2 className="ops-h2">모델별 처리 · 시간 · 비용</h2>
+        <span className="ops-muted ops-small">전일 대비 = 전날 같은 작업의 처리 건수</span>
+      </div>
+      {rows.length === 0
+        ? <p className="ops-muted">이날 Gold 모델 기록이 없어요.</p>
         : (
-          <div className="ops-flow">
-            {layers.map(l => (
-              <div key={l.key} className={`ops-flow-col ops-layer-${l.key}`}>
-                <p className="ops-flow-layer">{l.title}</p>
-                {byLayer(l.key).length === 0 && <p className="ops-muted ops-small">기록 없음</p>}
-                {byLayer(l.key).map(s => <StageBox key={s.stage} s={s} onPick={onPick} />)}
-              </div>
-            ))}
+          <div className="ops-table-wrap">
+            <table className="ops-table ops-model-table">
+              <thead>
+                <tr><th scope="col">작업</th><th scope="col">처리</th><th scope="col">실패</th><th scope="col">소요 (p50 / p95)</th><th scope="col">비용</th><th scope="col">종료</th><th scope="col">전일 대비</th></tr>
+              </thead>
+              <tbody>
+                {rows.map(r => (
+                  <tr key={r.stage} className={(r.failed ?? 0) > 0 ? 'is-bad' : ''}>
+                    <th scope="row">{r.task}<span className="ops-small ops-muted ops-block">{r.models.join(', ') || '—'}</span></th>
+                    <td>{fmtNum(r.handled)}</td>
+                    <td className={(r.failed ?? 0) > 0 ? 'ops-bad ops-strong' : 'ops-muted'}>{fmtNum(r.failed)}</td>
+                    <td>{fmtMs(r.p50Ms)} / {fmtMs(r.p95Ms)}</td>
+                    <td>{fmtUsd(r.costUsd)}</td>
+                    <td>{fmtTime(r.finishedAt, false)}{r.durationSec !== null ? ` · ${fmtSec(r.durationSec)}` : ''}</td>
+                    <td><Delta value={diff(r.handled, r.prevHandled)} /></td>
+                  </tr>
+                ))}
+              </tbody>
+              <tfoot>
+                <tr><th scope="row">합계</th><td>{fmtNum(total.handled)}</td><td className={total.failed ? 'ops-bad' : ''}>{fmtNum(total.failed)}</td><td>—</td><td>{fmtUsd(total.cost)}</td><td>—</td><td><Delta value={total.cost - total.prevCost} money /></td></tr>
+              </tfoot>
+            </table>
           </div>
         )}
-      <p className="ops-foot">단계나 실패 카드를 누르면 아래에서 원인 → 건별 → 증거 순서로 내려가요.</p>
-    </section>
-  )
-}
-
-function StageBox({ s, onPick }: { s: OpsStage; onPick: (stage: string) => void }) {
-  const dur = fmtDuration(s.startedAt, s.finishedAt)
-  return (
-    <button type="button" className={`ops-stage ops-status-${s.status}`} onClick={() => onPick(s.stage)}>
-      <span className="ops-stage-head">
-        <strong>{stageLabel(s.stage)}</strong>
-        <span className={`ops-chip ops-chip-${s.status}`}>{STATUS_LABELS[s.status] ?? s.status}</span>
-      </span>
-      <span className="ops-stage-nums">
-        {stageNums(s)}
-        {(s.failedCount ?? 0) > 0 && <em> · 실패 {fmtNum(s.failedCount)}</em>}
-      </span>
-      <span className="ops-small ops-muted">{fmtTime(s.startedAt, false)}{dur ? ` · ${dur}` : ''}</span>
-    </button>
-  )
-}
-
-/** 단계 칸의 숫자. 발행은 건수가 없어 순번을, 건수가 둘 다 없으면(건너뜀 등) 이유를 보인다. */
-function stageNums(s: OpsStage) {
-  const seq = s.stats.publish_seq
-  if (s.stage === 'silver_publish' && typeof seq === 'number') return `발행 순번 ${seq}`
-  if (s.inputCount === null && s.outputCount === null) {
-    return typeof s.stats.why === 'string' ? s.stats.why : '건수 기록 없음'
-  }
-  return `${fmtNum(s.inputCount)} → ${fmtNum(s.outputCount)}`
-}
-
-function Bar({ label, n, max }: { label: string; n: number; max: number }) {
-  return (
-    <li>
-      <span className="ops-bar-label">{label}</span>
-      <span className="ops-bar-track" aria-hidden="true"><span style={{ width: `${Math.max(4, (n / Math.max(1, max)) * 100)}%` }} /></span>
-      <span className="ops-bar-n">{fmtNum(n)}</span>
-    </li>
-  )
-}
-
-function ReasonSummary({ reasons, notes, onPick }: { reasons: OpsReasonCount[]; notes: Record<string, { label: string; action: string | null }>; onPick: (r: OpsReasonCount) => void }) {
-  return (
-    <section className="ops-card">
-      <h2 className="ops-h2">원인별 건수 <span className="ops-count">이번 실행</span></h2>
-      {reasons.length === 0
-        ? <p className="ops-muted">기록된 실패가 없어요.</p>
-        : (
-          <ul className="ops-reason-list">
-            {reasons.map(r => (
-              <li key={`${r.stage}:${r.reasonCode}`}>
-                <button type="button" onClick={() => onPick(r)}>
-                  <span><code>{r.reasonCode}</code> <span className="ops-muted ops-small">{stageLabel(r.stage)}</span></span>
-                  <span className="ops-small">{notes[r.reasonCode]?.label ?? ''}</span>
-                  <span className="ops-reason-n">
-                    <strong>{fmtNum(r.actionable)}</strong>
-                    {r.knownException > 0 && <span className="ops-tag">알려진 예외 {r.knownException}</span>}
-                    {r.recovered > 0 && <span className="ops-tag">재시도 성공 {r.recovered}</span>}
-                  </span>
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
-      <p className="ops-foot">굵은 숫자 = 실제로 봐야 할 건. 알려진 예외(2023-02-11·2024-05-09·2025-09-09 null 레코드)와 재시도로 받아낸 건은 빼고 셉니다.</p>
     </section>
   )
 }

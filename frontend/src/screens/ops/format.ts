@@ -67,3 +67,59 @@ export function enumNotes(tables: ErdTable[] | undefined, table: string, column:
 export function shortHash(h: string | null | undefined) {
   return h ? h.slice(0, 10) : '—'
 }
+
+// ── 2026-12-09 재설계: 날짜·비용·소요 ──
+
+const WEEKDAY = ['일', '월', '화', '수', '목', '금', '토']
+
+/** '2026-12-08' → '12-08 (화)' */
+export function fmtDay(day: string | null | undefined) {
+  if (!day) return '—'
+  const d = new Date(`${day}T00:00:00Z`)
+  if (Number.isNaN(d.getTime())) return day
+  return `${day.slice(5)} (${WEEKDAY[d.getUTCDay()]})`
+}
+
+/** '2026-12-08' 에서 n 일 옮긴 날 */
+export function shiftDay(day: string, n: number) {
+  const d = new Date(`${day}T00:00:00Z`)
+  d.setUTCDate(d.getUTCDate() + n)
+  return d.toISOString().slice(0, 10)
+}
+
+export function fmtUsd(n: number | null | undefined, digits = 2) {
+  return n === null || n === undefined ? '—' : `$${n.toFixed(digits)}`
+}
+
+export function fmtMs(ms: number | null | undefined) {
+  if (ms === null || ms === undefined) return '—'
+  return ms < 1000 ? `${ms}ms` : `${(ms / 1000).toFixed(1)}초`
+}
+
+export function fmtSec(s: number | null | undefined) {
+  if (s === null || s === undefined) return null
+  if (s < 90) return `${Math.round(s)}초`
+  if (s < 5400) return `${Math.round(s / 60)}분`
+  return `${(s / 3600).toFixed(1)}시간`
+}
+
+/** 전일 대비 부호 붙은 차이. 둘 중 하나가 없으면 null */
+export function diff(now: number | null | undefined, prev: number | null | undefined) {
+  return now === null || now === undefined || prev === null || prev === undefined ? null : now - prev
+}
+
+/** 카드 제목 (영역 안이라 짧게) */
+export const CARD_NAMES: Record<string, string> = {
+  bronze: '수집',
+  photo: '사진 다운로드',
+  silver_notice: '공고 정제',
+  silver_photo: '사진 처리',
+  rds_notice_status: 'notice_status',
+  rds_photo_vector: 'photo_vector',
+  rds_tag: 'tag',
+  rds_text_vector: 'text_vector',
+}
+
+export function cardName(stage: string) {
+  return CARD_NAMES[stage] ?? (stage.startsWith('gold_') ? stage.slice(5) : stage)
+}

@@ -9,11 +9,12 @@
 from __future__ import annotations
 
 import logging
+import time
 from dataclasses import asdict, replace
 from datetime import date
 from typing import Callable, Literal
 
-from fastapi import Depends, FastAPI, HTTPException, Query, Request
+from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
 from starlette.concurrency import run_in_threadpool
 
@@ -52,6 +53,7 @@ from rebom.serving.schemas import (
 )
 from rebom.serving import breeds, regions
 from rebom.serving.query_rewrite import QueryRewriter
+from rebom.serving.rewrite_trace import MemoryRewriteTraceStore, save_quietly, trace_of
 from rebom.serving.tags import catalog, parse_tags, tag_match
 
 log = logging.getLogger(__name__)
@@ -126,13 +128,17 @@ def create_app(settings: Settings | None = None,
     app.state.ops_store = None
     # 챗봇(/chat). 대화 기록은 db 모드에서 RDS chat_* 표(012), sample 모드에서는 메모리에 둔다
     app.state.chat_store = MemoryChatStore()
+    # 검색창 자연어 처리 기록(/query/rewrite, 018 rewrite_trace). sample 모드는 메모리
+    app.state.rewrite_trace = MemoryRewriteTraceStore()
     if settings.data_mode == DataMode.DB:
         from rebom.serving.chat.store import DbChatStore
         from rebom.serving.db_repository import connect_from_settings
         from rebom.serving.ops_store import OpsStore
+        from rebom.serving.rewrite_trace import DbRewriteTraceStore
 
         app.state.ops_store = OpsStore(connect_from_settings(settings.db_dsn))
         app.state.chat_store = DbChatStore(connect_from_settings(settings.db_dsn))
+        app.state.rewrite_trace = DbRewriteTraceStore(connect_from_settings(settings.db_dsn))
     app.state.ops_limiter = LoginLimiter()
     app.state.ops_catalog = load_catalog()
     app.include_router(build_router())
@@ -278,14 +284,19 @@ def create_app(settings: Settings | None = None,
     @app.get("/query/rewrite", response_model=QueryRewriteOut, response_model_by_alias=True)
     def rewrite_query(
         request: Request,
+        background: BackgroundTasks,
         text: str = Query("", max_length=200, description="검색창 문장. 필터 결정표의 조건과 남은 문장으로 나눈다"),
         species: Literal["dog", "cat"] | None = Query(
             None, description="지금 검색 탭. 문장에 축종이 없으면 이 축종의 사진 태그·품종·크기로 뽑는다. "
                               "conditions.species 는 문장에 적힌 축종만(탭을 바꿀 때만 값이 있다)"),
         r: AnimalRepository = Depends(repo),
     ) -> QueryRewriteOut:
-        """실패해도 200: source=fallback 이면 조건 없이 원문이 rest_text 다(화면은 그대로 문장 검색)."""
+        """실패해도 200: source=fallback 이면 조건 없이 원문이 rest_text 다(화면은 그대로 문장 검색).
+        처리 기록은 응답 뒤 rewrite_trace 에 쓴다(실패해도 응답은 그대로)."""
+        started = time.perf_counter()
         out = request.app.state.rewriter.rewrite(text, cat_breeds=r.breed_counts("cat")[0].keys(), tab=species)
+        rec = trace_of(text, species, out, int((time.perf_counter() - started) * 1000))
+        background.add_task(save_quietly, request.app.state.rewrite_trace, rec)
         return QueryRewriteOut(conditions=RewriteConditions(**asdict(out.conditions)), rest_text=out.rest_text,
                                changes=[RewriteChange.model_validate(c) for c in out.changes],
                                source=out.source, reason=out.reason, version=out.version)

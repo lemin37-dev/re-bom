@@ -102,10 +102,11 @@ class NoticePlan:
     skipped_not_protecting: int = 0  # 처음 보는데 보호중이 아닌 공고 (넣지 않음)
     closed_now: int = 0  # 이번에 보호중 → 종료
     reopened: int = 0  # 종료 → 보호중
+    inserts: int = 0  # upserts 중 RDS 에 처음 들어가는 공고 (ops 화면의 '신규')
 
     @property
     def stats(self) -> dict[str, int]:
-        return {"upserts": len(self.upserts), "unchanged": self.unchanged,
+        return {"upserts": len(self.upserts), "inserts": self.inserts, "unchanged": self.unchanged,
                 "skipped_not_protecting": self.skipped_not_protecting,
                 "closed_now": self.closed_now, "reopened": self.reopened}
 
@@ -154,8 +155,18 @@ def plan_notices(rows: Iterable[dict[str, Any]], existing: Mapping[str, Mapping[
                 and old.get("closed_transition_at") == closed_at and old.get("visible_until") == visible_until:
             plan.unchanged += 1
             continue
+        if old is None:
+            plan.inserts += 1
         plan.upserts.append(new)
     return plan
+
+
+def protecting_total(existing: Mapping[str, Mapping[str, Any]], upserts: Iterable[Mapping[str, Any]]) -> int:
+    """반영 뒤 RDS 보호중 공고 수 (ops 화면 '보호 중 공고' KPI). existing 위에 upserts 를 덮어 센다."""
+    status = {no: old.get("status_group") for no, old in existing.items()}
+    for row in upserts:
+        status[row["desertion_no"]] = row.get("status_group")
+    return sum(1 for v in status.values() if v == PROTECTING)
 
 
 # ---- 사진 ---------------------------------------------------------------------------------------------------------
@@ -200,11 +211,13 @@ class RowPlan:
     upserts: list[dict[str, Any]] = field(default_factory=list)
     deletes: list[tuple] = field(default_factory=list)
     unchanged: int = 0
+    inserts: int = 0  # upserts 중 RDS 에 없던 행 (ops 화면의 '신규', 나머지 upserts 는 '수정')
     notes: dict[str, int] = field(default_factory=dict)
 
     @property
     def stats(self) -> dict[str, int]:
-        return {"upserts": len(self.upserts), "deletes": len(self.deletes), "unchanged": self.unchanged, **self.notes}
+        return {"upserts": len(self.upserts), "inserts": self.inserts, "deletes": len(self.deletes),
+                "unchanged": self.unchanged, **self.notes}
 
 
 def plan_photos(photos: Mapping[tuple[str, int], Mapping[str, Any]], present: set[str], notices: set[str],
@@ -219,6 +232,7 @@ def plan_photos(photos: Mapping[tuple[str, int], Mapping[str, Any]], present: se
         if old is not None and all(old.get(c) == p.get(c) for c in PHOTO_COMPARE):
             plan.unchanged += 1
             continue
+        plan.inserts += old is None
         plan.upserts.append(dict(p))
     plan.deletes = sorted(k for k in existing if k[0] in present and k not in photos)
     return plan
@@ -241,6 +255,7 @@ def plan_image_vectors(photos: Mapping[tuple[str, int], Mapping[str, Any]], vect
                 plan.deletes.append(key)
             continue
         # 추적 칸(s3_key·photo_version·gold_run_id)은 010 에서 뺐다. Gold 행은 sha256·version 으로 찾는다
+        plan.inserts += key not in existing
         plan.upserts.append({"desertion_no": key[0], "image_slot": key[1], "version": version, "sha256": sha,
                              "embedding": vec["embedding"]})
     plan.deletes += sorted(k for k in existing if k not in photos and k not in plan.deletes)
@@ -315,6 +330,7 @@ def plan_tags(notices: set[str], rep_photo: Mapping[str, str], text_inputs: Mapp
         if old is not None and all(old.get(c) == row[c] for c in TAG_COMPARE):
             plan.unchanged += 1
             continue
+        plan.inserts += old is None
         plan.upserts.append(row)
     plan.deletes = sorted(k for k in existing if k not in want)
     return plan
@@ -353,6 +369,7 @@ def plan_text_vectors(notices: set[str], gold_rows: Iterable[Mapping[str, Any]],
         if existing.get(no) == g["source_hash"]:
             plan.unchanged += 1
             continue
+        plan.inserts += no not in existing
         plan.upserts.append({"desertion_no": no, "version": version, "text_sha256": g["source_hash"],
                              "embedding": g["embedding"], "card_text": g.get("input_text")})  # card_text 는 011
     plan.deletes = sorted((no,) for no in existing if no not in notices)
