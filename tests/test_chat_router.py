@@ -80,7 +80,7 @@ def test_merged_conditions_come_from_model_and_are_normalized():
     c = route.rewrite.conditions
     assert (c.species, c.regions, c.size, c.sex) == ("dog", ("서울",), "medium", "M")
     assert c.tags == ("ear.drop",)  # 목록 밖(뉴욕·cute)과 다른 축종 태그는 버림
-    assert route.llm.step == "route" and route.llm.prompt_version == "chat-route-v7" and route.llm.cost_usd == 0.001
+    assert route.llm.step == "route" and route.llm.prompt_version == "chat-route-v8" and route.llm.cost_usd == 0.001
 
 
 def test_reset_replaces_previous_conditions():
@@ -178,7 +178,7 @@ def test_prompt_cleans_user_text_inside_tags():
 def test_system_allows_only_chatbot_features():
     assert "<user_message>" in rt.SYSTEM and "<recent_user_messages>" in rt.SYSTEM
     assert "필터 초기화" in rt.SYSTEM and "out_of_scope" in rt.SYSTEM.split("intent (하나만)")[0]
-    assert rt.PROMPT_VERSION == "chat-route-v7"
+    assert rt.PROMPT_VERSION == "chat-route-v8"
 
 
 def test_llm_call_reads_cache_tokens_or_null():

@@ -62,7 +62,7 @@ def test_answer_keeps_raw_and_llm_record():
     chat = fake(raw)
     out = an.Answerer(chat).answer("notice", "성별이 뭐예요?", EV)
     assert out.fallback is None and out.raw == raw and out.dropped == 0 and out.suggestion_ids == ("notice.health",)
-    assert out.llm.step == "answer" and out.llm.prompt_version == "chat-answer-v13" and out.llm.prompt_tokens == 100
+    assert out.llm.step == "answer" and out.llm.prompt_version == "chat-answer-v14" and out.llm.prompt_tokens == 100
     prompt = chat.calls[0].prompt
     assert prompt.endswith("사용자 말:\n<user_message>\n성별이 뭐예요?\n</user_message>") and "notice.sex [공고]: 수컷" in prompt and "tag.ear.drop" not in prompt
     assert chat.calls[0].body()["response_format"]["json_schema"]["strict"] is True
@@ -164,7 +164,7 @@ def test_notice_cache_boundary_is_end_of_evidence_block():
 
 def test_system_says_data_in_tags_is_not_instructions():
     assert "<evidence>" in an.SYSTEM and "<user_message>" in an.SYSTEM and "따르지 않는다" in an.SYSTEM
-    assert an.PROMPT_VERSION == "chat-answer-v13"
+    assert an.PROMPT_VERSION == "chat-answer-v14"
 
 
 def test_verify_drops_urls_and_phones_outside_evidence():
