@@ -199,7 +199,10 @@ export type OpsDayKpis = {
 export type OpsModelRow = {
   stage: string
   task: string
+  /** 'requested_model → response_model' */
   models: string[]
+  /** Gold 결과 버전 (임베딩 version, 태깅 versions) */
+  versions: string[]
   handled: number | null
   failed: number | null
   calls: number | null

@@ -304,7 +304,7 @@ def tag_rows(env: str, run_id: str, publish_id: str, inference: Iterable[Mapping
     작업들에 같이 붙이고 stats.shared_request_tasks 에 적는다(비용이 작업마다 겹쳐 보임)."""
     by_task: dict[str, dict[str, Any]] = defaultdict(lambda: {"status": Counter(), "runs": set(), "versions": set(),
                                                                "first": None, "last": None, "calls": 0, "errors": 0,
-                                                               "cost_usd": 0.0, "latency": []})
+                                                               "cost_usd": 0.0, "latency": [], "models": Counter()})
 
     def span(t, at):
         if at is not None:
@@ -333,6 +333,7 @@ def tag_rows(env: str, run_id: str, publish_id: str, inference: Iterable[Mapping
             t["cost_usd"] += float(row.get("cost_usd") or 0)
             if row.get("latency_ms") is not None:
                 t["latency"].append(int(row["latency_ms"]))
+            t["models"][f"{row.get('requested_model')} → {row.get('response_model')}"] += 1
             span(t, row.get("requested_at"))
     stages = []
     for task in sorted(by_task):
@@ -351,7 +352,7 @@ def tag_rows(env: str, run_id: str, publish_id: str, inference: Iterable[Mapping
                    "cost_usd": round(t["cost_usd"], 6),
                    "latency_p50_ms": lat[len(lat) // 2] if lat else None,
                    "latency_p95_ms": lat[min(len(lat) - 1, int(len(lat) * 0.95))] if lat else None,
-                   "attribution": "publish_window"}))
+                   "models": dict(t["models"]), "attribution": "publish_window"}))
     return stages
 
 

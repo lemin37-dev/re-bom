@@ -318,6 +318,14 @@ function NoticePanel({ data }: { data: OpsDay }) {
 
 // ───────── 모델 표 ─────────
 
+/** 'google/gemini-embedding-2 → gemini-embedding-2' 처럼 응답 모델이 요청 모델과 같은 이름이면 요청 모델 하나만 */
+function modelName(pair: string) {
+  const [req, res] = pair.split(' → ')
+  if (!res || res === 'None' || res === req || req.endsWith(`/${res}`)) return req
+  if (!req || req === 'None') return res
+  return `${req} → ${res}`
+}
+
 function ModelTable({ rows }: { rows: OpsModelRow[] }) {
   const total = rows.reduce((a, r) => ({ handled: a.handled + (r.handled ?? 0), failed: a.failed + (r.failed ?? 0), cost: a.cost + (r.costUsd ?? 0), prevCost: a.prevCost + (r.prevCostUsd ?? 0) }),
     { handled: 0, failed: 0, cost: 0, prevCost: 0 })
@@ -338,7 +346,11 @@ function ModelTable({ rows }: { rows: OpsModelRow[] }) {
               <tbody>
                 {rows.map(r => (
                   <tr key={r.stage} className={(r.failed ?? 0) > 0 ? 'is-bad' : ''}>
-                    <th scope="row">{r.task}<span className="ops-small ops-muted ops-block">{r.models.join(', ') || '—'}</span></th>
+                    <th scope="row">
+                      {r.task}
+                      <span className="ops-small ops-block">{r.models.map(modelName).join(', ') || <span className="ops-muted">모델 기록 없음</span>}</span>
+                      {r.versions.length > 0 && <span className="ops-small ops-muted ops-block">버전 {r.versions.join(', ')}</span>}
+                    </th>
                     <td>{fmtNum(r.handled)}</td>
                     <td className={(r.failed ?? 0) > 0 ? 'ops-bad ops-strong' : 'ops-muted'}>{fmtNum(r.failed)}</td>
                     <td>{fmtMs(r.p50Ms)} / {fmtMs(r.p95Ms)}</td>

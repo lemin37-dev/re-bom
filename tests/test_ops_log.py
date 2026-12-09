@@ -283,7 +283,8 @@ def test_tag_rows_group_by_task_in_publish_window():
         {"task": "text_health", "version": "text_health@2", "status": "OK", "gold_run_id": "t1", "gold_updated_at": at(20)},
         {"task": "text_health", "version": "text_health@2", "status": "OK", "gold_run_id": "t2", "gold_updated_at": at(30)},
     ]
-    requests = [{"task": "photo_trait", "status": "OK", "cost_usd": 0.01, "latency_ms": 900, "requested_at": at(1)},
+    requests = [{"task": "photo_trait", "status": "OK", "cost_usd": 0.01, "latency_ms": 900, "requested_at": at(1),
+                 "requested_model": "google/gemini-3.1-flash-lite", "response_model": "gemini-3.1-flash-lite"},
                 {"task": "photo_trait", "status": "ERROR", "cost_usd": None, "latency_ms": 100, "requested_at": at(8)},
                 {"task": "text_jev", "status": "OK", "cost_usd": 0.002, "latency_ms": 500, "requested_at": at(29),
                  "gold_run_id": "t2"}]
@@ -303,6 +304,9 @@ def test_tag_rows_group_by_task_in_publish_window():
     th = rows["gold_text_health"]  # 창 안에 두 번 돈 실행은 합치고, gold_run_id 는 stats 에만
     assert (th["input_count"], th["gold_run_id"], th["stats"]["gold_run_ids"]) == (2, None, ["t1", "t2"])
     assert th["started_at"] == at(20).isoformat()
+    # 모델명(요청 → 응답)도 작업별로 센다 (12-09 전 기록에는 없음)
+    assert pt["stats"]["models"] == {"google/gemini-3.1-flash-lite → gemini-3.1-flash-lite": 1, "None → None": 1}
+    assert pt["stats"]["versions"] == ["photo_trait@1"]
 
 
 class FakeS3:

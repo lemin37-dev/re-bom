@@ -373,6 +373,27 @@ def test_day_view_cards_have_handled_and_split_results():
     assert gold["finishedAt"].startswith("2026-12-09T15:35") and gold["durationSec"] == 25 * 60
     assert gold["p50Ms"] == round((1000 * 100 + 1600 * 20) / 120) and gold["p95Ms"] == 3000
     assert gold["prevHandled"] == 80
+    [m] = ops_day.day_view("2026-12-09", DAY_ROWS, DAY_REASONS, PREV_ROWS, [])["models"]
+    assert m["versions"] == []
+
+
+def test_model_rows_show_versions_of_embedding_and_tagging():
+    rows = [_row(DAY_RUN, "gold_image_embedding", inp=1, out=1, stats={"version": "image_embedding@2"}),
+            _row(DAY_RUN, "gold_photo_trait", inp=1, out=1, stats={"versions": ["photo_trait@3"]}),
+            _row(DAY_RUN2, "gold_photo_trait", inp=1, out=1, stats={"versions": ["photo_trait@3", "photo_trait@4"]})]
+    v = {m["task"]: m["versions"] for m in ops_day.day_view("2026-12-09", rows, [], [], [])["models"]}
+    assert v == {"image_embedding": ["image_embedding@2"], "photo_trait": ["photo_trait@3", "photo_trait@4"]}
+
+
+def test_photo_vector_handled_from_old_stats_without_silver_photos():
+    """12-09 09:49 전 배포의 기록은 silver_photos 가 없다: 바꿈·그대로·공고 없음을 더해 다룬 건수로 쓴다."""
+    old = _row(DAY_RUN, "rds_photo_vector", stats={"photo": {"upserts": 3, "deletes": 0, "unchanged": 44726,
+                                                              "no_notice": 5}})
+    v = ops_day.card_values(old)
+    assert v["handled"] == 44734 and v["result"]["unchanged"] == 44726
+    new = _row(DAY_RUN, "rds_photo_vector", inp=50000, stats={"silver_photos": 50000, "photo": {"unchanged": 1}})
+    assert ops_day.card_values(new)["handled"] == 50000
+    assert ops_day.card_values(_row(DAY_RUN, "rds_photo_vector", stats={}))["handled"] is None
 
 
 def test_day_view_kpis_models_notices_and_reasons():

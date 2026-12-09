@@ -102,6 +102,14 @@ def _split(stats: Mapping[str, Any] | None) -> dict[str, int | None]:
             "changed": ups + (_num(stats.get("deletes")) or 0)}
 
 
+def _photo_seen(stats: Any) -> int | None:
+    """silver_photos 를 적지 않은 옛 기록(12-09 09:49 전 배포): plan_photos 는 Silver 사진 칸마다 바꿈(upserts)·그대로
+    (unchanged)·공고 없음(no_notice) 중 하나로 세므로, 셋을 더하면 읽은 Silver 사진 칸 수와 같다."""
+    if not isinstance(stats, Mapping) or stats.get("unchanged") is None:
+        return None
+    return sum(_num(stats.get(k)) or 0 for k in ("upserts", "unchanged", "no_notice"))
+
+
 def card_values(row: Mapping[str, Any], photo_counts: Mapping[str, Any] | None = None) -> dict[str, Any]:
     """단계 줄 하나 → 카드의 '다룬 건수'(handled)와 결과(result). 결과 키는 단계마다 다르고 없는 값은 None('—')."""
     stage, stats = row["stage"], _json(row.get("stats")) or {}
@@ -134,7 +142,7 @@ def card_values(row: Mapping[str, Any], photo_counts: Mapping[str, Any] | None =
                                                                               "failed": failed}}
     if stage == "rds_photo_vector":
         photo, vec = _split(stats.get("photo")), _split(stats.get("image_vector"))
-        return {"handled": _num(stats.get("silver_photos")) or inp,
+        return {"handled": _num(stats.get("silver_photos")) or inp or _photo_seen(stats.get("photo")),
                 "result": {**photo, "failed": failed, "vectorChanged": vec["changed"]}}
     if stage in ("rds_tag", "rds_text_vector"):
         key = "tag" if stage == "rds_tag" else "text_vector"
@@ -151,6 +159,15 @@ def _merge_result(a: dict[str, Any], b: Mapping[str, Any]) -> dict[str, Any]:
 
 def _models(stats: Mapping[str, Any]) -> dict[str, int]:
     return {str(k): int(v) for k, v in (stats.get("models") or {}).items() if isinstance(v, (int, float))}
+
+
+def _versions(stats: Mapping[str, Any]) -> set[str]:
+    """Gold 단계의 결과 버전: 임베딩(gold_rows)은 version 하나, 태깅(tag_rows)은 versions 목록."""
+    vs = stats.get("versions")
+    vs = list(vs) if isinstance(vs, (list, tuple)) else []
+    if stats.get("version"):
+        vs.append(stats["version"])
+    return {str(v) for v in vs if v}
 
 
 def stage_cards(rows: Iterable[Mapping[str, Any]]) -> dict[str, dict[str, Any]]:
@@ -173,7 +190,7 @@ def stage_cards(rows: Iterable[Mapping[str, Any]]) -> dict[str, dict[str, Any]]:
                                 "result": values["result"], "finishedAt": end, "durationSec": dur,
                                 "runIds": [], "publishSeq": None, "calls": calls,
                                 "costUsd": stats.get("cost_usd"), "p50Ms": None, "p95Ms": None, "_p50w": [],
-                                "models": _models(stats)}
+                                "models": _models(stats), "versions": set()}
         else:
             if STATUS_RANK.get(r["status"], 0) > STATUS_RANK.get(c["status"], 0):
                 c["status"] = r["status"]
@@ -186,6 +203,7 @@ def stage_cards(rows: Iterable[Mapping[str, Any]]) -> dict[str, dict[str, Any]]:
             c["costUsd"] = _add(c["costUsd"], stats.get("cost_usd"))
             for m, n in _models(stats).items():
                 c["models"][m] = c["models"].get(m, 0) + n
+        c["versions"] |= _versions(stats)
         c["runIds"].append(r.get("bronze_run_id"))
         if stage == "silver_publish" and stats.get("publish_seq") is not None:
             c["publishSeq"] = stats.get("publish_seq")
@@ -201,6 +219,7 @@ def stage_cards(rows: Iterable[Mapping[str, Any]]) -> dict[str, dict[str, Any]]:
         total = sum(n for _, n in w)
         c["p50Ms"] = round(sum(p * n for p, n in w) / total) if total else None
         c["finishedAt"] = _iso(c["finishedAt"])
+        c["versions"] = sorted(c["versions"])
         c["durationSec"] = round(c["durationSec"]) if c["durationSec"] is not None else None
         if c["costUsd"] is not None:
             c["costUsd"] = round(float(c["costUsd"]), 6)
@@ -270,7 +289,7 @@ def _model_rows(cards: Mapping[str, Mapping[str, Any]], prev: Mapping[str, Mappi
     for stage in sorted(s for s in cards if s.startswith("gold_")):
         c, p = cards[stage], prev.get(stage) or {}
         rows.append({"stage": stage, "task": stage[len("gold_"):], "models": sorted(c.get("models") or {}),
-                     "handled": c.get("handled"), "failed": (c.get("result") or {}).get("failed"),
+                     "versions": list(c.get("versions") or []), "handled": c.get("handled"), "failed": (c.get("result") or {}).get("failed"),
                      "calls": c.get("calls"), "p50Ms": c.get("p50Ms"), "p95Ms": c.get("p95Ms"),
                      "costUsd": c.get("costUsd"), "finishedAt": c.get("finishedAt"),
                      "durationSec": c.get("durationSec"), "status": c.get("status"),

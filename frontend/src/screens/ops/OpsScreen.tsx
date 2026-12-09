@@ -13,8 +13,9 @@ import { useOpsData } from './useOps'
 type Tab = 'overview' | 'trace' | 'schema'
 const TABS: [Tab, string][] = [['overview', '수집·처리 현황'], ['trace', '자연어·챗봇 추적'], ['schema', '스키마·흐름 ERD']]
 type Auth = 'checking' | 'in' | 'out' | 'unavailable'
+/** 운영 화면은 prod 기록만 본다(12-09 lemin: test 는 헷갈려서 뺌) */
+const ENV: OpsEnv = 'prod'
 
-const ENV_KEY = 'rebom-ops-env'
 const TAB_KEY = 'rebom-ops-tab'
 
 function readPref<T extends string>(key: string, allowed: readonly T[], fallback: T): T {
@@ -42,15 +43,13 @@ function writePref(key: string, value: string) {
 export function OpsScreen() {
   const [auth, setAuth] = useState<Auth>('checking')
   const [unavailable, setUnavailable] = useState<string | null>(null)
-  const [env, setEnv] = useState<OpsEnv>('test')
   const [tab, setTab] = useState<Tab>('overview')
   /** 고른 날짜(KST). null = 현황은 기록이 있는 가장 최근 날, 추적은 오늘 */
   const [date, setDate] = useState<string | null>(null)
 
   useEffect(() => {
-    // 서버 렌더에는 localStorage 가 없어서, 마지막에 고른 환경·탭은 처음 한 번만 브라우저에서 반영
+    // 서버 렌더에는 localStorage 가 없어서, 마지막에 고른 탭은 처음 한 번만 브라우저에서 반영
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    setEnv(readPref<OpsEnv>(ENV_KEY, ['test', 'prod'], 'test'))
     setTab(readPref<Tab>(TAB_KEY, ['overview', 'trace', 'schema'], 'overview'))
     const ctl = new AbortController()
     opsApi.me(ctl.signal)
@@ -67,7 +66,7 @@ export function OpsScreen() {
   }, [])
 
   const signedOut = useCallback(() => setAuth('out'), [])
-  const day = useOpsData(auth === 'in' && tab === 'overview' ? s => opsApi.day(env, date, s) : null, [auth, env, date, tab], signedOut)
+  const day = useOpsData(auth === 'in' && tab === 'overview' ? s => opsApi.day(ENV, date, s) : null, [auth, date, tab], signedOut)
   // 추적은 실시간으로 쌓이는 기록이라 탭에 들어올 때와 새로고침 버튼을 누를 때만 읽는다(자동 폴링 없음)
   const trace = useOpsData(auth === 'in' && tab === 'trace' ? s => opsApi.trace(date, s) : null, [auth, date, tab], signedOut)
   const shown = tab === 'overview' ? day.data?.date ?? date : tab === 'trace' ? trace.data?.date ?? date : null
@@ -78,7 +77,6 @@ export function OpsScreen() {
     setAuth('out')
   }
 
-  const chooseEnv = (e: OpsEnv) => { setEnv(e); writePref(ENV_KEY, e) }
   const chooseTab = (t: Tab) => { setTab(t); writePref(TAB_KEY, t) }
 
   return (
@@ -109,13 +107,6 @@ export function OpsScreen() {
                 <button type="button" className="ops-btn ops-btn-primary" onClick={trace.reload} disabled={trace.loading}>{trace.loading ? '읽는 중…' : '↻ 새로고침'}</button>
               </>
             )}
-            {tab !== 'trace' && (
-              <span className="ops-seg-group" role="group" aria-label="환경">
-                {(['test', 'prod'] as OpsEnv[]).map(e => (
-                  <button key={e} type="button" className={`ops-seg${env === e ? ' is-on' : ''}`} aria-pressed={env === e} onClick={() => chooseEnv(e)}>{e}</button>
-                ))}
-              </span>
-            )}
             <button type="button" className="ops-btn ops-btn-ghost" onClick={logout}>나가기</button>
           </div>
         )}
@@ -133,9 +124,9 @@ export function OpsScreen() {
 
       {auth === 'in' && (
         <>
-          {tab === 'overview' && <OverviewTab env={env} day={day} onUnauthorized={signedOut} />}
+          {tab === 'overview' && <OverviewTab env={ENV} day={day} onUnauthorized={signedOut} />}
           {tab === 'trace' && <TraceTab trace={trace} onUnauthorized={signedOut} />}
-          {tab === 'schema' && <SchemaTab env={env} onUnauthorized={signedOut} />}
+          {tab === 'schema' && <SchemaTab env={ENV} onUnauthorized={signedOut} />}
         </>
       )}
     </div>
