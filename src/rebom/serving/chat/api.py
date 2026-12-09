@@ -18,11 +18,11 @@ from pydantic import UUID4, Field
 from rebom.common.config import DataMode
 from rebom.embedding.text_card import PHONE
 from rebom.serving import breeds
-from rebom.serving.chat import breed_info, cat_breed_info, suggest
+from rebom.serving.chat import breed_info, breed_talk, cat_breed_info, suggest
 from rebom.serving.chat.answer import Answer, Answerer, Fallback, Sentence, failed
 from rebom.serving.chat.evidence import (
     AI_PHOTO, CARD_ID, NEUTER, SEX, SIZE, Evidence, EvidenceSet, Label, ai_notes, animal_evidence, asked_notes, card_prefix,
-    clean, match_evidence, rank_evidence,
+    clean, mask, match_evidence, rank_evidence,
 )
 from rebom.serving.chat.router import ChatRouter, Intent, Route, conditions_from
 from rebom.serving.chat.store import ChatNotReady, ChatStore, SessionNotFound, TurnRecord
@@ -37,6 +37,8 @@ log = logging.getLogger(__name__)
 TURN_LIMIT = 30  # 세션당. 넘으면 LLM 을 부르지 않는다(11절 Q7)
 CARD_LIMIT = 5  # A 의 카드 수(11절 Q2)
 RECENT = 3  # LLM 1 에 넣는 최근 사용자 말
+PROFILE_TURNS = 30  # 생활 정보(profile)·이미 말한 근거를 읽는 앞 턴 수(TURN_LIMIT 와 같음: 이 대화 전체)
+ASK_MORE = "추가로 궁금한 점을 물어보세요."  # 품종 개요 답 끝(12-09)
 SIZE_KG = {"small": (None, 10), "medium": (10, 25), "large": (25, None)}  # derive.size 와 같은 경계 (이상, 미만)
 
 FIXED: dict[str, str] = {
@@ -92,10 +94,12 @@ class AiNoteOut(_Model):
     items: list[str]
 
 
-class ReferenceOut(_Model):
+class ReferenceOut(_DevOnly):
     """답에 쓴 품종 자료의 출처. 남은 문장이 단 근거에서만 모은다"""
     label: str  # 예: FCI 65 MALTESE · 국립축산과학원 · Wikidata
     url: str | None = None
+    note: str | None = None  # 출처와 함께 보일 설명. 예: Darwin's Ark 설문 → 미국 조사라 국내와 다를 수 있음. 없으면 키를 뺀다
+    _dev_only: ClassVar[tuple[str, ...]] = ("note",)  # SentenceOut.topic 과 같이 '비면 키를 뺀다'만 빌려 쓴다
 
 
 class SuggestionOut(_Model):
@@ -137,6 +141,9 @@ class Context:
     prev_shown: tuple[str, ...]  # 앞 턴에 카드로 보여 준 공고, 카드 순서대로
     about_breeds: tuple[str, ...] = ()  # breed 의도에서 사용자가 말한 품종 이름
     message: str = ""  # 사용자 말 원문. 고양이 유전 질환 근거는 건강을 물었을 때만 넣는다
+    aspect: str = "overview"  # 품종 대화에서 물은 것(breed_talk.aspect_of)
+    profile: tuple[str, ...] = ()  # 이 대화에서 말한 생활 정보(breed_talk.profile_of)
+    said: frozenset[str] = frozenset()  # 앞 턴 답에서 이미 말한 근거 ID
 
 
 @dataclass(frozen=True)
@@ -148,6 +155,7 @@ class Gathered:
     breeds: tuple[str, ...] = ()  # breed 의도에서 답한 품종. 강아지는 '비슷한 친구들 보기' 카드를 만든다
     friends: tuple[str, ...] = ()  # 그중 지금 보호 중인 아이가 있는 품종. '같은 품종 친구들 만나기' 카드를 만든다
     found: Sentence | None = None  # 검색 턴의 찾은 수 문장. 답 문장이 하나도 남지 않으면 '공고에 없음' 대신 낸다
+    topics: tuple[str, ...] = ()  # 품종 대화: 이 품종에 근거가 있는 질문 카드(aspect). 카드는 이 안에서 고른다
 
 
 def animal_query(cond: Conditions, tab: str | None) -> AnimalQuery:
@@ -268,9 +276,38 @@ def gather_notice(ctx: Context, with_match: bool = False) -> Gathered:
     return Gathered(ev, shelter=d.shelter)
 
 
-def _put_breed(ev: EvidenceSet, items: dict[str, tuple[str, str, str | None, str | None]]) -> None:
-    for eid, (value, label, source, url) in items.items():
-        ev[eid] = Evidence(eid, value, label, source, url)  # type: ignore[arg-type]
+def _put_breed(ev: EvidenceSet, items: dict[str, tuple]) -> None:
+    """(값, label, 출처, 링크) 또는 (…, 출처 줄 설명)."""
+    for eid, (value, label, source, url, *note) in items.items():
+        ev[eid] = Evidence(eid, value, label, source, url, note=note[0] if note else None)  # type: ignore[arg-type]
+
+
+def topic_evidence(name: str, aspect: str, profile: tuple[str, ...], p: str, message: str) -> dict[str, tuple]:
+    """품종 대화(12-09): 물은 것에 맞는 품종 칸 + 생활 경향 + 안내. 역사·특정 칸 질문은 모든 칸(지금까지와 같음)."""
+    full = breed_info.breed_evidence(name, p, message)
+    keep = breed_talk.FIELDS.get(aspect)
+    if keep is None:
+        return full
+    out: dict[str, tuple] = {k: v for k, v in full.items() if k.rsplit(".", 1)[-1] in keep}
+    lifestyle = aspect in breed_talk.LIFESTYLE
+    if lifestyle or aspect in ("tips", "personality"):
+        axes = [aspect] + ([breed_talk.PROFILE_ASPECT[x] for x in profile if x in breed_talk.PROFILE_ASPECT]
+                           if lifestyle or aspect == "personality" else [])
+        out |= breed_talk.trend_evidence(name, (k for a in axes for k in breed_talk.TRENDS.get(a, ())), p)
+    if lifestyle or aspect == "guide":
+        out[f"{p}breedinfo.other"] = full[f"{p}breedinfo.other"]
+        out |= breed_talk.guide_evidence(p, edu=aspect == "guide" or "처음 키움" in profile)
+    return out
+
+
+def available_topics(name: str) -> tuple[str, ...]:
+    """질문 카드로 낼 수 있는 aspect: 근거가 하나라도 있는 것만. '자료 없음'만 나올 카드는 내지 않는다."""
+    fields = breed_info.table()["breeds"][name]["fields"]
+    own = breed_talk.trends()["breeds"].get(name, {})
+    have = {"tips": ("care", "coat", "heritage_coat"), "personality": ("temperament", "heritage_temperament", "nias_summary")}
+    out = [a for a, keys in have.items()
+           if any(fields.get(k) for k in keys) or any(k in own for k in breed_talk.TRENDS[a])]
+    return (*out, "guide", "history")
 
 
 CAT_CODE = "422400"
@@ -356,12 +393,30 @@ def gather_breed(ctx: Context) -> Gathered:
     friends = []
     for i, (name, resembled, sim) in enumerate(picked, 1):
         p = f"b{i}." if len(picked) > 1 else ""
-        _put_breed(ev, breed_info.breed_evidence(name, p, ctx.message))
-        _put_breed(ev, breed_info.scope_evidence(name, p, resembled=resembled, similarity=sim))
+        _put_breed(ev, topic_evidence(name, ctx.aspect, ctx.profile, p, ctx.message))
+        if ctx.aspect != "overview" or resembled:  # 한 줄 소개에는 범위 안내를 붙이지 않는다(뒤 답에서 말함)
+            _put_breed(ev, breed_info.scope_evidence(name, p, resembled=resembled, similarity=sim))
         if n := protecting_count(name, ctx.repo):
             _put_breed(ev, notices_evidence(name, n, p))
             friends.append(name)
-    return Gathered(ev, breeds=tuple(name for name, _, _ in picked), friends=tuple(friends))
+    if ctx.aspect in breed_talk.LIFESTYLE and raw is not None:  # 보고 있는 아이 공고에 적힌 생활 이야기를 인용할 수 있게
+        _put(ev, "notice.special_mark", mask(d.special_mark))
+        _put(ev, "notice.sociality", mask(d.sociality))
+    ev = unsaid(ev, ctx.said)
+    topics = tuple(dict.fromkeys(t for name, _, _ in picked for t in available_topics(name)))
+    return Gathered(ev, breeds=tuple(name for name, _, _ in picked), friends=tuple(friends), topics=topics)
+
+
+# 한 대화에서 한 번만 자세히 말하는 근거. 품종 칸·생활 경향·안내. scope('아이마다 다름')는 다시 말해도 된다
+REPEATABLE = ("breedinfo.scope", "breedinfo.resembled", "breedinfo.other", "breedinfo.notices")
+
+
+def unsaid(ev: EvidenceSet, said: frozenset[str]) -> EvidenceSet:
+    """앞 턴에서 이미 말한 품종 근거를 뺀다. 빼고 나서 말할 품종 근거가 하나도 없으면 빼지 않는다(같은 것을 다시 물음)."""
+    drop = {k for k in ev if k in said and ".breedinfo." in f".{k}" and not k.endswith(REPEATABLE)}
+    rest = {k: e for k, e in ev.items() if k not in drop}
+    has_breed = any(".breedinfo." in f".{k}" and not k.endswith(REPEATABLE) for k in rest)
+    return rest if has_breed or not drop else ev
 
 
 def breed_like_route(name: str, repo: AnimalRepository) -> tuple[Route, EvidenceSet]:
@@ -492,11 +547,45 @@ def references(sentences: tuple[Sentence, ...], ev: EvidenceSet) -> list[Referen
                 label = e.source
                 if e.source == "FCI" and i.endswith("fci_standard"):
                     label = e.value.split(": ", 1)[-1].split(" (출처", 1)[0]
-                out.setdefault((label, e.url), ReferenceOut(label=label, url=e.url))
+                out.setdefault((label, e.url), ReferenceOut(label=label, url=e.url, note=e.note))
     return list(out.values())
 
 
 # ───────── 한 턴 ─────────
+
+# 물은 것 → 이어 물을 만한 질문 카드(앞의 것부터). 품종 친구 카드 두 개는 늘 뒤에 붙는다(12-09)
+NEXT_TOPICS: dict[str, tuple[str, ...]] = {
+    "overview": ("tips", "personality"),
+    "tips": ("personality", "guide"),
+    "personality": ("tips", "guide"),
+    "guide": ("tips", "personality"),
+    "history": ("tips", "personality"),
+    "field": ("tips", "personality"),
+    **{a: ("guide", "tips", "personality") for a in breed_talk.LIFESTYLE},
+}
+TOPIC_CARD_MAX = 2
+
+
+def breed_topic_cards(gathered: Gathered, aspect: str, history: list[TurnRecord],
+                      cited: frozenset[str]) -> tuple[suggest.Suggestion, ...]:
+    """품종 답 뒤 질문 카드 0~2개: 이 품종에 근거가 있고, 이 대화에서 아직 묻지(답하지) 않은 것만.
+    cited: 이번 답과 앞 턴 답이 단 근거 ID. 보호소 질문을 이미 안내했으면 그 카드는 내지 않는다."""
+    if not gathered.breeds:
+        return ()
+    asked = {aspect, *(breed_talk.aspect_of(t.user_text) for t in history if t.intent == "breed")}
+    if any(i.endswith("breedinfo.guide_questions") for i in cited):
+        asked.add("guide")
+    told = {breed_talk.bare(i) for i in cited}
+    for a in ("tips", "personality") if breed_info.resolve(gathered.breeds[0]) else ():  # 그 주제의 근거를 앞에서 모두 말했으면(예: '외출 좋아함'을 돌봄에서) 카드를 내지 않는다
+        keys = {breed_talk.bare(k) for k in topic_evidence(gathered.breeds[0], a, (), "", "")}
+        keys -= {"breedinfo.scope", "breedinfo.other"}
+        if keys and keys <= told:
+            asked.add(a)
+    picks = [a for a in NEXT_TOPICS.get(aspect, ()) if a not in asked and a in gathered.topics][:TOPIC_CARD_MAX]
+    if not picks and "guide" not in asked:  # 성격·돌봄 자료가 없는 품종(스피츠 등)은 보호소 질문으로 잇는다
+        picks = ["guide"]
+    return tuple(suggest.breed_topic(a, gathered.breeds[0]) for a in picks)
+
 
 def fixed_sentences(reason: Fallback, gathered: Gathered, intent: Intent | None = None) -> tuple[Sentence, ...]:
     """고정 문구. 근거 없음 문구의 보호소 이름·전화는 근거 목록에 있으면 그 ID 를 단다.
@@ -535,7 +624,11 @@ def run_turn(body: ChatIn, *, repo: AnimalRepository, store: ChatStore, router: 
     message = clean(PHONE.sub("[번호]", " ".join(body.message.split())))
     focus = body.focus_desertion_no
     turn = store.open_session(body.session_id, body.entry, focus if body.entry == "detail" else None, body.tab) + 1
-    recent = store.recent_turns(body.session_id, RECENT)
+    history = store.recent_turns(body.session_id, PROFILE_TURNS)
+    recent = history[-RECENT:]
+    aspect = breed_talk.aspect_of(message)
+    profile = breed_talk.profile_of([*(t.user_text for t in history), message])
+    said = frozenset(breed_talk.said_ids(t.answer for t in history))
     cat_breeds = repo.breed_counts("cat")[0].keys()
     previous = previous_of(body, recent, cat_breeds)
     prev_shown = next((t.shown_desertion_nos for t in reversed(recent) if t.shown_desertion_nos), ())
@@ -572,12 +665,20 @@ def run_turn(body: ChatIn, *, repo: AnimalRepository, store: ChatStore, router: 
             ans = cleared = cleared_answer(rewrite.conditions.species or body.tab)
         else:
             ctx = Context(repo, embed_text, rewrite.conditions, rewrite.rest_text, body.tab, focus, prev_shown,
-                          route.about_breeds, body.message)
+                          route.about_breeds, body.message, aspect, profile, said)
             gathered = FLOWS[intent](ctx)
+            if intent == "notice" and aspect in breed_talk.LIFESTYLE and not gathered.fallback:
+                # 보고 있는 아이의 생활 궁합: 공고에 적힌 말이 없으면 보호소에 물어볼 질문으로 잇는다
+                extra: EvidenceSet = {}
+                _put_breed(extra, breed_talk.guide_evidence(edu="처음 키움" in profile))
+                gathered = replace(gathered, evidence={**gathered.evidence, **extra})
             if basis and not gathered.fallback:  # '비슷한 친구들' 기준을 근거 맨 앞에
                 gathered = replace(gathered, evidence={**basis, **gathered.evidence})
+            again = [k for k in gathered.evidence if k in said and not k.endswith(REPEATABLE)]
             ans = failed(gathered.fallback) if gathered.fallback else answerer.answer(
-                intent, message, answer_evidence(intent, rewrite, traits, gathered.evidence), traits)
+                intent, message, answer_evidence(intent, rewrite, traits, gathered.evidence), traits,
+                aspect=aspect if intent in ("breed", "notice") else None, profile=profile,
+                said=breed_talk.said_texts((t.answer for t in history), again) if intent == "breed" else ())
             calls += [ans.llm] if ans.llm else []
 
     # 답은 근거 없음인데 목록만 소리 없이 바뀌면 둘이 어긋난다(12-04). 그래서 필터가 그대로인 턴은 직전 목록을 둔다.
@@ -600,6 +701,11 @@ def run_turn(body: ChatIn, *, repo: AnimalRepository, store: ChatStore, router: 
         sentences = (*ans.sentences, note)
     else:
         sentences = ans.sentences or fixed_sentences(ans.fallback or "no_evidence", gathered, intent)
+        if intent == "out_of_scope" and (noted := breed_talk.profile_of([message])):
+            # '강아지는 처음 키워 봐'처럼 생활만 말한 턴: 기능 밖 안내 대신 기억했다고 답한다(12-09)
+            sentences = (Sentence(breed_talk.NOTED.format(items=", ".join(noted)), (), "공고"),)
+        if intent == "breed" and aspect == "overview" and ans.sentences:
+            sentences = (*sentences, Sentence(ASK_MORE, (), "품종 자료"))
         if not ans.sentences and notes and (ans.fallback or "no_evidence") == "no_evidence":
             last = sentences[-1]
             sentences = (*sentences[:-1], replace(last, text=last.text + SEE_AI))
@@ -612,7 +718,8 @@ def run_turn(body: ChatIn, *, repo: AnimalRepository, store: ChatStore, router: 
         breed_cards = tuple(c for n in gathered.breeds
                             for c in ((suggest.breed_friends(n),) if n in gathered.friends else ())
                             + ((suggest.breed_like(n, breed_info.with_particle(n)),) if breed_info.resolve(n) == n else ()))
-        picks = (*breed_cards, *(p for p in picks if p.id != "breed.info"))[:suggest.MAX]
+        cited = said | {i for x in ans.sentences for i in x.evidence}
+        picks = (*breed_topic_cards(gathered, aspect, history, frozenset(cited)), *breed_cards)
     if intent == "search" and shown and rewrite.conditions.breeds and rewrite.conditions.breed_mode != "similar"             and ans.fallback != "turn_limit":
         # 품종만으로 찾은 턴: '비슷한 아이 더 보기'는 무엇이 비슷한지 알 수 없어 빼고, 닮은 믹스견이 있으면
         # 'OO을 닮은 믹스견도 함께 보기'를 늘 넣는다(모델이 고르지 않아도)

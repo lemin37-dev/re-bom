@@ -39,6 +39,7 @@ class Evidence:
     source: str | None = None  # 품종 자료의 출처 이름 (FCI·국립축산과학원·국가유산청·Wikidata·Re:봄 보호 공고). 화면 '출처' 줄에 쓴다
     url: str | None = None
     name: str | None = None  # 닮은 품종(breed_like)의 품종 이름. 여러 마리 턴의 'AI 판단' 칸이 'OO 닮음'으로만 보인다
+    note: str | None = None  # 화면 출처 줄에 출처와 함께 보일 설명(생활 경향: 미국 조사라 국내와 다를 수 있음)
 
     def __post_init__(self) -> None:
         # 근거를 만드는 길(_put·api·품종 자료)이 여럿이라 여기서 한 번에 다듬는다. 우리가 만든 값은 바뀌는 게 없다
@@ -255,7 +256,7 @@ def ai_notes(ev: EvidenceSet, view: NoteView | None = None) -> tuple[AiNote, ...
 # 품종 자료 문장의 주제(화면 배지). 칸 이름 → 주제. 개(breed_info)·고양이(cat_breed_info) 칸을 함께 둔다(12-08).
 # 같은 주제는 출처가 달라도 한 문장으로 합쳐 쓰게 한다(answer.py 지시문). 범위·안내 근거(scope·other·notices·policy·
 # unlisted)는 '안내'.
-TOPIC_ORDER = ("원산지", "품종 정보", "품종 크기", "품종 성격", "품종 특징", "품종 역사", "품종 건강", "안내")
+TOPIC_ORDER = ("원산지", "품종 정보", "품종 크기", "품종 성격", "품종 특징", "생활 경향", "품종 역사", "품종 건강", "안내")
 TOPICS: dict[str, str] = {
     "origin": "원산지",
     "fci_group": "품종 정보", "fci_standard": "품종 정보", "heritage": "품종 정보", "purpose": "품종 정보",
@@ -268,13 +269,16 @@ TOPICS: dict[str, str] = {
     "history": "품종 역사", "name_origin": "품종 역사",
     "genetic": "품종 건강",
     "scope": "안내", "other": "안내", "notices": "안내", "policy": "안내", "unlisted": "안내",
+    "guide_questions": "안내", "guide_edu": "안내",
 }
 BREED_FIELD = re.compile(r"(?:^|\.)breedinfo\.([a-z_]+)$")
 
 
 def topic_of(ids: Iterable[str]) -> str | None:
     """품종 자료 문장의 주제. 칸 주제가 여럿이면 '안내'가 아닌 것 중 가장 많은 것(같으면 TOPIC_ORDER 앞). 품종 칸이 없으면 None."""
-    found = [TOPICS[m.group(1)] for i in ids if (m := BREED_FIELD.search(i)) and m.group(1) in TOPICS]
+    found = [TOPICS.get(m.group(1)) or ("생활 경향" if m.group(1).startswith("trend_") else None)
+             for i in ids if (m := BREED_FIELD.search(i))]
+    found = [t for t in found if t]
     real = [t for t in found if t != "안내"] or found
     return min(set(real), key=lambda t: (-real.count(t), TOPIC_ORDER.index(t))) if real else None
 

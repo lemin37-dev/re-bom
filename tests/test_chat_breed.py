@@ -103,13 +103,13 @@ def test_verify_drops_breed_claims_without_evidence():
 
 
 def test_answer_prompt_requires_sources_and_unknown():
-    assert "출처 이름(FCI, 국립축산과학원, 국가유산청, Wikidata, FIFe, CFA, OMIA, Re:봄 보호 공고)" in SYSTEM and "알 수 없어요" in SYSTEM
+    assert "출처 이름(FCI, 국립축산과학원, 국가유산청, Wikidata, FIFe, CFA, OMIA, Re:봄 보호 공고, Darwin's Ark 설문, 동물사랑배움터)" in SYSTEM and "알 수 없어요" in SYSTEM
 
 
 def test_breed_question_by_name_returns_sources(app):  # noqa: F811
     answer = AnswerFake(cite="breedinfo.fci_standard")
     client = wire(app, RouteFake(route_answer(intent="breed", about_breeds=["말티즈"])), answer)
-    out = client.post("/chat", json=body(uuid.uuid4(), "말티즈는 어떤 성격이야?")).json()
+    out = client.post("/chat", json=body(uuid.uuid4(), "말티즈 FCI 분류랑 성격 알려줘")).json()
     assert out["intent"] == "breed" and out["fallback"] is None and out["animals"] == []
     ev = answer.evidence()
     assert ev["breedinfo.temperament"].startswith("말티즈 성격: 소형견중에서 훈련시키기 쉬운 개로서")
@@ -123,7 +123,7 @@ def test_breed_question_by_name_returns_sources(app):  # noqa: F811
 def test_two_named_breeds_get_prefixes(app):  # noqa: F811
     answer = AnswerFake()
     client = wire(app, RouteFake(route_answer(intent="breed", about_breeds=["진도견", "시바"])), answer)
-    client.post("/chat", json=body(uuid.uuid4(), "진도견이랑 시바 차이?"))
+    client.post("/chat", json=body(uuid.uuid4(), "진도견이랑 시바 역사 차이?"))
     ev = answer.evidence()
     assert ev["b1.breedinfo.heritage"].startswith("진도견 국가유산 지정") and ev["b2.breedinfo.origin"].startswith("시바")
 
@@ -184,9 +184,10 @@ def test_breed_no_evidence_says_breed_data_not_notice(app):  # noqa: F811
 def test_breed_answer_offers_same_breed_friends_first(app):  # noqa: F811
     client = wire(app, RouteFake(route_answer(intent="breed", about_breeds=["말티즈"])), AnswerFake())
     out = client.post("/chat", json=body(uuid.uuid4(), "말티즈 성격?")).json()
-    assert out["suggestions"][0] == {"id": "search.breed.말티즈", "label": "말티즈 친구들 만나기",
-                                     "message": "말티즈 친구들 보여 주세요"}
-    assert len(out["suggestions"]) <= 3
+    # 질문 카드(0~2개) 뒤에 품종 친구 카드 두 개가 늘 붙는다(12-09)
+    assert out["suggestions"][-2] == {"id": "search.breed.말티즈", "label": "말티즈 친구들 만나기",
+                                      "message": "말티즈 친구들 보여 주세요"}
+    assert len(out["suggestions"]) <= 4
 
 
 def test_friends_card_searches_that_breed_without_route_model(app):  # noqa: F811
@@ -226,16 +227,18 @@ def test_particle_follows_last_hangul():
 def test_breed_answer_offers_friends_then_similar(app):  # noqa: F811
     client = wire(app, RouteFake(route_answer(intent="breed", about_breeds=["말티즈"])), AnswerFake())
     out = client.post("/chat", json=body(uuid.uuid4(), "말티즈에 대해 알려줘")).json()
-    assert [s["id"] for s in out["suggestions"]][:2] == ["search.breed.말티즈", "search.breedlike.말티즈"]
-    assert out["suggestions"][1]["label"] == "말티즈와 비슷한 친구들 보기"
-    assert out["suggestions"][1]["message"] == "말티즈와 비슷한 친구들을 찾아 주세요"
+    assert [s["id"] for s in out["suggestions"]] == ["breed.ask.tips.말티즈", "breed.ask.personality.말티즈",
+                                                     "search.breed.말티즈", "search.breedlike.말티즈"]
+    assert out["suggestions"][3]["label"] == "말티즈와 비슷한 친구들 보기"
+    assert out["suggestions"][3]["message"] == "말티즈와 비슷한 친구들을 찾아 주세요"
 
 
 def test_no_friends_card_when_no_protecting_dog_of_that_breed(app):  # noqa: F811
     """샘플에 보호 중인 요크셔 테리어가 없다: 빈 목록으로 가는 '친구들 만나기'는 빼고 '비슷한 친구들'만(12-08)."""
     client = wire(app, RouteFake(route_answer(intent="breed", about_breeds=["요크셔 테리어"])), AnswerFake())
     out = client.post("/chat", json=body(uuid.uuid4(), "요크셔 테리어에 대해 알려줘")).json()
-    assert [s["id"] for s in out["suggestions"]][:1] == ["search.breedlike.요크셔 테리어"]
+    ids = [s["id"] for s in out["suggestions"]]
+    assert ids[-1] == "search.breedlike.요크셔 테리어" and "search.breed.요크셔 테리어" not in ids
 
 
 def test_similar_with_resembling_mixes_uses_breed_similar_mode(app):  # noqa: F811

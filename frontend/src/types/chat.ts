@@ -21,7 +21,8 @@ export type ChatAiNote = {
   items: string[]
 }
 /** 답에 쓴 품종 자료의 출처 (FCI 품종 표준 · 국립축산과학원 · 국가유산청 · Wikidata · Re:봄 보호 공고 · 고양이: FIFe · CFA · OMIA) */
-export type ChatReference = { label: string; url: string | null }
+/** note: 출처와 함께 보일 설명(예: 미국 조사라 국내와 다를 수 있음). 없으면 키가 빠진다 */
+export type ChatReference = { label: string; url: string | null; note?: string }
 /** 선택 카드. 누르면 message 를 suggestionId 와 함께 보낸다 */
 export type ChatSuggestion = { id: string; label: string; message: string }
 

@@ -32,7 +32,7 @@ export function ChatReplyView({ reply, latest, disabled, onOpen, onSuggest }: {
         <span>출처</span>
         {reply.references.map((r, i) => <span key={i}>{r.url
           ? <a href={r.url} target="_blank" rel="noopener noreferrer">{r.label}</a>
-          : r.label}</span>)}
+          : r.label}{r.note && <span className="chat-reference-note"> · {r.note}</span>}</span>)}
       </p>}
     </div>
     {reply.animals.length > 0 && <section className="chat-results" aria-label="찾은 아이들">

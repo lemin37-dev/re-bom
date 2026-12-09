@@ -11,6 +11,7 @@ from dataclasses import dataclass
 from typing import Literal
 
 MAX = 3
+ID_MAX = 40  # ChatIn.suggestion_id 길이
 
 
 @dataclass(frozen=True)
@@ -53,6 +54,22 @@ def breed_like(name: str, with_particle: str) -> Suggestion:
                       f"{with_particle} 비슷한 친구들을 찾아 주세요")
 
 
+# 품종 대화 질문 카드(12-09). 품종 답 뒤에 이어 물을 만한 것을 코드가 고른다(api.breed_topic_cards).
+# 누르면 message 가 그대로 사용자 말이 되어 router 를 거친다(품종 이름이 말에 들어 있어 같은 품종으로 이어진다).
+TOPIC_PREFIX = "breed.ask."
+TOPIC_CARDS: dict[str, tuple[str, str]] = {  # aspect → (카드 글, 보낼 말 틀)
+    "tips": ("알아두면 좋은 점", "{name} 알아두면 좋은 점 알려 주세요"),
+    "personality": ("성격은 어때요?", "{name} 성격은 어때요?"),
+    "guide": ("보호소에 물어볼 질문", "{name} 입양 전에 보호소에 뭘 물어보면 좋을까요?"),
+    "history": ("품종 역사·원산지", "{name} 역사와 원산지 알려 주세요"),
+}
+
+
+def breed_topic(aspect: str, name: str) -> Suggestion:
+    label, message = TOPIC_CARDS[aspect]
+    return Suggestion(f"{TOPIC_PREFIX}{aspect}.{name}"[:ID_MAX], label, message.format(name=name))
+
+
 # 품종 조건으로 찾은 뒤 '비슷한 아이 더 보기'(search.similar) 대신 보이는 카드. 품종은 지금 조건에서 읽으므로 ID 는 하나다.
 # 누르면 api.run_turn 이 LLM 없이 지금 조건에 '닮은 믹스견도 함께'(breed_mode similar)만 켠다. 순종을 빼지 않는다.
 # '비슷한 아이'라고만 쓰면 무엇이 비슷한지(순종만? 닮은 믹스견만?) 알 수 없었다(12-08)
@@ -84,7 +101,6 @@ def breed_like_of(suggestion_id: str | None) -> str | None:
 # - search.proxy.<태그>|<구절>   '비슷한 조건(사진 태그)으로 바꿔 찾기'. 태그가 그 특성을 보장한다는 뜻이 아님을 문구에 둔다
 DROP_PREFIX = "search.drop."
 PROXY_PREFIX = "search.proxy."
-ID_MAX = 40
 
 
 def trait_drop(trait: str) -> Suggestion | None:

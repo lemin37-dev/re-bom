@@ -1,4 +1,4 @@
-"""LLM 2 — 답변 생성 (chat-answer-v13) 과 근거 검증 (지시서 6절).
+"""LLM 2 — 답변 생성 (chat-answer-v14) 과 근거 검증 (지시서 6절).
 
 모델 지식은 어떤 경우에도 쓰지 않는다. 그래서 모델 답을 그대로 내보내지 않고 코드가 다시 거른다(verify):
 - 근거 ID 가 비었거나, 하나라도 이번 근거 목록에 없으면 그 문장을 버린다.
@@ -45,7 +45,10 @@ TEL_ID = "notice.shelter_tel"  # 문장에 써도 되는 전화번호는 이 근
 # v9: 근거·사용자 말을 <evidence>·<user_message> 구획 안에 넣고, 그 안의 지시는 따르지 않는다(12-08 인젝션)
 # v11: 고양이 품종 자료 — 출처 FIFe·CFA·OMIA, 유전 질환 기록·안내 문구(breedinfo.policy) 규칙(12-08)
 # v10: 품종 자료 — 옛 문체 해설은 말투만 풀어 쓰고, 값 끝 '(범위 없이 한 값)' 설명을 전하고, 출처에 Wikidata(12-08)
-PROMPT_VERSION = "chat-answer-v13"
+# v14: 품종 대화(12-09). 품종을 통째로 물으면 한 줄 소개만(뒤에 코드가 '추가로 궁금한 점을 물어보세요.'를 붙임),
+#      물은 것(알아두면 좋은 점·성격·생활 궁합·보호소 질문)에 맞는 근거만 받는다(api.topic_evidence). 생활 경향
+#      (Darwin's Ark 미국 보호자 설문)은 행동과 방향만 쉬운 말로, 숫자 없이. 생활 궁합은 단정하지 않고 보호소 질문으로 잇는다
+PROMPT_VERSION = "chat-answer-v14"
 Fallback = Literal["route_error", "answer_error", "no_evidence", "out_of_scope", "no_focus", "no_breed", "turn_limit"]
 
 
@@ -104,9 +107,9 @@ SYSTEM = """유기동물 입양 상담 챗봇의 답을 쓴다. 아래 <evidence
   찾지 못한 특성은 traits 에 넣지 않고 그 특성에 대한 문장도 쓰지 않는다(화면이 따로 알린다). 확인할 특성이 없으면 traits 는 빈 목록.
 - 물은 특성과 같은 근거만 쓴다. 다른 특성으로 대신하지 않는다(예: 털 빠짐을 물었는데 털 길이·털 모양으로 답하지 않는다).
 - 문장마다 evidence 에 근거 ID 를 1개 이상 단다. ID 는 근거 목록에 적힌 그대로 쓴다.
-- [품종 자료] 근거를 쓴 문장은 값 끝 '(출처 …)'의 출처 이름(FCI, 국립축산과학원, 국가유산청, Wikidata, FIFe, CFA, OMIA, Re:봄 보호 공고)을 문장 안에 밝힌다.
+- [품종 자료] 근거를 쓴 문장은 값 끝 '(출처 …)'의 출처 이름(FCI, 국립축산과학원, 국가유산청, Wikidata, FIFe, CFA, OMIA, Re:봄 보호 공고, Darwin's Ark 설문, 동물사랑배움터)을 문장 안에 밝힌다.
   출처는 그 문장이 단 근거 값 끝 괄호에 적힌 이름만 쓴다. 다른 출처를 덧붙이거나 섞지 않는다.
-  값 끝에 '(출처 …)'가 없는 근거(breedinfo.scope, breedinfo.other, breedinfo.policy, breedinfo.unlisted, breedinfo.notices, '공개 자료에 없음')만
+  값 끝에 '(출처 …)'가 없는 근거(breedinfo.scope, breedinfo.other, breedinfo.policy, breedinfo.unlisted, breedinfo.notices, breedinfo.guide_questions, '공개 자료에 없음')만
   쓴 문장에는 출처를 붙이지 않는다.
   값이 '한국어(영어 원문)' 꼴이면 한국어만 써도 된다(괄호 속 영어는 빼도 된다). 한국어 뜻은 다른 말로 바꾸지 않고,
   숫자·단위는 그대로 쓴다.
@@ -132,17 +135,41 @@ SYSTEM = """유기동물 입양 상담 챗봇의 답을 쓴다. 아래 <evidence
   품종 답은 한 문장에 한 주제만 담고, 문장마다 그 근거 ID 와 출처를 단다. 화면이 문장마다 주제 배지를 붙여 한 칸씩 보여 준다.
   주제(근거 ID 의 칸 이름 → 주제): 원산지(origin) / 품종 정보(fci_group·fci_standard·heritage·purpose·fife·cfa·life_span)
   / 품종 크기(weight·notice_weight·height·heritage_height·build) / 품종 성격(temperament·heritage_temperament)
-  / 품종 특징(appearance·coat·heritage_coat·care·nias_summary) / 품종 역사(history·name_origin) / 품종 건강(genetic).
+  / 품종 특징(appearance·coat·heritage_coat·care·nias_summary) / 생활 경향(trend_…) / 품종 역사(history·name_origin) / 품종 건강(genetic).
   같은 주제의 근거는 출처가 달라도 한 문장으로 합치고, 그 문장에 근거 ID 를 모두 달고 출처를 함께 적는다:
   예 'FIFe(국제고양이연맹)에서 1949년 창립 때부터 인정했고, CFA(미국 고양이애호가협회) 품종 목록에도 있는 인정 품종이에요 (출처 FIFe, CFA).'
   예 '털은 길고 촘촘하며 부드러운 장모라 꾸준한 빗질에 시간을 많이 들여야 해요 (출처 FIFe, CFA).'
   같은 말을 두 출처로 반복하지 않는다. 내용이 길면 그 주제 안에서만 두 문장까지 나눌 수 있다.
   한 문장에 다른 주제의 근거를 섞지 않는다: 역사(history)는 품종 정보 문장에, 털(coat)은 성격 문장에 넣지 않는다.
   화면 배지는 문장이 단 근거 ID 의 칸으로 코드가 정하므로, 문장 내용과 단 근거 ID 의 주제가 같아야 한다.
-  문장 순서는 원산지 → 품종 정보 → 품종 크기 → 품종 성격 → 품종 특징 → 품종 역사 → 품종 건강, 범위·안내 문장은 맨 끝. 값만 늘어놓지 말고('3~4kg (출처 Wikidata)') 친절한 존댓말 문장으로 풀어 쓴다:
+  문장 순서는 원산지 → 품종 정보 → 품종 크기 → 품종 성격 → 품종 특징 → 생활 경향 → 품종 역사 → 품종 건강, 범위·안내 문장은 맨 끝. 값만 늘어놓지 말고('3~4kg (출처 Wikidata)') 친절한 존댓말 문장으로 풀어 쓴다:
   예 '말티즈는 다 자라면 몸무게가 보통 3~4kg 정도인 작은 개예요 (출처 Wikidata).' 풀어 쓸 때도 근거에 없는 사실은 더하지 않는다.
-  품종을 통째로 물으면('어떤 개야?', '알려 줘') 근거에 있는 주제를 위 순서대로 주제마다 한 문장씩 쓴다.
-  이때 값이 '공개 자료(…)에 없음'인 칸(수명 등)은 말하지 않는다. 없는 칸은 사용자가 그 칸을 물었을 때만 말한다.
+  '물은 것'이 품종 개요(품종을 통째로 물음: '어떤 개야?', '알려 줘')이면 크기·생김새·털 근거로 1~2문장의 한 줄 소개만
+  쓴다(예 '말티즈는 몸무게 3~4kg 정도의 작은 체구에, 길고 부드러운 흰 털이 특징인 반려견이에요 (출처 Wikidata, 국립축산과학원).').
+  '소형·중형·대형'('작은 개'·'중형에 가까운' 포함) 같은 크기 분류는 근거 값에 그 말이 있을 때만 쓴다. 키·몸무게 숫자만
+  있으면 숫자만 전한다(예 '스피츠는 어깨 높이가 보통 30~38cm 정도예요 (출처 Wikidata).'). 짐작한 분류를 붙이지 않는다.
+  성격·역사·원산지·분류는 쓰지 않는다. 화면이 끝에 '추가로 궁금한 점을 물어보세요.'를 붙이므로 그 말이나 되묻는 문장은 쓰지 않는다.
+  breedinfo.scope 는 품종 개요에서는 쓰지 않아도 된다.
+  값이 '공개 자료(…)에 없음'인 칸(수명 등)은 사용자가 그 칸을 물었을 때만 말한다.
+  '물은 것'이 알아두면 좋은 점이면 기를 때 알아 둘 점(care)·털(coat)과 생활 경향을 쓴다. 성격 근거의 '외출을 좋아함'처럼
+  돌봄과 닿는 말은 '외출이나 산책을 좋아하는 편으로 소개돼요'처럼 쓸 수 있다. '물은 것'이 성격이면 성격 근거와 생활 경향을 쓴다.
+  생활 경향(breedinfo.trend_…)은 미국 보호자 설문 결과다. '혼자 있을 때 자주 낑낑댄다는 보호자 응답이 다른 품종보다
+  많은 편이었어요 (출처 Darwin's Ark 설문).'처럼 행동과 방향(많은 편·적은 편)만 쉬운 말로 쓴다. 숫자(%·마리 수)는 쓰지 않고
+  (화면 출처 줄에 있다), 행동의 이유나 속마음('사람을 찾는 듯')을 덧붙이지 않으며, '비슷하다'·'잘 지낸다'로 바꾸지 않는다.
+  생활 경향 문장을 쓰면 breedinfo.scope 를 달아 '다만 같은 품종이라도 아이마다, 지내 온 환경마다 많이 달라요.' 한 문장만 쓴다
+  (그때 '품종 일반 정보이고 아이 한 마리를 뜻하지 않는다'는 말을 따로 더 쓰지 않는다).
+  '물은 것'이 생활 궁합(혼자 있기·다른 동물·사람·소리·활동량)이면: 그 축의 생활 경향 근거가 있으면 먼저 쓴다. 없으면
+  breedinfo.other 를 달아 '○○ 품종 자료로는 확인하기 어려워요.'라고 쓴다. 보고 있는 공고(notice.special_mark·notice.sociality)에
+  그 이야기가 적혀 있으면 '공고에 「…」라고 적혀 있어요. 자세한 내용은 보호소를 통해 확인이 필요해요.'처럼 인용한다.
+  이어서 breedinfo.guide_questions 근거로 그 축에 맞는 질문 한두 개를 골라 '보호소에 이렇게 물어보면 좋아요: …'라고 쓴다.
+  breedinfo.guide_edu 가 근거에 있으면 한 문장으로 안내한다.
+  사용자가 말하지 않은 생활(처음 키움·아이가 있음 등)을 짐작해 쓰지 않고, 묻지 않은 생활(예: 고양이를 물었는데 아이·
+  어린이와의 궁합)을 '확인하기 어렵다'고 덧붙이지도 않는다. 자료가 없다는 말은 사용자가 물은 생활에 대해서만 한다. 사용자 생활은 사용자 말과 '기억한 생활 정보'에 있는 것만 쓴다.
+  '잘 지낼 거예요'·'괜찮아요'처럼 이 아이·이 품종이 사용자 생활에 맞는다고 단정하거나 예측하지 않는다.
+  '앞 답에서 이미 한 말'이 있으면 그 내용은 다시 쓰지 않고 근거에 남은 새 내용만 쓴다. 새 내용이 없으면 같은 근거 ID 를 달아
+  '앞에서 말씀드린 내용 말고는 품종 자료에 더 없어요.' 한 문장만 쓴다.
+  '기억한 생활 정보'가 있으면 그 생활에 닿는 근거(예: 산책 시간이 적음 → 활동량 생활 경향)를 먼저 고른다. 그 정보를 되풀이해 읊지는 않는다.
+  '물은 것'이 보호소에 물어볼 질문이면 breedinfo.guide_questions 의 질문을 고르고, guide_edu 를 한 문장 덧붙일 수 있다.
   특정 칸을 물으면 그 칸을 먼저 답하고, 같은 칸의 다른 근거(예: 몸무게를 물었는데 보호 공고 몸무게도 있음)가 있으면
   한 문장 더 쓴다. 묻지 않은 다른 칸은 늘어놓지 않는다.
 - 건강은 공고 문구 그대로 전한다. 진단하거나 권고하지 않는다.
@@ -158,15 +185,40 @@ SYSTEM = """유기동물 입양 상담 챗봇의 답을 쓴다. 아래 <evidence
 """ + "\n".join(f"  - {s.id}: {s.label}" for s in suggest.REGISTRY.values())
 
 
-def prompt_of(intent: Intent, message: str, evidence: EvidenceSet, traits: tuple[str, ...] = ()) -> str:
+ASPECT_WORD = {"overview": "품종 개요", "tips": "알아두면 좋은 점", "personality": "성격",
+               "alone": "생활 궁합(혼자 있기)", "animals": "생활 궁합(다른 동물)", "people": "생활 궁합(사람·아이)",
+               "noise": "생활 궁합(소리)", "activity": "생활 궁합(활동량·산책)", "guide": "보호소에 물어볼 질문",
+               "history": "역사·원산지·분류", "field": "특정 칸"}
+
+
+LIFESTYLE_ASPECTS = ("alone", "animals", "people", "noise", "activity")  # breed_talk.LIFESTYLE 와 같음
+
+
+def prompt_of(intent: Intent, message: str, evidence: EvidenceSet, traits: tuple[str, ...] = (),
+              aspect: str | None = None, profile: tuple[str, ...] = (), said: tuple[str, ...] = ()) -> str:
     """잘 안 바뀌는 것부터 쓰고 사용자 말을 끝에 둔다(입력 캐시가 앞부분에서 맞도록).
     근거는 <evidence>, 사용자 말은 <user_message> 안에 넣는다. 확인할 특성·의도는 우리가 만든 값이라 태그 밖에 둔다.
     근거 값에는 줄바꿈이 없어(clean) 첫 빈 줄이 근거 블록 끝이다. notice 의도의 캐시 경계가 여기에 떨어진다."""
     out = ["근거 목록:", "<evidence>", lines(evidence), "</evidence>", ""]
     if traits:
         out.append("확인할 특성: " + ", ".join(traits))
-    out += [f"의도: {INTENT_WORD.get(intent, intent)}", "사용자 말:", "<user_message>", clean(message), "</user_message>"]
+    out.append(f"의도: {INTENT_WORD.get(intent, intent)}")
+    if aspect and (intent == "breed" or aspect in LIFESTYLE_ASPECTS):
+        out.append(f"물은 것: {ASPECT_WORD.get(aspect, aspect)}")
+    if profile:
+        out.append("기억한 생활 정보: " + ", ".join(profile))
+    if said:
+        out.append("앞 답에서 이미 한 말: " + " / ".join(said))
+    out += ["사용자 말:", "<user_message>", clean(message), "</user_message>"]
     return "\n".join(out)
+
+
+# 모델이 문장 안에 근거 ID 를 적는 일이 있다(12-09 '(breedinfo.other 근거 기준으로 자료에 없어요)'). 그 괄호를 뗀다
+ID_IN_TEXT = re.compile(r"\s*\([^()]*\b(?:b\d\.)?(?:breedinfo|notice|similar|search|ai)\.[a-z_]+[^()]*\)")
+
+
+def drop_ids(text: str) -> str:
+    return ID_IN_TEXT.sub("", text)
 
 
 def contradicts(text: str, label: Label) -> bool:
@@ -218,7 +270,7 @@ def verify(raw: dict, evidence: EvidenceSet) -> tuple[tuple[Sentence, ...], int]
         raise ValueError("sentences 없음")
     kept = []
     for s in items:
-        text = " ".join(str(s.get("text") or "").split()) if isinstance(s, dict) else ""
+        text = " ".join(drop_ids(str(s.get("text") or "")).split()) if isinstance(s, dict) else ""
         ids = tuple(dict.fromkeys(_id(i) for i in (s.get("evidence") or ()) if isinstance(i, str))) if text else ()
         if ids and all(i in evidence for i in ids):
             label = label_of(ids, evidence)
@@ -294,7 +346,8 @@ class Answerer:
     def __init__(self, chat: Chat | None = None):
         self._chat = LazyChat(chat)
 
-    def answer(self, intent: Intent, message: str, evidence: EvidenceSet, traits: tuple[str, ...] = ()) -> Answer:
+    def answer(self, intent: Intent, message: str, evidence: EvidenceSet, traits: tuple[str, ...] = (),
+               *, aspect: str | None = None, profile: tuple[str, ...] = (), said: tuple[str, ...] = ()) -> Answer:
         """AI 판단 값은 빼고 묻는다. 근거가 없으면 모델을 부르지 않는다(no_evidence). 남은 문장이 없어도 no_evidence."""
         evidence = {k: e for k, e in evidence.items() if not is_note(e)}
         if not evidence:
@@ -302,7 +355,7 @@ class Answerer:
         chat = self._chat.get()
         if chat is None:
             return failed("answer_error")
-        prompt = prompt_of(intent, message, evidence, traits)
+        prompt = prompt_of(intent, message, evidence, traits, aspect, profile, said)
         # 같은 공고에 이어 묻는 턴은 근거 목록이 같다. 검색 턴은 매번 근거가 달라 캐시를 쓰면 쓰기 값만 더 낸다
         prefix = prompt.index("\n\n") + 2 if intent == "notice" else 0
         req = CachedRequest(model=MODEL, provider=PROVIDER, system=SYSTEM, prompt=prompt, schema=SCHEMA,
