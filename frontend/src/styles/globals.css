@@ -37,6 +37,8 @@
 @import './rank-debug.css'; /* dev 모드 순위 근거 */
 @import './chat.css'; /* 챗봇 버튼·패널 (components/chat) */
 @import './responsive.css';
+@import './readability.css'; /* 글자 크기·대비·클릭 영역 최소치 (12-09) */
+@import './typography.css'; /* 역할별 글자 크기·굵기 단계 (12-09) */
 
 /* 운영 모니터링 (/ops). .ops 범위 안에서만 */
 @import '../screens/ops/ops.css';
