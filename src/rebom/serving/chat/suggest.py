@@ -20,6 +20,7 @@ class Suggestion:
     label: str
     message: str
     needs: Literal["focus", "shown"] | None = None
+    href: str | None = None  # 있으면 화면은 message 를 보내지 않고 이 화면 주소로 간다(입양 안내 페이지 단계, 12-09)
 
 
 REGISTRY: dict[str, Suggestion] = {

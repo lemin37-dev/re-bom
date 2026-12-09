@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Icon } from '@/components/icons/Icon'
 import { SectionTitle } from '@/components/ui/SectionTitle'
 import { adoptionFaqs, adoptionSteps } from '@/data/adoption-guide'
@@ -10,9 +10,21 @@ import { EventsExplorer } from './EventsExplorer'
 import { GuideTabs } from './GuideTabs'
 import { SupportExplorer } from './SupportExplorer'
 
+/** 챗봇이 '입양 절차 0N단계 보기'로 /guide?step=N 을 열면 그 단계를 펼치고 절차 칸으로 내린다(12-09) */
+export function stepFromSearch(search: string, count = adoptionSteps.length): number | null {
+  const n = Number(new URLSearchParams(search).get('step'))
+  return Number.isInteger(n) && n >= 1 && n <= count ? n - 1 : null
+}
+
 function AdoptionStepper() {
   const [step, setStep] = useState(0)
   const { navigate } = useExperience()
+  useEffect(() => {
+    const asked = stepFromSearch(window.location.search)
+    if (asked === null) return
+    setStep(asked) // eslint-disable-line react-hooks/set-state-in-effect -- 주소(?step)는 화면을 그린 뒤에만 읽을 수 있다
+    requestAnimationFrame(() => document.getElementById('guide-steps')?.scrollIntoView({ behavior: 'smooth', block: 'start' }))
+  }, [])
   const current = adoptionSteps[step]
   const act = (target: string) => (target.startsWith('/') ? navigate(target) : document.getElementById(target)?.scrollIntoView({ behavior: 'smooth', block: 'start' }))
   return <>

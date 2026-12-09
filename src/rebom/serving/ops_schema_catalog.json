@@ -210,6 +210,10 @@
     "value": "breed"
    },
    {
+    "note": "(019) 입양 절차 질문. 입양 안내 페이지(/guide) 문구로 답하고 그 단계로 가는 카드를 붙임",
+    "value": "adopt"
+   },
+   {
     "note": "범위 밖. 근거·LLM 2 없이 고정 문구",
     "value": "out_of_scope"
    }
@@ -931,9 +935,13 @@
   {
    "filename": "018_rewrite_trace.sql",
    "sha256": "b989da72668131991ba320531526d4894a7f6c220541310506d6051449526dbd"
+  },
+  {
+   "filename": "019_chat_adopt_intent.sql",
+   "sha256": "1ff2a1c4ccbd91700d66f3bb6554cac04bb04a58ac1d89b06cbc30be147747ac"
   }
  ],
- "rds_version": "v0.11",
+ "rds_version": "v0.12",
  "refs": [
   {
    "color": "#7A3FC2",

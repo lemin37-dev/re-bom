@@ -3,9 +3,9 @@ import type { SearchSpecies } from './filters'
 import type { RewriteConditions } from './rewrite'
 
 /** 챗봇 API `POST /chat` (src/rebom/serving/chat/api.py) */
-export type ChatIntent = 'search' | 'explain' | 'notice' | 'breed' | 'out_of_scope'
+export type ChatIntent = 'search' | 'explain' | 'notice' | 'breed' | 'adopt' | 'out_of_scope'
 /** 문장의 근거 종류. 코드가 근거 ID 로 정한다(AI 판단 > 품종 자료 > 검색 유사도 > 공고). 출처는 문장이 아니라 이 배지로만 알린다 */
-export type ChatLabel = '공고' | 'AI 판단(사진)' | 'AI 판단(공고 글)' | 'AI 판단(사진·공고 글)' | '품종 자료' | '검색 유사도'
+export type ChatLabel = '공고' | 'AI 판단(사진)' | 'AI 판단(공고 글)' | 'AI 판단(사진·공고 글)' | '품종 자료' | '검색 유사도' | '입양 안내'
 export type ChatFallback = 'route_error' | 'answer_error' | 'no_evidence' | 'out_of_scope' | 'no_focus' | 'no_breed' | 'turn_limit'
 /** 세션을 처음 연 곳: 검색 화면의 패널 버튼 / 상세 화면 */
 export type ChatEntry = 'panel' | 'detail'
@@ -24,7 +24,8 @@ export type ChatAiNote = {
 /** note: 출처와 함께 보일 설명(예: 미국 조사라 국내와 다를 수 있음). 없으면 키가 빠진다 */
 export type ChatReference = { label: string; url: string | null; note?: string }
 /** 선택 카드. 누르면 message 를 suggestionId 와 함께 보낸다 */
-export type ChatSuggestion = { id: string; label: string; message: string }
+/** href 가 있으면 누를 때 message 를 보내지 않고 그 화면으로 간다(입양 안내 단계 /guide?step=3) */
+export type ChatSuggestion = { id: string; label: string; message: string; href?: string }
 
 export type ChatRequest = {
   sessionId: string

@@ -27,7 +27,7 @@ from rebom.tagging import breed_tags, tag_codes
 # 출처는 모델 문장이 아니라 이 배지로만 알린다. 모델은 성격(공고 글에서 뽑은 태그)을 '사진을 보고'라고 말하는 등
 # 출처를 자주 바꿔 말했다(12-04 운영 화면·실측). AI 판단은 무엇을 보고 판단했는지까지 배지에 담는다
 AI_PHOTO, AI_TEXT, AI_BOTH = "AI 판단(사진)", "AI 판단(공고 글)", "AI 판단(사진·공고 글)"
-Label = Literal["공고", "AI 판단(사진)", "AI 판단(공고 글)", "AI 판단(사진·공고 글)", "품종 자료", "검색 유사도"]
+Label = Literal["공고", "AI 판단(사진)", "AI 판단(공고 글)", "AI 판단(사진·공고 글)", "품종 자료", "검색 유사도", "입양 안내"]
 AI_LABEL: dict[str, Label] = {"photo": AI_PHOTO, "text": AI_TEXT}  # service_notice_tag.source → 배지
 
 
@@ -284,9 +284,9 @@ def topic_of(ids: Iterable[str]) -> str | None:
 
 
 def label_of(ids: Iterable[str], ev: EvidenceSet) -> Label:
-    """문장 배지: AI 판단(무엇을 보고) > 품종 자료 > 검색 유사도 > 공고."""
+    """문장 배지: AI 판단(무엇을 보고) > 품종 자료 > 입양 안내 > 검색 유사도 > 공고."""
     have = {ev[i].label for i in ids if i in ev}
     photo, text = bool(have & {AI_PHOTO, AI_BOTH}), bool(have & {AI_TEXT, AI_BOTH})
     if photo or text:
         return AI_BOTH if photo and text else AI_PHOTO if photo else AI_TEXT
-    return next((label for label in ("품종 자료", "검색 유사도") if label in have), "공고")
+    return next((label for label in ("품종 자료", "입양 안내", "검색 유사도") if label in have), "공고")
