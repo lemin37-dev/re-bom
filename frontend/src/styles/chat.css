@@ -67,6 +67,8 @@
 .chat-label.ai { background: #fde9dc; color: var(--color-peach-text); }
 .chat-label.similar { background: #e6eef2; color: #48697a; }
 .chat-label.breed { background: #efe8f6; color: #6a4f8a; }
+.chat-label.adopt { background: #fbeedd; color: #8a5a1f; }
+.chat-label.stats { background: #e3f0ec; color: #2f6b5a; }
 .chat-references { margin: 2px 0 0; font-size: 11px; color: var(--color-muted); line-height: 1.5; }
 .chat-references>strong { font-weight: 700; }
 .chat-references a { color: var(--color-forest); text-decoration: underline; text-underline-offset: 2px; }

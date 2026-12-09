@@ -20,6 +20,7 @@ class Suggestion:
     label: str
     message: str
     needs: Literal["focus", "shown"] | None = None
+    href: str | None = None  # 있으면 화면은 message 를 보내지 않고 이 화면 주소로 간다(입양 안내 페이지 단계, 12-09)
 
 
 REGISTRY: dict[str, Suggestion] = {
@@ -47,6 +48,14 @@ BREED_LIKE_PREFIX = "search.breedlike."
 
 def breed_friends(name: str) -> Suggestion:
     return Suggestion(f"{BREED_PREFIX}{name}", f"{name} 친구들 만나기", f"{name} 친구들 보여 주세요")
+
+
+REGION_PREFIX = "search.region."
+
+
+def region_friends(sido: str, word: str) -> Suggestion:
+    """보호 현황 뒤 '경기 강아지 만나기'(12-09). 누르면 그 시·도로 찾는 말을 보낸다."""
+    return Suggestion(f"{REGION_PREFIX}{sido}", f"{sido} {word} 만나기", f"{sido}에 있는 {word} 보여 주세요")
 
 
 def breed_like(name: str, with_particle: str) -> Suggestion:
