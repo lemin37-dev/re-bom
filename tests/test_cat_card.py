@@ -217,3 +217,13 @@ def test_c2_golden_cards():
     assert cards[0] == ("털색: 고등어(줄무늬). 성격: 친화적, 호기심. 성격 표현: 사람에게 호의적, 호기심 많은 아깽이. "
                         "생김새: 단모, 둥근 눈, 코에 매력적인 까만점.")
     assert "성격 표현: 낯선 사람에겐 경계하지만 금방 친해짐." in cards[3] and "경계심 조금 있음" not in cards[3]
+
+
+def test_registered_tags_are_the_union_of_dog_and_cat_templates():
+    # @7 = 개 A4(text_personality) + 고양이 C2(photo_cat_trait). 기본 템플릿 태그만 보면 실행 전에 멈췄다(12-09)
+    from rebom.embedding import text_batch, text_version
+    cfg = text_version.runtime_config("A4", {"text_personality": "text_personality@1",
+                                             "photo_cat_trait": "photo_cat_trait@1"}, {"cat": "C2"})
+    assert text_batch.needed_tag_tasks(cfg) == {"text_personality", "photo_cat_trait"} == set(cfg["tag_versions"])
+    c1 = text_version.runtime_config("A4", {"text_personality": "text_personality@1"}, {"cat": "C1"})
+    assert text_batch.needed_tag_tasks(c1) == {"text_personality"}
