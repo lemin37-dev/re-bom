@@ -69,6 +69,7 @@ export function filtersForSuggestion(text: string, filters: Filters): Filters {
   return filters
 }
 
-export const PAGE_SIZE = 8
-/** 첫 화면에 불러올 수. 그 뒤는 PAGE_SIZE(8)씩 더 불러옴 (12-01 결정: 기본 노출 최소 20건과 맞춤) */
+/** '더 만나기' 한 번에 더 불러올 수. 첫 화면과 같은 수만큼 늘린다(12-08, 8 → 20) */
+export const PAGE_SIZE = 20
+/** 첫 화면에 불러올 수. 그 뒤는 PAGE_SIZE(20)씩 더 불러옴 (12-01 결정: 기본 노출 최소 20건과 맞춤) */
 export const FIRST_PAGE_SIZE = 20

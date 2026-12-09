@@ -17,7 +17,7 @@ import { PetGallery } from './PetGallery'
 import { ProfilePanel } from './ProfilePanel'
 import { reportTelClick } from '@/lib/chat-api'
 
-const sectionLabels = ['이 아이 이야기', '보호소', '이 지역 입양 혜택', '비슷한 아이들']
+const sectionLabels = ['이 아이 이야기', '보호센터', '이 지역 입양 혜택', '비슷한 아이들']
 
 type Props = {
   animal: Animal
@@ -65,30 +65,31 @@ export function AnimalDetail({ animal: a, similar, onBack, onGuide, onOpen, comp
     <AdoptionTimeline animal={a} />
     <div className="detail-section-nav">{sectionLabels.map((label, i) => <a href={`#pet-section-${i}`} key={label} onClick={e => jumpToSection(e, i)}>{label}</a>)}</div>
 
-    <DetailInformation compact={compact} id="pet-section-0" number="01" title="이 아이 이야기" sub="공고 글을 짧게 정리했어요. 아래에는 보호소가 작성한 글이에요. 없으면 내용이 없다고 나와요.">
-      {lines.length > 0
-        ? <ul className="story-lines">{lines.map(([k, v]) => <li key={k}><b>{k}</b><span>{v}</span></li>)}</ul>
-        : <p className="story-empty">정리된 내용이 없어요.</p>}
-      <div className="story-originals"><p className={originals.length ? '' : 'empty'}><b>보호소가 작성한 글 :</b> {originals.length ? originals.join(' ') : '작성한 글이 없어요.'}</p></div>
+    <DetailInformation compact={compact} id="pet-section-0" number="01" title="이 아이 이야기" sub="보호센터가 남긴 글을 바탕으로 정리했어요.">
+      {/* 정리한 줄이 없으면 그 줄은 숨기고 보호소 글만. 둘 다 없으면 안내 한 줄(12-08) */}
+      {lines.length > 0 && <ul className="story-lines">{lines.map(([k, v]) => <li key={k}><b>{k}</b><span>{v}</span></li>)}</ul>}
+      {originals.length > 0
+        ? <div className="story-originals"><small>보호센터가 남긴 글</small><p>{originals.join(' ')}</p></div>
+        : lines.length === 0 && <p className="story-empty">보호센터가 남긴 설명이 없어요. 성격이나 건강은 보호센터에 물어봐 주세요.</p>}
       {breedSize && <p className="story-note"><Icon name="leaf" size={14} />{breedSize.lines.map(l => `${breedSize.showNames ? `${l.name} ` : ''}${l.label}`).join(' · ')}<small>품종 대표 몸무게{sizeSources.length ? ` · 출처 ${sizeSources.join(' · ')}` : ''}</small></p>}
-      <p className="reference-note">새로운 환경에서는 다른 모습을 보일 수 있어요. 함께 지내는 모습은 보호소와 충분히 이야기해 주세요.</p>
+      <p className="reference-note">새로운 환경에서는 다른 모습을 보일 수 있어요. 함께 지내는 모습은 보호센터와 충분히 이야기해 주세요.</p>
     </DetailInformation>
 
-    <DetailInformation compact={compact} id="pet-section-1" number="02" title="보호소">
+    <DetailInformation compact={compact} id="pet-section-1" number="02" title="보호센터">
       <div className="shelter-detail-layout">
-        <div className="shelter-contact"><h3>{center.name}</h3><p><Icon name="pin" size={16} />{center.addr || '주소 미기재'}</p><p>전화 <strong>{center.tel ? <a href={`tel:${center.tel}`} onClick={onTel}>{center.tel}</a> : '미기재'}</strong></p><p>운영 시간 <strong>보호소 확인 필요</strong></p><button className="outline-button" onClick={() => setModal('contact')}>문의 전 안내 확인하기<Icon name="arrow" size={15} /></button></div>
+        <div className="shelter-contact"><h3>{center.name}</h3><p><Icon name="pin" size={16} />{center.addr || '주소 미기재'}</p><p>전화 <strong>{center.tel ? <a href={`tel:${center.tel}`} onClick={onTel}>{center.tel}</a> : '미기재'}</strong></p><p>운영 시간 <strong>보호센터 확인 필요</strong></p><button className="outline-button" onClick={() => setModal('contact')}>문의 전 안내 확인하기<Icon name="arrow" size={15} /></button></div>
         <ShelterMap shelter={center} />
       </div>
     </DetailInformation>
 
     <section className="information-section" id="pet-section-2">
-      <div className="section-with-link"><SectionTitle number="03" title="이 지역의 입양 혜택" sub={`보호소 관할 ${center.sido ?? ''} ${center.sigungu ?? ''} 기준 · 입양비 지원은 보통 입양한 보호센터의 지역에서 신청해요`} /><button className="text-link" onClick={onGuide}>입양 절차 안내 보기<Icon name="arrow" size={16} /></button></div>
+      <div className="section-with-link"><SectionTitle number="03" title="이 지역의 입양 혜택" sub={`보호센터 관할 ${center.sido ?? ''} ${center.sigungu ?? ''} 기준 · 입양비 지원은 보통 입양한 보호센터의 지역에서 신청해요`} /><button className="text-link" onClick={onGuide}>입양 절차 안내 보기<Icon name="arrow" size={16} /></button></div>
       <SupportCards region={center.sido ?? ''} district={center.sigungu ?? ''} />
     </section>
 
     {similar.length > 0 && <section className="similar-section" id="pet-section-3"><SectionTitle number="04" title="비슷한 아이들" sub="같은 종류의 다른 친구도 천천히 만나 보세요." /><div className="similar-grid">{similar.map(p => <PetCard key={p.id} animal={p} onOpen={onOpen} />)}</div></section>}
 
-    {compact && actionTarget && createPortal(<div className="mobile-detail-actions"><button className="outline-button" onClick={() => setModal('checklist')}><Icon name="check" size={18} /><span>준비물</span></button><button className="peach-button" onClick={() => setModal('contact')}>보호소에 문의하기<Icon name="arrow" size={18} /></button></div>, actionTarget)}
+    {compact && actionTarget && createPortal(<div className="mobile-detail-actions"><button className="outline-button" onClick={() => setModal('checklist')}><Icon name="check" size={18} /><span>준비물</span></button><button className="peach-button" onClick={() => setModal('contact')}>보호센터에 문의하기<Icon name="arrow" size={18} /></button></div>, actionTarget)}
     <DetailModal kind={modal} onTel={onTel} center={center} noticeNumber={a.noticeNo} checked={checked} onChecked={setChecked} onClose={() => setModal(null)} />
   </section>
 }

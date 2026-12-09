@@ -1,0 +1,76 @@
+/*
+ * 읽기 쉬움 보정 (12-09, K3·K5·K7)
+ * 화면마다 흩어진 작은 글자·흐린 색·좁은 클릭 영역을 한곳에서 최소치로 올립니다. globals.css 맨 뒤(운영 화면 앞)에서 불러옵니다.
+ * - 글자: 웹 12px, 앱 11px 이상
+ * - 버튼: 웹 32px, 앱 36px 이상 높이
+ * - 색: 보조 회색 글씨를 크림 바탕 4.5:1 이상으로 (토큰 --color-muted). 주황은 브랜드 색이라 그대로 둠
+ */
+
+/* ── K3 웹 글자 최소 12px ── */
+.web-preview-mode :is(
+  .card-bottom p, .card-bottom p b,
+  .filter-chip, .filter-open, .tag-category, .suggestions > button, .suggestions > span,
+  .result-tools > button, .result-tools select, .results-title > span, .load-more > span,
+  .tag-picker-head > span, .tag-picker-head > strong, .tag-row-label, .gentle-note > button,
+  .status-badge.inline, .status-legend,
+  .breadcrumb, .gallery-caption, .gallery-count, .profile-actions .outline-button,
+  .directory-card-bottom > span, .directory-card-bottom b, .directory-card-bottom > button, .directory-card-top > span,
+  .directory-filters > label, .directory-count, .directory-legend span, .directory-map > .reference-note,
+  .stat-card > p, .stat-card > span, .reference-note, .eyebrow, .about-overline, .footer-bottom p,
+  .adoption-stepper b, .guide-tabs b, .brand-caption, .mascot-theme-toggle span, .gentle-note p
+) { font-size: 12px; }
+
+/* ── K3 앱 글자 최소 11px ── */
+.mobile-app :is(
+  .mobile-pet-center > span, .mobile-pet-center > b, .mobile-pet-title .status-badge, .mobile-pet-greeting,
+  .mobile-filter-trigger > span, .mobile-result-tools > button, .mobile-suggestions > span, .mobile-load-more > span,
+  .tag-picker-head > span, .tag-row-label, .eyebrow, .about-overline,
+  .card-bottom p, .card-title-row .status-badge, .gallery-caption, .gallery-count, .outline-button > span, .reference-note, small,
+  .directory-card-bottom > span, .directory-card-bottom b, .directory-card-top > span, .directory-count,
+  .footer-bottom p, .section-number, .adoption-stepper b
+) { font-size: 11px; }
+.mobile-app nav strong, .mobile-app .app-tabbar strong { font-size: 11px; }
+
+/* ── K5 클릭 영역 (임시 기준: 웹 32px, 앱 36px) ── */
+.web-preview-mode :is(.filter-chip, .filter-open, .tag-category, .suggestions > button) { min-height: 32px; display: inline-flex; align-items: center; }
+.web-preview-mode .result-tools > :is(button, select) { min-height: 34px; }
+.web-preview-mode .detail-section-nav a { display: inline-flex; align-items: center; min-height: 36px; padding: 0 4px; }
+.web-preview-mode .breadcrumb button { min-height: 32px; padding: 0 2px; }
+.web-preview-mode :is(.gentle-note > button, .text-link) { min-height: 32px; display: inline-flex; align-items: center; }
+.web-preview-mode .shelter-contact a[href^="tel:"], .web-preview-mode .contact-preview a[href^="tel:"] { display: inline-block; padding: 6px 0; }
+.mobile-app :is(.mobile-condition-chips button, .filter-chip, .tag-category) { min-height: 36px; display: inline-flex; align-items: center; }
+
+/* ── K7 흐린 회색 보조 글씨 → --color-muted (크림 바탕 5.1:1) ── */
+:is(.web-preview-mode, .mobile-app) :is(
+  .filter-chip > span, .mobile-condition-chips span, .tag-picker-head > span, .tag-row-label,
+  .footer-bottom p, .reference-note, .results-title > span, .mobile-pet-center, .mobile-pet-title > span,
+  .card-bottom p, .directory-card-top > span, .directory-card > p small, .stat-card > p, .gallery-count,
+  .story-empty, dd.unconfirmed, .gentle-note p, .shelter-map-placeholder > *
+) { color: var(--color-muted); }
+
+/* ── 서비스 소개·입양 안내 보조 글씨 ── */
+:is(.web-preview-mode, .mobile-app) :is(.data-promise-items p, .stat-card h3, .stat-card p, .about-overline, .check-progress, .faq-item b) { color: var(--color-muted); }
+.web-preview-mode :is(.data-promise-items p, .stat-card small, .about-hero small) { font-size: 12px; }
+:is(.web-preview-mode, .mobile-app) .stat-2 b { color: #8f6a52; }
+
+/* ── 앱 화면: 흐린 회색·작은 글자 추가 보정 ── */
+.mobile-app :is(
+  .mobile-pet-meta, .mobile-filter-trigger > span, .mobile-hero .eyebrow, .mobile-hero > p, .mobile-load-more > span,
+  .mobile-pet-greeting, .mobile-result-tools > button, .mobile-suggestions > span, .mobile-directory-view > button, .eyebrow
+) { color: var(--color-muted); }
+.mobile-app small { color: var(--color-muted); }
+.mobile-tabs button:not(.active) strong { color: var(--color-muted); }
+.mobile-app :is(.mascot-theme-toggle span, .card-bottom p, .distance-badge, .load-more > span, .guide-tabs b, .mobile-suggestions button, .footer-top > span) { font-size: 11px; }
+.mobile-tabs strong { font-size: 11px; }
+
+/* ── 보호센터 목록: 이름·전화 클릭 영역 ── */
+.directory-card .center-name { min-height: 32px; }
+.directory-card a[href^="tel:"] { display: inline-block; padding: 7px 0; margin: -7px 0; }
+.mobile-app .directory-card a[href^="tel:"] { padding: 10px 0; margin: -10px 0; }
+/* 화면별 규칙이 더 구체적인 곳은 같은 구체성으로 덮어씀 */
+.mobile-app .mobile-pet-title .card-title > span.mobile-pet-meta { color: var(--color-muted); }
+.mobile-app .similar-grid .card-bottom p, .mobile-app .directory-card-top > span:last-child, .mobile-app .directory-card-top > span.distance-badge, .mobile-app .faq-item b, .mobile-app .checklist-intro p { font-size: 11px; }
+.web-preview-mode :is(.about-flow p, .about-flow small) { font-size: 12px; }
+.web-preview-mode .about-flow p { line-height: 1.8; }
+:is(.web-preview-mode, .mobile-app) :is(.stat-0 b, .stat-1 b, .data-promise .eyebrow) { color: var(--color-muted); }
+.web-preview-mode .support-empty p { font-size: 13px; }

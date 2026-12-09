@@ -14,6 +14,7 @@ import { useMascot } from '@/providers/MascotProvider'
 import { useSearch } from '@/providers/SearchProvider'
 import { useViewMode } from '@/providers/ViewModeProvider'
 import { WebHeader } from '@/web/layout/WebHeader'
+import { ScrollTopButton } from './ScrollTopButton'
 import { SiteFooter } from './SiteFooter'
 
 /**
@@ -48,7 +49,9 @@ export function ExperienceShell({ children }: { children: ReactNode }) {
         {isApp && !detail && <MobileTabs activeHref={activeHref} onNavigate={navigate} onMascot={() => setMascotOpen(true)} />}
       </div>
     </div>
+    {/* 챗봇은 입양 찾기·상세에만. 맨 위로 버튼은 모든 화면에 두고, 챗봇이 있으면 그 위에 쌓는다(12-08) */}
     {(detail || pathname === ROUTES.search) && <ChatDock sheet={isApp} />}
+    <ScrollTopButton aboveChat={detail || pathname === ROUTES.search} />
     <FilterDialog sheet={isApp} />
     <MascotDialog open={mascotOpen} onClose={() => setMascotOpen(false)} />
   </div>
