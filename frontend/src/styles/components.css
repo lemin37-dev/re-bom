@@ -84,6 +84,9 @@ blockquote.card-intro { white-space: normal; display: -webkit-box; -webkit-box-o
 .card-hashtags { margin-top: 10px; line-height: 1.75; }
 /* 웹 그리드 카드: 태그가 모두 있을 때(생활 조건 2줄 + 사진 태그 1줄) 높이를 늘 잡아 두어, 사진 태그가 없는 카드도 아래 글이 같은 높이에서 시작(12-08) */
 .animal-card .card-hashtags { font-size: 13px; min-height: 5.25em; }
+/* 웹 그리드 카드: 특징 칸은 두 줄일 때 높이를 기본으로 잡아, 한 줄이거나 없는 카드도 아래 보호센터 줄이 같은 높이(12-09) */
+.animal-card .card-intro { box-sizing: border-box; min-height: calc(3em + 18px); }
+.animal-card .card-intro-space { visibility: hidden; }
 /* 조건 줄과 사진 특징 줄을 나눔: 각 묶음이 한 줄(넘치면 그 안에서 줄바꿈) */
 .card-hashtags .filter-tags, .card-hashtags .photo-tags { display: block; margin: 0; }
 .card-hashtags .filter-tags > span, .card-hashtags .photo-tags > span { display: inline; padding: 0; margin-right: 9px; border: 0; border-radius: 0; background: none; font-size: 13px; font-weight: 750; letter-spacing: -.3px; white-space: nowrap; }

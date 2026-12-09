@@ -56,8 +56,9 @@
 .result-note { margin: 0 0 10px; font-size: 12px; line-height: 1.7; color: var(--color-muted); }
 .status-legend { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 0 0 14px; font-size: 12px; line-height: 1.7; color: var(--color-muted); }
 .status-legend > span { display: inline-flex; align-items: center; gap: 6px; }
-.status-legend .status-badge { font-size: 11px; padding: 2px 8px; }
-.status-legend .status-badge.pending { padding: 1px 7px; }
+/* '공고 중'·'입양 가능' 표시를 같은 너비·높이로(12-09) */
+.status-legend .status-badge { box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; width: 64px; height: 22px; padding: 0; font-size: 11px; line-height: 1; border: 1px solid transparent; }
+.status-legend .status-badge.pending { border-color: #efb38b; }
 /* 카드가 링크(a)가 되면서 글자색·밑줄이 붙지 않게 */
 a.animal-card { display: block; }
 a.animal-card, a.mobile-pet-card { color: inherit; text-decoration: none; }
