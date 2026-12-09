@@ -205,3 +205,55 @@ def test_fci_references_are_one(app):  # noqa: F811
     out = wire(app, RouteFake(route_answer(intent="breed", about_breeds=["말티즈"])), answer).post(
         "/chat", json=body(uuid.uuid4(), "말티즈 FCI 분류 알려줘")).json()
     assert [r["label"] for r in out["references"]] == ["FCI"] and out["references"][0]["url"].endswith(".pdf")
+
+
+# ───────── 고양이 품종 대화(12-09): 강아지와 같은 틀 ─────────
+
+def test_cat_word_is_not_other_animals_in_cat_talk():
+    assert breed_talk.aspect_of("페르시안은 어떤 고양이야?", cat=True) == "overview"
+    assert breed_talk.aspect_of("페르시안은 어떤 고양이야?") == "animals"  # 강아지 대화에서는 그대로
+    assert breed_talk.aspect_of("다른 고양이가 있는데 러시안 블루 괜찮을까?", cat=True) == "animals"
+    assert breed_talk.aspect_of("스코티시폴드 건강은 괜찮아?", cat=True) == "health"
+
+
+def test_cat_questions_are_cat_words():
+    alone = breed_talk.guide_questions("alone", cat=True)
+    assert len(alone) == 2 and not any("짖" in q or "산책" in q for q in alone)
+    assert breed_talk.guide_questions("tips", cat=True)[1] == "화장실(모래)은 잘 가리나요?"
+
+
+def cat_turn(app, message, cite):  # noqa: F811
+    answer = AnswerFake(cite=cite)
+    out = wire(app, RouteFake(route_answer(intent="breed", about_breeds=["페르시안"])), answer).post(
+        "/chat", json=body(uuid.uuid4(), message) | {"tab": "cat"}).json()
+    return answer.evidence(), out
+
+
+def test_cat_overview_is_recognition_and_build_with_topic_cards(app):  # noqa: F811
+    ev, out = cat_turn(app, "페르시안은 어떤 고양이야?", "breedinfo.fife")
+    assert {"breedinfo.fife", "breedinfo.cfa", "breedinfo.build"} <= set(ev)
+    assert not {"breedinfo.origin", "breedinfo.coat", "breedinfo.temperament", "breedinfo.scope"} & set(ev)
+    ids = [s["id"] for s in out["suggestions"]]
+    assert "breed.ask.tips.페르시안" in ids and "breed.ask.personality.페르시안" in ids
+
+
+def test_cat_features_personality_health_get_their_fields(app):  # noqa: F811
+    ev, _ = cat_turn(app, "페르시안 특징 알려줘", "breedinfo.coat")
+    assert {"breedinfo.coat", "breedinfo.care"} <= set(ev) and "breedinfo.temperament" not in ev
+    ev, _ = cat_turn(app, "페르시안 성격은 어때?", "breedinfo.temperament")
+    assert "breedinfo.temperament" in ev and "breedinfo.coat" not in ev
+    ev, _ = cat_turn(app, "페르시안 건강은 괜찮아?", "breedinfo.genetic")
+    assert "breedinfo.genetic" in ev and "breedinfo.coat" not in ev
+
+
+def test_cat_lifestyle_and_guide_get_cat_shelter_questions(app):  # noqa: F811
+    ev, _ = cat_turn(app, "야근이 잦은데 페르시안 혼자 잘 지낼까?", "breedinfo.guide_questions")
+    assert "breedinfo.other" in ev and "혼자 있을 때 많이 울거나" in ev["breedinfo.guide_questions"]
+    ev, _ = cat_turn(app, "페르시안 입양 전에 보호소에 뭘 물어보면 좋을까요?", "breedinfo.guide_questions")
+    assert "breedinfo.guide_questions" in ev and "반려묘" in ev["breedinfo.guide_edu"]
+
+
+def test_gene_name_with_ai_is_not_an_ai_claim():
+    from rebom.serving.chat.answer import contradicts
+    assert not contradicts("레버 선천성 흑암시(망막 질환, AIPL1)가 기록되어 있어요 (출처 OMIA).", "품종 자료")
+    assert contradicts("AI가 보기에 순한 편이에요.", "품종 자료") and contradicts("AI 판단으로는 순해요.", "공고")
