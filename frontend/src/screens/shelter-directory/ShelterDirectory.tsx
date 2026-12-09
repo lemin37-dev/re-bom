@@ -230,10 +230,10 @@ export function ShelterDirectory({ onFind, compact = false }: { onFind: (center:
             <aside className="directory-map" style={{ position: 'relative', top: 0 }}>
               <div className="directory-map-toolbar">
                 <div className="directory-legend">
-                  <span><i className="legend-shelter" />{'\ubcf4\ud638\uc18c'}</span>
+                  <span><i className="legend-shelter" />보호센터</span>
                   <span><i className="legend-selected" />{'\uc120\ud0dd'}</span>
                   <span><i className="legend-cluster">12</i>{'\ub3d9\ubb3c \uc218 \ud569\uacc4'}</span>
-                  <span><i className="legend-origin" />{'\uac80\uc0c9 \uae30\uc900\uc810'}</span>
+                  <span><i className="legend-origin" />기준 위치</span>
                 </div>
                 <button type="button" className="directory-reset-map" onClick={() => {
                   setKeyword('')
@@ -284,7 +284,7 @@ export function ShelterDirectory({ onFind, compact = false }: { onFind: (center:
               {currentPlace && currentPlace.items.length > 1 && <div className="same-place"><span>같은 곳에 등록된 보호센터 {currentPlace.items.length}곳 · 시·군마다 따로 등록돼요</span>
                 {currentPlace.items.map(s => <button key={s.regNo} onClick={() => onFind(s)} disabled={!s.animalCount}>{s.name}<small>{s.animalCount}마리</small><Icon name="arrow" size={13} /></button>)}
               </div>}
-              <p className="reference-note">보호센터 위치는 공공데이터 API에서 제공한 좌표이며, 품질 검사에 통과한 위치만 표시해요. 내 위치는 화면에서만 쓰고 저장하지 않아요.</p>
+              <p className="reference-note">위치를 확인할 수 있는 보호센터만 지도에 보여요. 내 위치는 화면에서만 쓰고 저장하지 않아요.</p>
             </aside>
           </div>
         </>}
