@@ -74,3 +74,25 @@
 .web-preview-mode .about-flow p { line-height: 1.8; }
 :is(.web-preview-mode, .mobile-app) :is(.stat-0 b, .stat-1 b, .data-promise .eyebrow) { color: var(--color-muted); }
 .web-preview-mode .support-empty p { font-size: 13px; }
+
+/* ── 12-09 운영 점검 2차: 펼쳐야 보이는 화면의 글자·버튼 크기 (웹만, 색은 그대로) ── */
+/* 공고 상세 '이 지역의 입양 혜택' 카드 (입양 안내 화면은 이미 큼) */
+.web-preview-mode .information-section :is(.support-type, .support-type em, .benefit-sub, .benefit-conditions > span, .fold-body dt, .fold-body dd, .fold-body > small) { font-size: 12px; }
+/* 검색 결과 '지도로 보기' 목록 */
+.web-preview-mode :is(.place-row small, .place-row > b, .place-map-aside > p, .place-map-note, .place-map-tools) { font-size: 12px; }
+/* 조건 창 */
+.web-preview-mode .filter-dialog .option-buttons button small { font-size: 12px; }
+.web-preview-mode .filter-dialog :is(.reset-button, .dialog-header .icon-button) { min-height: 32px; min-width: 32px; display: inline-flex; align-items: center; justify-content: center; }
+/* 태그 펼침 */
+.web-preview-mode .tag-chips > .tag-chip { font-size: 12px; min-height: 32px; display: inline-flex; align-items: center; }
+/* 상세 문의 창·체크리스트 창 */
+.web-preview-mode .detail-modal :is(.contact-preview small, .contact-preview > span, .prototype-notice, .checklist-intro p, .check-progress, .checklist label span) { font-size: 12px; }
+.web-preview-mode .detail-modal .modal-close { min-height: 32px; min-width: 32px; }
+/* 마스코트 소개 창 */
+.web-preview-mode .mascot-dialog :is(.mascot-theme-note, .mascot-pose-heading > span, .mascot-pose-grid button, dt, dd, small) { font-size: 12px; }
+/* 우리 지역 입양 혜택: 전국 보기, 지역 칩 숫자 */
+.web-preview-mode .back-link { min-height: 32px; }
+.web-preview-mode .sido-chips small { font-size: 12px; }
+/* 보호센터: 선택한 센터 안내 */
+.web-preview-mode .selected-center-info small { font-size: 12px; }
+.web-preview-mode .selected-center-info .icon-button { min-width: 32px; min-height: 32px; }
