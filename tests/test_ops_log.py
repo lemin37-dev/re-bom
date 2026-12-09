@@ -309,6 +309,22 @@ def test_tag_rows_group_by_task_in_publish_window():
     assert pt["stats"]["versions"] == ["photo_trait@1"]
 
 
+
+def test_tag_rows_include_text_card_summary():
+    """글 카드 LLM 정리(text_card)는 gold_run_input 이 없어 발행 창으로 모은다 (status 는 소문자 ok)."""
+    from datetime import datetime, timezone
+
+    at = datetime(2026, 12, 8, 19, 0, tzinfo=timezone.utc)
+    inference = [{"task": "text_card", "version": "text_card@3", "status": "ok", "gold_run_id": "c1",
+                  "gold_updated_at": at}]
+    requests = [{"task": "text_card", "status": "ok", "cost_usd": 0.00044, "latency_ms": 1200, "requested_at": at,
+                 "gold_run_id": "c1", "requested_model": "anthropic/claude-haiku-4.5", "response_model": "claude-haiku-4.5"}]
+    [row] = ops_summary.tag_rows("prod", RUN, f"silver_{RUN}", inference, requests)
+    assert row["stage"] == "gold_text_card" and (row["input_count"], row["output_count"]) == (1, 1)
+    assert row["stats"]["models"] == {"anthropic/claude-haiku-4.5 → claude-haiku-4.5": 1}
+    assert row["stats"]["versions"] == ["text_card@3"]
+
+
 class FakeS3:
     def __init__(self, objects):
         self.objects = objects

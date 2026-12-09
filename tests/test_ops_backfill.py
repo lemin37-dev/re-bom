@@ -48,5 +48,13 @@ def test_plan_skips_day_when_snapshot_is_gone():
     assert updates == [] and "스냅샷이 없습니다" in skipped[0]
 
 
+def test_plan_reruns_gold_for_days_without_text_card():
+    rows = [{"bronze_run_id": RUN, "stage": "gold_image_embedding", "status": "ok", "stats": {}},
+            {"bronze_run_id": "20261210T030011-aaaaaa", "stage": "gold_text_card", "status": "ok",
+             "stats": {"models": {"a → a": 1}}},
+            {"bronze_run_id": "20261211T030011-bbbbbb", "stage": "bronze", "status": "ok", "stats": {}}]
+    assert ob.plan(rows, bronze=lambda r: None, active=lambda r: 0)[2] == [RUN]
+
+
 def test_count_protecting():
     assert ob.count_protecting([{"status_group": "PROTECTING"}, {"status_group": "CLOSED"}, {}]) == 1

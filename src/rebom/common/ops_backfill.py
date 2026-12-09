@@ -6,7 +6,8 @@
                      (12-09 09:49 PR #185 전 배포)                 줄 수·공고번호 수. 그대로 = 공고번호 수 − 신규 − 수정
   rds_notice_status  active_total (보호 중 공고, 재설계 전 배포)      공고 완료 기록의 Silver 스냅샷에서 보호중 공고 수
                                                                     (Iceberg 스냅샷이 정리된 날은 못 셈 → 건너뜀)
-  gold_<태깅>        stats.models (모델명, 12-09 전 기록)            --gold: ops_summary --gold-only 를 그 실행으로 다시 돌림
+  gold_<태깅>        stats.models (모델명, 12-09 전 기록)과            --gold: ops_summary --gold-only 를 그 실행으로 다시 돌림
+  gold_text_card     글 카드 LLM 정리 줄 (12-09 전엔 모으지 않음)
 
 RDS photo_vector 의 '다룬 건수'는 화면(ops_day)이 옛 기록에서 바로 계산하므로 여기서 채우지 않는다.
 RDS 의 신규·수정 구분(inserts)은 RDS 에 처음 들어온 시각이 없어 다시 셀 수 없다.
@@ -136,7 +137,14 @@ def plan(rows: Iterable[Mapping[str, Any]], *, bronze: Callable[[str], Mapping |
                 gold_runs.append(run)
         except Exception as exc:  # noqa: BLE001 - 한 날이 실패해도 나머지는 채움
             skipped.append(f"{run} {stage}: {type(exc).__name__}: {str(exc)[:160]}")
-    return updates, skipped, gold_runs
+    # 글 카드 정리(text_card)는 12-09 전엔 모으지 않았다: Gold 기록은 있는데 gold_text_card 줄이 없는 실행도 다시 모은다
+    stages: dict[str, set[str]] = {}
+    for row in rows:
+        stages.setdefault(row["bronze_run_id"], set()).add(row["stage"])
+    for run, names in stages.items():
+        if any(n.startswith("gold_") for n in names) and "gold_text_card" not in names and run not in gold_runs:
+            gold_runs.append(run)
+    return updates, skipped, sorted(gold_runs)
 
 
 def main(argv: list[str] | None = None) -> int:

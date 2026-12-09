@@ -287,7 +287,9 @@ def gold_rows(env: str, run_id: str, run_inputs: Iterable[Mapping[str, Any]],
     return stages
 
 
-TAG_TASKS = ("photo_trait", "photo_breed", "photo_cat_trait", "text_personality", "text_health")
+# 발행 시각 창으로 모으는 Gold 작업: 태깅 + 글 카드 LLM 정리(text_card, embed_text 안에서 돌고 gold_run_input 을 남기지
+# 않음, 12-09 추가). 글 임베딩(text_embedding)은 gold_run_input 이 있어 collect_gold 가 모은다.
+TAG_TASKS = ("photo_trait", "photo_breed", "photo_cat_trait", "text_personality", "text_health", "text_card")
 FAILED_STATUSES = ("FAILED", "BAD_IMAGE", "READ_ERROR", "SHA_MISMATCH")
 
 
@@ -512,7 +514,8 @@ def collect_tags(catalog, gold_env, env: str, run_id: str, publish_id: str, sinc
     # 요청 기록은 작업 이름이 아닐 수 있어(text_jev) 태깅 실행 id 로 고른다
     requests = catalog.load_table(gold_env.table(gc.REQUEST_LOG_TABLE)).scan(
         row_filter=And(In("gold_run_id", runs), window("requested_at")),
-        selected_fields=("task", "status", "cost_usd", "latency_ms", "requested_at", "gold_run_id")).to_arrow().to_pylist()
+        selected_fields=("task", "status", "cost_usd", "latency_ms", "requested_at", "gold_run_id",
+                         "requested_model", "response_model")).to_arrow().to_pylist()
     return tag_rows(env, run_id, publish_id, inference, requests)
 
 

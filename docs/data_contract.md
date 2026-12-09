@@ -761,7 +761,7 @@ python -m rebom.serving.sync activate --version text_embedding@4 --by <이름> -
   - Gold `gold_<작업>` 처리 · 성공 · 실패, 호출·비용·지연은 모델 표에.
   - RDS `rds_<경로>` 읽은 행 · 신규 · 수정 · 빠짐 · 그대로. 동기화 plan 의 `inserts`(RDS 에 없던 행, 12-09 추가)로 나눈다: 신규 = `inserts`, 수정 = `upserts − inserts`(공고는 `− closed_now`), 빠짐 = `deletes`(공고는 보호중 → 종료 `closed_now`). `inserts` 가 없는 옛 기록은 신규·수정을 '—'로 둔다. `rds_notice_status` 는 반영 뒤 보호중 공고 수(`active_total`)를 함께 남기고, 이것이 '보호 중 공고' KPI 다.
   - 옛 기록 보정: `rds_photo_vector` 에 `silver_photos` 가 없으면 화면이 `upserts + unchanged + no_notice`(= 읽은 Silver 사진 칸)로 다룬 건수를 계산한다. Silver 공고 정제의 `total_input`·`unique_count`·`unchanged_count`, `rds_notice_status` 의 `active_total`(공고 완료 기록의 Silver 스냅샷 보호중 수), 태깅 단계의 모델명(`stats.models`)은 `python -m rebom.common.ops_backfill --env prod --since <날짜> [--gold]` 가 원본에서 다시 세어 빈 칸만 채운다(`stats.backfilled` 표시, AI 도구는 `--dry-run` 까지). RDS 신규·수정 구분(`inserts`)은 다시 셀 수 없어 '—'로 둔다.
-  - 모델 표: 작업별 모델명(요청 → 응답, 이름이 같으면 하나)과 결과 버전(임베딩 `version`, 태깅 `versions`)을 보인다. 운영 화면은 prod 기록만 본다(환경 선택 없음).
+  - 모델 표: 글 카드 LLM 정리(`gold_text_card`, embed_text 안에서 돌고 gold_run_input 이 없음)도 태깅처럼 발행 시각 창으로 모은다(12-09). 작업별 모델명(요청 → 응답, 이름이 같으면 하나)과 결과 버전(임베딩 `version`, 태깅 `versions`)을 보인다. 운영 화면은 prod 기록만 본다(환경 선택 없음).
 - **자연어·챗봇 추적 (12-09)**: 이 탭만 새로고침 버튼으로 다시 읽는다(자동 폴링 없음). 보안 의심은 사용자 말에서 지시를 바꾸려는 말을 규칙으로 찾는다(`serving/trace_flags.py`: 규칙 무시·지시문 보여 달라·역할 바꾸기·형식 밖으로·태그 흉내·특수 토큰). 막는 것은 프롬프트·근거 검증(17.1)이 하고 여기서는 사람이 보게 표시만 한다. 등급: 긴급(보안 의심·모델 호출 실패), 점검(고정 문구 답이 된 분류·생성 실패, 잘린 답, 근거 검증에서 버린 문장, 10초 넘는 응답, 키 없음), 판단(근거 없음·범위 밖·공고 미선택·품종 자료 없음·턴 상한, Rewrite 가 조건을 못 뽑음).
 - **아직 안 하는 것**: Gold 건별 실패·모델 추적(작업·버전·비용, API 이미지에 Iceberg 읽기 없음).
 
