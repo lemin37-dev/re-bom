@@ -19,4 +19,4 @@ images:
   newTag: sha-cf03360
 - name: rebom-web
   newName: 559987919299.dkr.ecr.ap-northeast-2.amazonaws.com/rebom/web
-  newTag: sha-3359fdf
+  newTag: sha-bf9ae69
