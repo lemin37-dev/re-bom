@@ -46,7 +46,9 @@ GOLD_ENV = "prod"
 SILVER_PROD_ENABLED = "1" if SILVER_ENV == "prod" else "0"
 SILVER_PUBLISH_PREFIX = "bench_tmp/b-storage-test/publish" if SILVER_ENV == "test" else "silver/rescue/publish"
 # @6 = 개 A4 + 고양이 C1 (12-07). RDS 활성 버전을 @6 으로 바꾼 날 함께 머지한다(DAG 만 먼저 바뀌면 활성 @4 에 새 개 공고가 안 들어감)
-TEXT_EMBEDDING_VERSION = "text_embedding@6"
+# @7 = 개 A4 + 고양이 C2 (12-09, #184). #171 뒤 @6 은 실행 전 검사(species_templates 지문)에서 멈춘다(12-09 새벽 실패).
+#     RDS 활성 버전을 @7 로 바꾼 날 함께 머지한다(DAG 만 먼저 바뀌면 활성 @6 에 새 공고가 안 들어감)
+TEXT_EMBEDDING_VERSION = "text_embedding@7"
 # 태깅 DAG 의 outlets 와 같은 이름·주소여야 한다(tests/test_dag_after_tagging.py 가 확인)
 PHOTO_TAGS_ASSET = Asset(name="rebom_gold_photo_tags", uri="s3://rebom-data-559987919299/gold/tag/photo_tags")
 TEXT_TAGS_ASSET = Asset(name="rebom_gold_text_tags", uri="s3://rebom-data-559987919299/gold/tag/text_tags")
@@ -123,7 +125,7 @@ with DAG(
             "--publish-prefix", SILVER_PUBLISH_PREFIX,
             # 상한. 평소 하루 새·바뀐 카드 수백 개(글이라 5000개도 약 $0.05). 시험할 때는 "--write" 를 뺀다(계획만)
             # @4(A4) 부터 Gold 에 없는 개 공고만 Haiku 글 카드 정리를 먼저 부른다(같은 상한, 건당 약 $0.00044)
-            # @6 부터 고양이(C1, text_card@2)도 같은 방식으로 먼저 부른다
+            # @6 부터 고양이(C1, text_card@2)도 같은 방식으로 먼저 부른다. @7 은 고양이 C2(text_card@3)
             "--limit", "5000",
             "--write",
         ],
