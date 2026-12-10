@@ -28,7 +28,8 @@ export function SearchResults() {
         : <><h2>{searched ? <>검색 결과 <em>{total}</em>마리</> : <>새로운 인연을 기다리는 친구들 <em>{total}</em></>}{/* 태그로 찾았을 때 태그 정보가 없는 아이도 남으므로, 고른 태그에 모두 맞는 수를 함께(12-08) */}{applied.tags && matched !== null && matched < total && <small className="results-matched">고른 태그에 모두 맞는 아이 {matched}마리</small>}</h2><span>{!searched ? '작은 관심이, 한 아이의 봄이 될 수 있어요' : centerFilter ? `${centerFilter.name}에서 기다리는 아이들이에요` : used ? `${used}에 맞는 공고예요` : '보호 중인 모든 공고예요'}</span></>}</div>
       <div className="result-tools">
         <button className={`available-toggle ${availableFirst ? 'on' : ''}`} onClick={toggleAvailableFirst} aria-pressed={availableFirst}><span className="checkbox">{availableFirst && <Icon name="check" size={12} />}</span>입양 가능 먼저</button>
-        <select value={sort} onChange={e => setSort(e.target.value as SortOption)} aria-label="결과 정렬">{sortOptions.map(option => <option key={option}>{option}</option>)}</select>
+        {/* 문장·사진으로 찾으면 추천순(비슷한 순)만 쓰고 정렬 상자를 숨김 (front_notice_filter_spec 5.2, 11-19 결정) */}
+        {!applied.sentence && !applied.photo && <select value={sort} onChange={e => setSort(e.target.value as SortOption)} aria-label="결과 정렬">{sortOptions.map(option => <option key={option}>{option}</option>)}</select>}
         <button className={`view-button ${map ? 'on' : ''}`} onClick={toggleMap}><Icon name={map ? 'grid' : 'pin'} size={15} />{map ? '목록으로 보기' : '지도로 보기'}</button>
       </div>
     </div>
