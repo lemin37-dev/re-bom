@@ -47,7 +47,7 @@ class QueryVector:
 @dataclass(frozen=True)
 class AnimalQuery:
     species: str | None = None  # dog / cat / etc
-    state: str | None = None  # protect(보호중) / ended(종료)
+    state: str | None = None  # protect(보호중) / ended(종료) / available(보호중이고 공고 기간이 끝나 입양 상담 가능)
     sex: str | None = None  # M / F / Q
     neuter: str | None = None  # Y / N (중성화)
     # 품종 (serving/breeds.py). breeds: 공고 품종이 이 계열. similar: 그중 닮은 믹스견도 함께 볼 품종(믹스견 + 사진 품종 태그)
@@ -198,6 +198,10 @@ def _matches(raw: dict[str, Any], query: AnimalQuery, today: date, tags: frozens
         return False
     if query.state == "ended" and not state.startswith("종료"):
         return False
+    if query.state == "available":  # 보호중 + 공고 종료일이 오늘 전(없으면 가능). 프론트 isAvailable 과 같은 뜻
+        end = raw.get("noticeEdt") or ""
+        if state != "보호중" or (end and end >= today.strftime("%Y%m%d")):
+            return False
     if query.sex and raw.get("sexCd") != query.sex:
         return False
     if query.shelter and raw.get("careRegNo") not in shelter_list(query.shelter):
