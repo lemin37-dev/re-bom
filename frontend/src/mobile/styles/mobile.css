@@ -109,6 +109,6 @@
 .mobile-app .timeline-dday-inline { display:inline-block; margin-left:8px; padding:1px 8px; border-radius:10px; background:#fff1e6; color:var(--color-peach-text); font-size:13px; font-weight:700; vertical-align:1px; }
 .mobile-app .profile-media .detail-timeline { align-items:flex-start; }
 .mobile-app .traits-empty { padding:14px 12px; }.mobile-app .traits-empty > span { width:36px; height:36px; }.mobile-app .traits-empty strong { font-size:14px; }.mobile-app .traits-empty p { font-size:14px; }
-.mobile-app .adopt-check-note { margin:14px 0 0; font-size:14px; }.mobile-app .adopt-check-note br { display:none; }.mobile-app .adopt-check-note svg { width:16px; height:16px; margin-right:4px; }
+.mobile-app .adopt-check-note { margin:14px 0 0; font-size:13px; }.mobile-app .adopt-check-note br { display:none; }.mobile-app .adopt-check-note svg { width:15px; height:15px; margin-right:4px; }
 /* '입양 가능만' 스위치 (12-10): 위 .mobile-result-tools>button 모양 대신 둥근 스위치 */
 .mobile-result-tools>button.available-switch { border-radius:999px; padding:0 12px 0 8px; border-color:var(--color-line); background:white; }.mobile-result-tools>button.available-switch.on { background:#eaf0df; border-color:#a4b18c; color:var(--color-forest); }
