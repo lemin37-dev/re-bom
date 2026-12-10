@@ -103,7 +103,7 @@ export function SupportExplorer() {
     </div>
 
     <div className="support-side">
-      {notFound && <div className="support-empty"><Icon name="pin" size={22} /><div><strong>‘{notFound}’에는 아직 확인된 입양 혜택이 없어요.</strong><p>혜택이 없다는 뜻은 아니에요. 운영팀이 지역 혜택을 계속 확인하고 있어요. 입양할 보호센터나 시·군·구 동물보호 담당 부서에 입양비·펫보험 지원이 있는지 물어보세요.</p></div></div>}
+      {notFound && <div className="support-empty"><Icon name="pin" size={22} /><div><strong>‘{notFound}’에는 아직 확인된 입양 혜택이 없어요.</strong><p>혜택이 없다는 뜻은 아니에요. 운영팀이 지역 혜택을 계속 확인하고 있어요. 입양할 보호소나 시·군·구 동물보호 담당 부서에 입양비·펫보험 지원이 있는지 물어보세요.</p></div></div>}
 
       {!notFound && !pick && locating === 'near' && me && <NearView me={me} onPick={choose} />}
       {!notFound && !pick && <Overview onPick={choose} />}
@@ -148,7 +148,7 @@ function SidoView({ sido, onPick }: { sido: string; onPick: (p: RegionPick) => v
         <Icon name="arrow" size={14} />
       </button></li>)}</ul>
     </>}
-    {sidoWide.length === 0 && places.length === 0 && <div className="support-empty"><Icon name="pin" size={22} /><div><strong>{sido}에는 아직 확인된 입양 혜택이 없어요.</strong><p>입양할 보호센터나 시·군·구 동물보호 담당 부서에 입양비·펫보험 지원이 있는지 물어보세요.</p></div></div>}
+    {sidoWide.length === 0 && places.length === 0 && <div className="support-empty"><Icon name="pin" size={22} /><div><strong>{sido}에는 아직 확인된 입양 혜택이 없어요.</strong><p>입양할 보호소나 시·군·구 동물보호 담당 부서에 입양비·펫보험 지원이 있는지 물어보세요.</p></div></div>}
     {places.length > 0 && <p className="reference-note">목록에 없는 시·군·구는 아직 확인된 혜택이 없어요.</p>}
   </>
 }
@@ -158,7 +158,7 @@ function NearView({ me, onPick }: { me: { lat: number; lng: number }; onPick: (p
   const near = nearestBenefits(me)
   return <div className="support-overview near-view">
     <h3>내 위치에서 가까운 입양 혜택</h3>
-    <p className="overview-lead">가까운 순서예요. 지원은 입양한 보호센터의 지역 기준이라, 가까운 지역 보호센터에서 입양하면 받을 수 있어요. 위치는 이 화면에서만 쓰고 저장하지 않아요.</p>
+    <p className="overview-lead">가까운 순서예요. 지원은 입양한 보호소의 지역 기준이라, 가까운 지역 보호소에서 입양하면 받을 수 있어요. 위치는 이 화면에서만 쓰고 저장하지 않아요.</p>
     <ul className="benefit-index near-list">{near.map(({ program: p, km }) => <li key={p.id}><button type="button" onClick={() => onPick({ sido: normalizeSido(p.sido)!, sigungu: p.sigungu })}>
       <span className="kind-chip kind-cost">약 {km}km</span>
       <strong>{p.sigungu ? `${shortSido(normalizeSido(p.sido)!)} ${p.sigungu}` : `${p.sido} 전체`}</strong>

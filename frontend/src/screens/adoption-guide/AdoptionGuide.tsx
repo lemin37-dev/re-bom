@@ -61,7 +61,7 @@ export function AdoptionGuide() {
 /** /guide/support — 02 우리 지역 입양 지원 */
 export function AdoptionSupportScreen() {
   return <section className="guide-page">
-    <GuideHeading eyebrow="입양 후에도 함께해요" title="우리 지역 입양 혜택" text="입양하면 받을 수 있는 입양비·펫보험 혜택을 지역별로 모았어요. 지원은 보통 아이를 입양한 보호센터의 지역 기준이에요." />
+    <GuideHeading eyebrow="입양 후에도 함께해요" title="우리 지역 입양 혜택" text="입양하면 받을 수 있는 입양비·펫보험 혜택을 지역별로 모았어요. 지원은 보통 아이를 입양한 보호소의 지역 기준이에요." />
     <section className="guide-section"><SupportExplorer /></section>
   </section>
 }

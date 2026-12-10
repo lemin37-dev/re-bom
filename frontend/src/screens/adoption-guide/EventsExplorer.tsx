@@ -70,7 +70,7 @@ export function EventsExplorer() {
       </aside>
     </div>
 
-    {adoptionEvents.length === 0 && <div className="support-empty"><Icon name="calendar" size={22} /><div><strong>아직 등록된 입양 행사가 없어요.</strong><p>입양 행사는 보통 시·군·구 소식이나 보호센터 공지로 알려져요. 운영팀이 확인한 행사부터 차례로 올릴게요. 가까운 보호센터에 행사 소식을 물어보세요.</p></div></div>}
+    {adoptionEvents.length === 0 && <div className="support-empty"><Icon name="calendar" size={22} /><div><strong>아직 등록된 입양 행사가 없어요.</strong><p>입양 행사는 보통 시·군·구 소식이나 보호소 공지로 알려져요. 운영팀이 확인한 행사부터 차례로 올릴게요. 가까운 보호소에 행사 소식을 물어보세요.</p></div></div>}
 
     <h3 className="tier-title events-list-title"><span className="tier-dot peach" />{sido ? `${sido} 행사` : '전국 행사'}<small>{shown.length}건</small></h3>
     {shown.length > 0

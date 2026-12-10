@@ -16,7 +16,7 @@ export const ROUTES = {
 export const NAV_ITEMS: { href: string; title: string; tabLabel: string; icon: IconName }[] = [
   { href: ROUTES.search, title: '입양 찾기', tabLabel: '입양 찾기', icon: 'search' },
   { href: ROUTES.guide, title: '입양 절차 안내', tabLabel: '입양 안내', icon: 'calendar' },
-  { href: ROUTES.shelters, title: '보호센터', tabLabel: '보호센터', icon: 'pin' },
+  { href: ROUTES.shelters, title: '보호소', tabLabel: '보호소', icon: 'pin' },
   { href: ROUTES.about, title: '서비스 소개', tabLabel: '서비스 소개', icon: 'leaf' },
 ]
 
