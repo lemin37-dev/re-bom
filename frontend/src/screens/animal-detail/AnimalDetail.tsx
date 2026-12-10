@@ -17,7 +17,7 @@ import { PetGallery } from './PetGallery'
 import { ProfilePanel } from './ProfilePanel'
 import { reportTelClick } from '@/lib/chat-api'
 
-const sectionLabels = ['이 아이 이야기', '보호센터', '이 지역 입양 혜택', '비슷한 아이들']
+const sectionLabels = ['이 아이 이야기', '보호센터', '이 지역 입양 혜택', '같은 종류의 친구']
 
 type Props = {
   animal: Animal
@@ -32,7 +32,7 @@ type Props = {
 
 /**
  * 공고 상세. 위: 사진 | 필수 정보·문의 버튼. 그 아래: 입양 시점 도표 → 이 아이 이야기(사진 옆에 다 못 담은 글)
- * → 보호소(카카오 지도) → 이 지역 입양 혜택 → 비슷한 아이들
+ * → 보호소(카카오 지도) → 이 지역 입양 혜택 → 같은 종류의 친구
  */
 export function AnimalDetail({ animal: a, similar, onBack, onGuide, onOpen, compact = false, actionTarget }: Props) {
   const breedSize = breedSizeOf(a.kind)
@@ -87,7 +87,7 @@ export function AnimalDetail({ animal: a, similar, onBack, onGuide, onOpen, comp
       <SupportCards region={center.sido ?? ''} district={center.sigungu ?? ''} />
     </section>
 
-    {similar.length > 0 && <section className="similar-section" id="pet-section-3"><SectionTitle number="04" title="비슷한 아이들" sub="같은 종류의 다른 친구도 천천히 만나 보세요." /><div className="similar-grid">{similar.map(p => <PetCard key={p.id} animal={p} onOpen={onOpen} />)}</div></section>}
+    {similar.length > 0 && <section className="similar-section" id="pet-section-3"><SectionTitle number="04" title="같은 종류의 친구" sub="같은 종류의 다른 친구도 천천히 만나 보세요." /><div className="similar-grid">{similar.map(p => <PetCard key={p.id} animal={p} onOpen={onOpen} />)}</div></section>}
 
     {compact && actionTarget && createPortal(<div className="mobile-detail-actions"><button className="outline-button" onClick={() => setModal('checklist')}><Icon name="check" size={18} /><span>준비물</span></button><button className="peach-button" onClick={() => setModal('contact')}>보호센터에 문의하기<Icon name="arrow" size={18} /></button></div>, actionTarget)}
     <DetailModal kind={modal} onTel={onTel} center={center} noticeNumber={a.noticeNo} checked={checked} onChecked={setChecked} onClose={() => setModal(null)} />

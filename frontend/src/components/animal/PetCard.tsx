@@ -10,7 +10,7 @@ import { FilterChips } from './FilterChips'
 import { PhotoTagChips } from './PhotoTagChips'
 import { Reasons } from './Reasons'
 
-/** 그리드형 동물 카드 (웹 검색 결과, 상세의 비슷한 아이들). 상세 주소로 가는 링크라 새 탭으로도 열 수 있습니다(12-08) */
+/** 그리드형 동물 카드 (웹 검색 결과, 상세의 같은 종류의 친구). 상세 주소로 가는 링크라 새 탭으로도 열 수 있습니다(12-08) */
 export function PetCard({ animal: a, onOpen, lessSimilar = false }: { animal: Animal; onOpen: (a: Animal) => void; lessSimilar?: boolean }) {
   const available = isAvailable(a)
   return <a className="animal-card" href={ROUTES.animal(a.id)} onClick={e => { if (isPlainClick(e)) { e.preventDefault(); onOpen(a) } }}>

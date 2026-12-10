@@ -25,7 +25,7 @@ export function AnimalDetailScreen({ id }: { id: string }) {
     fetchAnimal(id, signal)
       .then(async animal => {
         document.title = `${animalTitle(animal)} | RE:봄`
-        // 비슷한 아이들: 같은 종의 보호 중인 공고 (자기 자신 제외)
+        // 같은 종류의 친구: 같은 종의 보호 중인 공고 (자기 자신 제외). 사진 벡터로 닮은 아이를 찾는 API(/animals/{id}/similar)가 생기기 전까지 이 방식 유지 (front_notice_filter_spec R1, 11-23 결정)
         const similar = await fetchAnimals({ species: animal.species, state: 'protect', size: 4 }, signal)
           .then(r => r.items.filter(p => p.id !== animal.id).slice(0, 3))
           .catch(() => [])
