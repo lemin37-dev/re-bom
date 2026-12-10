@@ -103,3 +103,27 @@ def test_kids_and_named_breed_paths(app):  # noqa: F811
     wire(app, route, AnswerFake(cite="breedinfo.guide_questions")).post(
         "/chat", json=body(uuid.uuid4(), "고양이를 키우는데 시츄 괜찮을까?"))
     assert route.requests
+
+
+def test_two_things_together_are_and_and_one_answer(app):  # noqa: F811
+    """'강아지와 아이들과 잘 지내는'은 그리고(AND): 둘 다 소개된 품종만, 품종마다 한 줄, 같은 원문은 한 번(12-10)."""
+    client = wire(app, RouteFake(route_answer()), AnswerFake())
+    out = client.post("/chat", json=body(uuid.uuid4(), "강아지와 아이들과 잘 지내는 고양이들이 궁금해") | {"tab": "cat"}).json()
+    texts = [s["text"] for s in out["sentences"]]
+    assert texts[0] == "강아지·아이와 함께 지내기: 잘 지내는 편으로 소개된 품종이에요."
+    assert texts[1:3] == ["브리티시 쇼트헤어: “아이·다른 동물과도 잘 지내는 편” (출처 FIFe)",
+                          "브리티시 롱헤어: “아이·다른 동물과도 잘 지내는 편” (출처 FIFe)"]
+    assert sum("함께 지내기:" in t for t in texts) == 1
+    assert "다른 고양이·개와" in texts[-1] and "처음 보는 사람이나 아이" in texts[-1]
+    assert "강아지·아이와 잘 지낸다고" in out["suggestions"][0]["message"]
+    # 강아지: 다른 개 + 아이 둘 다 소개된 품종은 라브라도뿐(골든 리트리버는 아이만이라 빠짐)
+    dog = client.post("/chat", json=body(uuid.uuid4(), "다른 개랑 아이들과 잘 지내는 강아지 추천해줘")).json()
+    names = [s["text"].split(":")[0] for s in dog["sentences"][1:-2]]
+    assert names == ["라브라도 리트리버"]
+
+
+def test_caution_together_is_or():
+    """조심할 품종은 하나라도 조심할 점이 있으면 알린다."""
+    a = breed_fit.ask_of("고양이랑 아이가 있는 집에서 조심해야 할 강아지 품종은?", "dog")
+    assert a is not None and set(a.axes) == {"animals", "kids"} and a.want == "caution"
+    assert [b for b, _ in breed_fit.matched(a)] == ["휘펫", "세인트 버나드"]

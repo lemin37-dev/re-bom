@@ -148,15 +148,29 @@ def picks(ask: Ask, axis: Axis, grade: Grade | None = None) -> tuple[Fit, ...]:
 Item = tuple[str, str, str | None, str | None]  # (값, label, 출처, 링크)
 
 
-def evidence(ask: Ask) -> dict[str, Item]:
-    """근거 ID → (값, label, 출처, 링크). 품종 문장은 원문 구절과 그 칸의 출처를 그대로 쓴다."""
-    out: dict[str, Item] = {}
+def matched(ask: Ask) -> tuple[tuple[str, tuple[Fit, ...]], ...]:
+    """(품종, 그 품종의 문장들). 함께 물은 것(예: '강아지와 아이들')은 그리고(AND)라 좋은·경계심이 적은 품종은 물은 축
+    모두에 문장이 있는 품종만. 조심할 품종은 하나라도 조심할 점이 있으면 알려야 해 어느 축이든(OR). 품종은 표 순서대로 한 번."""
+    by: dict[str, list[Fit]] = {}
     for axis in ask.axes:
         for f in picks(ask, axis):
-            field = _table(f.species)[f.breed]["fields"][f.field]
-            out[f"breedfit.{axis}.{f.breed}"] = (
-                f"{f.breed} 품종 자료 원문: '{f.quote}' (출처 {field['source']})", "품종 자료", field["source"],
-                field.get("url"))
+            by.setdefault(f.breed, []).append(f)
+    need = 1 if ask.want == "caution" else len(ask.axes)
+    return tuple((b, tuple(fs)) for b, fs in by.items() if len({f.axis for f in fs}) >= need)
+
+
+def _quotes(fits: tuple[Fit, ...]) -> tuple[str, ...]:
+    return tuple(dict.fromkeys(f.quote for f in fits))  # 두 축이 같은 원문이면 한 번만
+
+
+def evidence(ask: Ask) -> dict[str, Item]:
+    """근거 ID(breedfit.<품종>) → (값, label, 출처, 링크). 원문 구절과 그 칸의 출처를 그대로 쓴다."""
+    out: dict[str, Item] = {}
+    for breed, fits in matched(ask):
+        field = _table(ask.species)[breed]["fields"][fits[0].field]
+        quotes = " / ".join(f"'{q}'" for q in _quotes(fits))
+        out[f"breedfit.{breed}"] = (f"{breed} 품종 자료 원문: {quotes} (출처 {field['source']})", "품종 자료",
+                                    field["source"], field.get("url"))
     return out
 
 
@@ -168,39 +182,43 @@ class Reply:
     cards: tuple[suggest.Suggestion, ...]  # 공고로 확인하기 · 경계심이 적은 친구들 확인하기
 
 
+def _with(ask: Ask) -> str:
+    """'강아지·아이와', '다른 동물과', '아이와' (강아지·고양이·아이 모두 모음으로 끝나 '와')."""
+    words = []
+    if "animals" in ask.axes:
+        words.append(WORD[ask.partner] if ask.partner else "다른 동물")
+    if "kids" in ask.axes:
+        words.append("아이")
+    return "·".join(words) + ("과" if words == ["다른 동물"] else "와")
+
+
 def reply(ask: Ask) -> Reply:
     ev = evidence(ask)
+    found = matched(ask)
+    topic = f"{_with(ask)} 함께 지내기"
     lines: list[tuple[str, tuple[str, ...], str]] = []
-    breeds: list[str] = []
-    who = f"{WORD[ask.partner]}와 " if ask.partner else ""  # 강아지·고양이 모두 모음으로 끝나 '와'
-    for axis in ask.axes:
-        found = picks(ask, axis)
-        topic = f"{who}함께 지내기" if axis == "animals" and who else AXIS_WORD[axis]
-        if not found:
-            lines.append((f"{topic}: {NONE}", (), "안내"))
-            continue
+    if not found:
+        lines.append((f"{topic}: {NONE}", (), "안내"))
+    else:
         lines.append((f"{topic}: {GRADE_HEAD[ask.want]}", (), "품종 성격"))
-        for f in found:
-            eid = f"breedfit.{axis}.{f.breed}"
-            src = ev[eid][2]
-            lines.append((f"{f.breed}: “{f.quote}” (출처 {src})", (eid,), "품종 성격"))  # 원문 그대로, 바꿔 말하지 않음
-            breeds.append(f.breed)
-    if breeds:
+        for breed, fits in found:
+            eid = f"breedfit.{breed}"
+            quotes = " / ".join(f"“{q}”" for q in _quotes(fits))  # 원문 그대로, 바꿔 말하지 않음
+            lines.append((f"{breed}: {quotes} (출처 {ev[eid][2]})", (eid,), "품종 성격"))
         lines.append((SCOPE, (), "안내"))
-    guide_aspect = "animals" if "animals" in ask.axes else "people"
-    q = breed_talk.guide_questions(guide_aspect, cat=ask.species == "cat")
+    cat = ask.species == "cat"
+    if len(ask.axes) > 1:  # 함께 물었으면 축마다 첫 질문
+        q = tuple(breed_talk.guide_questions(a, cat=cat)[0] for a in ("animals", "people"))
+    else:
+        q = breed_talk.guide_questions("animals" if "animals" in ask.axes else "people", cat=cat)
     lines.append(("보호소에 물어보면 좋은 질문: " + " / ".join(q), (), "안내"))
-    return Reply(tuple(lines), ev, tuple(dict.fromkeys(breeds)), cards(ask))
+    return Reply(tuple(lines), ev, tuple(b for b, _ in found), cards(ask))
 
 
 def cards(ask: Ask) -> tuple[suggest.Suggestion, ...]:
     """[공고로 확인하기]는 늘. '좋은 품종'을 물었고 경계심이 적은 편 품종이 있으면 [경계심이 적은 친구들도 확인하기]."""
     animal = WORD[ask.species]
-    if "animals" in ask.axes:
-        with_ = f"{WORD[ask.partner]}와 " if ask.partner else "다른 동물과 "
-        text = f"{with_}잘 지낸다고 공고에 적힌 {animal} 보여 줘"
-    else:
-        text = f"아이와 잘 지낸다고 공고에 적힌 {animal} 보여 줘"
+    text = f"{_with(ask)} 잘 지낸다고 공고에 적힌 {animal} 보여 줘"
     out = [suggest.Suggestion("search.fit_notice", "공고로 확인하기", text)]
     if ask.want == "good" and "animals" in ask.axes:
         mild = Ask(ask.species, ("animals",), "mild", ask.partner)
