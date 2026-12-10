@@ -18,7 +18,7 @@ from pydantic import UUID4, Field
 from rebom.common.config import DataMode
 from rebom.embedding.text_card import PHONE
 from rebom.serving import breeds
-from rebom.serving.chat import adoption, breed_info, breed_talk, cat_breed_info, stats, suggest
+from rebom.serving.chat import adoption, breed_fit, breed_info, breed_talk, cat_breed_info, stats, suggest
 from rebom.serving.chat.answer import Answer, Answerer, Fallback, Sentence, failed
 from rebom.serving.chat.evidence import (
     AI_PHOTO, CARD_ID, NEUTER, SEX, SIZE, Evidence, EvidenceSet, Label, ai_notes, animal_evidence, asked_notes, card_prefix,
@@ -451,6 +451,17 @@ def gather_breed(ctx: Context) -> Gathered:
     return Gathered(ev, breeds=tuple(name for name, _, _ in picked), friends=tuple(friends), topics=topics)
 
 
+def fit_turn(ask: breed_fit.Ask, repo: AnimalRepository) -> tuple[Gathered, Answer, tuple[suggest.Suggestion, ...]]:
+    """품종 이름 없이 묻는 '지내기 좋은·조심할 품종'(breed_fit). 문장·근거·카드를 코드가 만든다.
+    같은 품종 친구들 카드는 지금 보호 중인 아이가 있는 품종만."""
+    r = breed_fit.reply(ask)
+    ev: EvidenceSet = {}
+    _put_breed(ev, r.evidence)
+    friends = tuple(n for n in r.breeds if protecting_count(n, repo))
+    sentences = tuple(Sentence(text, ids, "품종 자료", topic) for text, ids, topic in r.sentences)
+    return Gathered(ev, breeds=r.breeds, friends=friends), Answer(sentences, (), 0, None, None, None), r.cards
+
+
 # 한 대화에서 한 번만 자세히 말하는 근거. 품종 칸·생활 경향·안내. scope('아이마다 다름')는 다시 말해도 된다
 REPEATABLE = ("breedinfo.scope", "breedinfo.resembled", "breedinfo.other", "breedinfo.notices")
 
@@ -709,6 +720,11 @@ def run_turn(body: ChatIn, *, repo: AnimalRepository, store: ChatStore, router: 
     basis: EvidenceSet = {}
     cleared: Answer | None = None
     rewrite, gathered, route_failed, calls, traits, proxies = previous, Gathered(), False, [], (), ()
+    # 품종 이름 없이 다른 동물·아이와 지내기 좋은(조심할) 품종을 묻는 말은 의도 분류 전에 품종 질문으로 받는다(12-10).
+    # 답은 사람이 고른 품종 자료 원문(breed_fit.FIT)만으로 코드가 만든다(답변 모델을 부르지 않음)
+    sid = body.suggestion_id
+    fit = breed_fit.ask_of(message, body.tab, sid) if not sid or sid.startswith(breed_fit.ID_PREFIX) else None
+    fit_cards: tuple[suggest.Suggestion, ...] = ()
     if turn > TURN_LIMIT:
         ans = failed("turn_limit")
     else:
@@ -719,6 +735,8 @@ def run_turn(body: ChatIn, *, repo: AnimalRepository, store: ChatStore, router: 
         drop, proxy = suggest.drop_of(body.suggestion_id), suggest.proxy_of(body.suggestion_id)
         if friends:
             route = breed_search_route(friends)  # 강아지 62종 또는 고양이 품종
+        elif fit is not None:
+            route = Route("breed", False, previous, "rule", None, None)
         elif body.suggestion_id == suggest.WITH_MIX and previous.conditions.breeds:
             route, basis = with_mix_route(previous)
         elif drop or proxy:
@@ -735,6 +753,8 @@ def run_turn(body: ChatIn, *, repo: AnimalRepository, store: ChatStore, router: 
             ans = failed("out_of_scope")
         elif cleared_only(route):  # 왼쪽 목록은 빈 조건으로 돌아가고, 챗봇은 아이 카드·선택 카드 없이 처음처럼 묻는다
             ans = cleared = cleared_answer(rewrite.conditions.species or body.tab)
+        elif fit is not None:
+            gathered, ans, fit_cards = fit_turn(fit, repo)
         else:
             ctx = Context(repo, embed_text, rewrite.conditions, rewrite.rest_text, body.tab, focus, prev_shown,
                           route.about_breeds, body.message, aspect, profile, said)
@@ -776,7 +796,7 @@ def run_turn(body: ChatIn, *, repo: AnimalRepository, store: ChatStore, router: 
         if intent == "out_of_scope" and (noted := breed_talk.profile_of([message])):
             # '강아지는 처음 키워 봐'처럼 생활만 말한 턴: 기능 밖 안내 대신 기억했다고 답한다(12-09)
             sentences = (Sentence(breed_talk.NOTED.format(items=", ".join(noted)), (), "공고"),)
-        if intent == "breed" and aspect == "overview" and ans.sentences:
+        if intent == "breed" and aspect == "overview" and ans.sentences and fit is None:
             sentences = (*sentences, Sentence(ASK_MORE, (), "품종 자료"))
         if not ans.sentences and notes and (ans.fallback or "no_evidence") == "no_evidence":
             last = sentences[-1]
@@ -787,7 +807,9 @@ def run_turn(body: ChatIn, *, repo: AnimalRepository, store: ChatStore, router: 
         empty=intent == "search" and not gathered.fallback and not shown and not kept)
     if gathered.aspect:  # 고양이 품종 대화: 다시 읽은 물은 것으로 카드·마무리 문장을 고른다
         aspect = gathered.aspect
-    if intent == "breed" and gathered.breeds and ans.fallback != "turn_limit":  # 품종 답 뒤에는 같은 품종 친구들 먼저
+    if fit is not None and ans.fallback != "turn_limit":  # 공고로 확인하기 · 경계심이 적은 친구들 · 같은 품종 친구들
+        picks = (*fit_cards, *(suggest.breed_friends(n) for n in gathered.friends))[:suggest.MAX]
+    elif intent == "breed" and gathered.breeds and ans.fallback != "turn_limit":  # 품종 답 뒤에는 같은 품종 친구들 먼저
         # 같은 품종 친구들은 지금 보호 중인 아이가 있을 때만. '비슷한 친구들'은 강아지만(고양이는 사진 닮은 품종 태그 없음)
         breed_cards = tuple(c for n in gathered.breeds
                             for c in ((suggest.breed_friends(n),) if n in gathered.friends else ())
