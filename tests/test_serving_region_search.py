@@ -64,3 +64,13 @@ def test_multiple_regions():
     assert _matches({"careAddr": "강원특별자치도 춘천시"}, query, date.today())
     assert _matches({"careAddr": "전북특별자치도 전주시"}, query, date.today())
     assert not _matches({"careAddr": "경기도 수원시"}, query, date.today())
+
+
+def test_db_region_reads_care_sido_column_when_present():
+    # care_sido 칸(014)이 있으면 행마다 to_jsonb 를 만들지 않고 칸을 바로 읽는다(12-10, 시·도 목록이 0.6~0.8초 걸리던 문제)
+    query = AnimalQuery(regions=("경기",))
+    fast, fast_args = where(query, date.today(), care_sido=True)
+    slow, slow_args = where(query, date.today())
+    assert "n.care_sido" in fast and "to_jsonb" not in fast
+    assert "to_jsonb(n)->>'care_sido'" in slow
+    assert fast_args == slow_args

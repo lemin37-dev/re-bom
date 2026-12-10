@@ -81,6 +81,6 @@ export function ProfilePanel({ animal: a, compact, onContact, onChecklist }: { a
     </div>}
     {!compact && <div className="profile-actions"><button className="peach-button" onClick={onContact}>보호소에 문의하기<Icon name="arrow" size={18} /></button><button className="outline-button" onClick={onChecklist}><Icon name="check" size={16} />방문 전 체크리스트</button></div>}
     {/* 방문 전 확인 안내(12-10, 파랑 한 문장): 공고는 입소 당시 기준이라 지금과 다를 수 있음 */}
-    <p className="adopt-check-note"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round"><circle cx="12" cy="12" r="10" /><path d="M12 11v6M12 7.5v.01" /></svg>공고 내용은 보호소에 들어온 날 기준이라 지금과 다를 수 있어요.{' '}<br />방문 전 보호소에 꼭 확인해 주세요.</p>
+    <p className="adopt-check-note"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round"><circle cx="12" cy="12" r="10" /><path d="M12 11v6M12 7.5v.01" /></svg>공고 내용은 보호소에 들어온 날 기준이라 지금과 다를 수 있어요. 방문 전 보호소에 꼭 확인해 주세요.</p>
   </div>
 }

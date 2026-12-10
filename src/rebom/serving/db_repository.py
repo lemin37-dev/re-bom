@@ -39,9 +39,20 @@ NOTICE_FIELDS = (
 _SELECT = ", ".join(f"n.{c}" for c in NOTICE_FIELDS)
 _SELECT += ", to_jsonb(n)->>'care_sido' AS care_sido, jsonb_exists(to_jsonb(n), 'care_sido') AS care_sido_available"
 # 공고의 시·도 단어: Silver care_sido, 없으면 보호소 주소 첫 단어 (serving/regions.py sido_of 와 같은 순서).
-# care_sido 칼럼(014)이 아직 없는 DB 도 있어 to_jsonb 로 읽는다
-SIDO_WORD = ("coalesce(nullif(to_jsonb(n)->>'care_sido', ''), "
-             "split_part(coalesce(n.care_address, ''), ' ', 1))")
+# care_sido 칼럼(014)이 아직 없는 DB 도 있어 칸이 없으면 to_jsonb 로 읽는다. to_jsonb 는 행마다 JSON 을 만들어
+# 시·도 조건이 붙은 목록이 0.6~0.8초 걸렸다(12-10). 칸이 있으면 n.care_sido 를 바로 읽는다(DbRepository._has_care_sido)
+CARE_SIDO_JSON = "to_jsonb(n)->>'care_sido'"
+
+
+def care_sido_expr(column: bool) -> str:
+    return "n.care_sido" if column else CARE_SIDO_JSON
+
+
+def sido_word(column: bool = False) -> str:
+    return (f"coalesce(nullif({care_sido_expr(column)}, ''), "
+            "split_part(coalesce(n.care_address, ''), ' ', 1))")
+
+
 # 검색어를 찾는 칸 (sample 모드: specialMark·kindFullNm·colorCd·happenPlace·sfeSoci)
 _TEXT = "concat_ws(' ', n.special_mark, n.breed_full_name_raw, n.color_raw, n.happen_place, n.sfe_soci)"
 
@@ -127,8 +138,8 @@ def to_raw(row: dict[str, Any], photos: Sequence[dict[str, Any]], image_base: st
 
 
 
-def where(query: AnimalQuery, today: date) -> tuple[str, list[Any]]:
-    """AnimalQuery → WHERE 절과 값. sample 모드의 _matches 와 같은 뜻."""
+def where(query: AnimalQuery, today: date, care_sido: bool = False) -> tuple[str, list[Any]]:
+    """AnimalQuery → WHERE 절과 값. sample 모드의 _matches 와 같은 뜻. care_sido: service_notice.care_sido 칸이 있는지"""
     cond, args = [VISIBLE], []
     if query.species:
         cond.append("n.species_code = %s")
@@ -157,7 +168,7 @@ def where(query: AnimalQuery, today: date) -> tuple[str, list[Any]]:
         cond.append("n.care_reg_no = ANY(%s)")
         args.append(list(shelter_list(query.shelter)))
     if query.regions:
-        cond.append(f"{SIDO_WORD} = ANY(%s)")
+        cond.append(f"{sido_word(care_sido)} = ANY(%s)")
         args.append(regions.address_words(query.regions))
     if query.age_min is not None or query.age_max is not None:
         age = "greatest(0, %s - n.birth_year)"
@@ -197,6 +208,7 @@ class DbRepository:
         self._image_base = image_base_url
         self._today = today
         self._card_text: bool | None = None  # text_embedding.card_text(011) 가 있는지. 처음 한 번 본다
+        self._care_sido: bool | None = None  # service_notice.care_sido(014) 가 있는지. 처음 한 번 본다
 
     def _rows(self, sql: str, args: Sequence[Any] = ()) -> list[dict[str, Any]]:
         from psycopg.rows import dict_row
@@ -207,6 +219,13 @@ class DbRepository:
                 return cur.fetchall()
 
         return self._pool.run(query)
+
+    def _has_care_sido(self) -> bool:
+        if self._care_sido is None:
+            self._care_sido = bool(self._rows(
+                "SELECT 1 FROM information_schema.columns WHERE table_schema = current_schema() "
+                "AND table_name = 'service_notice' AND column_name = 'care_sido'"))
+        return self._care_sido
 
     # ---- 읽기 도우미 ----
 
@@ -288,7 +307,7 @@ class DbRepository:
         if query.vector is not None and query.vector.spec.kind == "text":
             return self._ranked_search(query)
         today = self._today()
-        cond, args = where(query, today)
+        cond, args = where(query, today, self._has_care_sido())
         order, order_args = order_by(query, today)
         join, join_args = vector_join(query.vector, species=query.species)
         if query.vector:
@@ -314,7 +333,7 @@ class DbRepository:
         """글 벡터 검색(글만, 글+사진). 필터를 통과한 공고 전체의 유사도를 읽어 ranking.py 로 기본 노출·더보기를 고른다.
         순서: 기본 노출 → 더보기, 그 안에서 태그 단계 → 점수(글만 = 글 유사도, 글+사진 = z합) → 고른 정렬."""
         today = self._today()
-        cond, args = where(query, today)
+        cond, args = where(query, today, self._has_care_sido())
         order, order_args = order_by(query, today)
         tjoin, targs = vector_join(query.vector, "vt", query.species)
         ijoin, iargs = vector_join(query.image_vector, "vi", query.species)
@@ -361,7 +380,7 @@ class DbRepository:
         return rows
 
     def places(self, query: AnimalQuery) -> list[tuple[str, int]]:
-        cond, args = where(query, self._today())
+        cond, args = where(query, self._today(), self._has_care_sido())
         if not query.tags:
             rows = self._rows(f"SELECT n.care_reg_no, count(*) AS n FROM service_notice n WHERE {cond} "
                               "AND n.care_reg_no IS NOT NULL GROUP BY n.care_reg_no", args)
@@ -407,7 +426,7 @@ class DbRepository:
         """검색과 같은 조건·거리로 전체를 한 번 더 훑는다(dev 모드에서만 부르므로 prod 비용은 없다)."""
         if query.vector is None:
             return None
-        cond, args = where(query, self._today())
+        cond, args = where(query, self._today(), self._has_care_sido())
         join, join_args = vector_join(query.vector, species=query.species)
         row = self._rows(
             f"WITH d AS (SELECT v.dist FROM service_notice n {join} WHERE {cond}) "
@@ -420,6 +439,9 @@ class DbRepository:
 
     def shelters(self) -> list[tuple[dict[str, Any], int]]:
         from rebom.storage.silver.transform_shelter_detail import clean_phone
+        column = self._has_care_sido()
+        sido = care_sido_expr(column)
+        sido_ok = "true" if column else "bool_and(jsonb_exists(to_jsonb(n), 'care_sido'))"
         detail_exists = self._rows(
             "SELECT to_regclass('public.service_shelter_detail') IS NOT NULL AS available"
         )[0]["available"]
@@ -430,11 +452,11 @@ class DbRepository:
                 "min(n.care_tel) AS care_tel, "
                 "min(n.care_address) AS care_address, "
                 "CASE WHEN count(DISTINCT n.care_address) = 1 "
-                "AND count(DISTINCT to_jsonb(n)->>'care_sido') = 1 "
-                "THEN min(to_jsonb(n)->>'care_sido') END AS care_sido, "
+                f"AND count(DISTINCT {sido}) = 1 "
+                f"THEN min({sido}) END AS care_sido, "
                 "bool_and(n.care_address IS NOT NULL) "
                 "AND count(DISTINCT n.care_address) = 1 AS care_address_consistent, "
-                "bool_and(jsonb_exists(to_jsonb(n), 'care_sido')) AS care_sido_available, "
+                f"{sido_ok} AS care_sido_available, "
                 "count(*) FILTER (WHERE n.status_group = 'PROTECTING') AS protected "
                 f"FROM service_notice n WHERE {VISIBLE} "
                 "AND n.care_reg_no IS NOT NULL GROUP BY n.care_reg_no "
@@ -455,11 +477,11 @@ class DbRepository:
             "min(n.care_tel) AS care_tel, "
             "min(n.care_address) AS care_address, "
                 "CASE WHEN count(DISTINCT n.care_address) = 1 "
-                "AND count(DISTINCT to_jsonb(n)->>'care_sido') = 1 "
-                "THEN min(to_jsonb(n)->>'care_sido') END AS care_sido, "
+                f"AND count(DISTINCT {sido}) = 1 "
+                f"THEN min({sido}) END AS care_sido, "
                 "bool_and(n.care_address IS NOT NULL) "
                 "AND count(DISTINCT n.care_address) = 1 AS care_address_consistent, "
-                "bool_and(jsonb_exists(to_jsonb(n), 'care_sido')) AS care_sido_available, "
+                f"{sido_ok} AS care_sido_available, "
             "count(*) FILTER (WHERE n.status_group = 'PROTECTING') AS protected "
             f"FROM service_notice n WHERE {VISIBLE} "
             "AND n.care_reg_no IS NOT NULL GROUP BY n.care_reg_no"
@@ -513,7 +535,7 @@ class DbRepository:
         return {r["name"]: r["n"] for r in kinds}, {r["tag_code"]: r["n"] for r in similar}
 
     def region_counts(self, species: str) -> dict[str, int]:
-        rows = self._rows(f"SELECT {SIDO_WORD} AS word, count(*) AS n FROM service_notice n "
+        rows = self._rows(f"SELECT {sido_word(self._has_care_sido())} AS word, count(*) AS n FROM service_notice n "
                           "WHERE n.status_group = 'PROTECTING' AND n.species_code = %s GROUP BY 1",
                           [SPECIES_CODES[species]])
         counts: Counter[str] = Counter()
