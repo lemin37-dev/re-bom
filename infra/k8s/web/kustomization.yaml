@@ -16,7 +16,7 @@ resources:
 images:
 - name: rebom-api
   newName: 559987919299.dkr.ecr.ap-northeast-2.amazonaws.com/rebom/api
-  newTag: sha-6988de2
+  newTag: sha-225b8d7
 - name: rebom-web
   newName: 559987919299.dkr.ecr.ap-northeast-2.amazonaws.com/rebom/web
   newTag: sha-4dd72b2
