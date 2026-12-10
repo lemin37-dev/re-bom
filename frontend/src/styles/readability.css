@@ -1,7 +1,7 @@
 /*
  * 읽기 쉬움 보정 (12-09, K3·K5·K7)
  * 화면마다 흩어진 작은 글자·흐린 색·좁은 클릭 영역을 한곳에서 최소치로 올립니다. globals.css 맨 뒤(운영 화면 앞)에서 불러옵니다.
- * - 글자: 웹 12px, 앱 11px 이상
+ * - 글자: 웹 14px, 앱 13px 이상 (12-10 +2px)
  * - 버튼: 웹 32px, 앱 36px 이상 높이
  * - 색: 보조 회색 글씨를 크림 바탕 4.5:1 이상으로 (토큰 --color-muted). 주황은 브랜드 색이라 그대로 둠
  */
@@ -18,7 +18,7 @@
   .directory-filters > label, .directory-count, .directory-legend span, .directory-map > .reference-note,
   .stat-card > p, .stat-card > span, .reference-note, .eyebrow, .about-overline, .footer-bottom p,
   .adoption-stepper b, .guide-tabs b, .brand-caption, .mascot-theme-toggle span, .gentle-note p
-) { font-size: 12px; }
+) { font-size: 14px; }
 
 /* ── K3 앱 글자 최소 11px ── */
 .mobile-app :is(
@@ -28,8 +28,8 @@
   .card-bottom p, .card-title-row .status-badge, .gallery-caption, .gallery-count, .outline-button > span, .reference-note, small,
   .directory-card-bottom > span, .directory-card-bottom b, .directory-card-top > span, .directory-count,
   .footer-bottom p, .section-number, .adoption-stepper b
-) { font-size: 11px; }
-.mobile-app nav strong, .mobile-app .app-tabbar strong { font-size: 11px; }
+) { font-size: 13px; }
+.mobile-app nav strong, .mobile-app .app-tabbar strong { font-size: 13px; }
 
 /* ── K5 클릭 영역 (임시 기준: 웹 32px, 앱 36px) ── */
 .web-preview-mode :is(.filter-chip, .filter-open, .tag-category, .suggestions > button) { min-height: 32px; display: inline-flex; align-items: center; }
@@ -50,7 +50,7 @@
 
 /* ── 서비스 소개·입양 안내 보조 글씨 ── */
 :is(.web-preview-mode, .mobile-app) :is(.data-promise-items p, .stat-card h3, .stat-card p, .about-overline, .check-progress, .faq-item b) { color: var(--color-muted); }
-.web-preview-mode :is(.data-promise-items p, .stat-card small, .about-hero small) { font-size: 12px; }
+.web-preview-mode :is(.data-promise-items p, .stat-card small, .about-hero small) { font-size: 14px; }
 :is(.web-preview-mode, .mobile-app) .stat-2 b { color: #8f6a52; }
 
 /* ── 앱 화면: 흐린 회색·작은 글자 추가 보정 ── */
@@ -60,8 +60,8 @@
 ) { color: var(--color-muted); }
 .mobile-app small { color: var(--color-muted); }
 .mobile-tabs button:not(.active) strong { color: var(--color-muted); }
-.mobile-app :is(.mascot-theme-toggle span, .card-bottom p, .distance-badge, .load-more > span, .guide-tabs b, .mobile-suggestions button, .footer-top > span) { font-size: 11px; }
-.mobile-tabs strong { font-size: 11px; }
+.mobile-app :is(.mascot-theme-toggle span, .card-bottom p, .distance-badge, .load-more > span, .guide-tabs b, .mobile-suggestions button, .footer-top > span) { font-size: 13px; }
+.mobile-tabs strong { font-size: 13px; }
 
 /* ── 보호센터 목록: 이름·전화 클릭 영역 ── */
 .directory-card .center-name { min-height: 32px; }
@@ -69,30 +69,30 @@
 .mobile-app .directory-card a[href^="tel:"] { padding: 10px 0; margin: -10px 0; }
 /* 화면별 규칙이 더 구체적인 곳은 같은 구체성으로 덮어씀 */
 .mobile-app .mobile-pet-title .card-title > span.mobile-pet-meta { color: var(--color-muted); }
-.mobile-app .similar-grid .card-bottom p, .mobile-app .directory-card-top > span:last-child, .mobile-app .directory-card-top > span.distance-badge, .mobile-app .faq-item b, .mobile-app .checklist-intro p { font-size: 11px; }
-.web-preview-mode :is(.about-flow p, .about-flow small) { font-size: 12px; }
+.mobile-app .similar-grid .card-bottom p, .mobile-app .directory-card-top > span:last-child, .mobile-app .directory-card-top > span.distance-badge, .mobile-app .faq-item b, .mobile-app .checklist-intro p { font-size: 13px; }
+.web-preview-mode :is(.about-flow p, .about-flow small) { font-size: 14px; }
 .web-preview-mode .about-flow p { line-height: 1.8; }
 :is(.web-preview-mode, .mobile-app) :is(.stat-0 b, .stat-1 b, .data-promise .eyebrow) { color: var(--color-muted); }
-.web-preview-mode .support-empty p { font-size: 13px; }
+.web-preview-mode .support-empty p { font-size: 15px; }
 
 /* ── 12-09 운영 점검 2차: 펼쳐야 보이는 화면의 글자·버튼 크기 (웹만, 색은 그대로) ── */
-/* 공고 상세 '이 지역의 입양 혜택' 카드 (입양 안내 화면은 이미 큼) */
-.web-preview-mode .information-section :is(.support-type, .support-type em, .benefit-sub, .benefit-conditions > span, .fold-body dt, .fold-body dd, .fold-body > small) { font-size: 12px; }
+/* 공고 상세 '입양 혜택' 카드 (입양 안내 화면은 이미 큼) */
+.web-preview-mode .information-section :is(.support-type, .support-type em, .benefit-sub, .benefit-conditions > span, .fold-body dt, .fold-body dd, .fold-body > small) { font-size: 14px; }
 /* 검색 결과 '지도로 보기' 목록 */
-.web-preview-mode :is(.place-row small, .place-row > b, .place-map-aside > p, .place-map-note, .place-map-tools) { font-size: 12px; }
+.web-preview-mode :is(.place-row small, .place-row > b, .place-map-aside > p, .place-map-note, .place-map-tools) { font-size: 14px; }
 /* 조건 창 */
-.web-preview-mode .filter-dialog .option-buttons button small { font-size: 12px; }
+.web-preview-mode .filter-dialog .option-buttons button small { font-size: 14px; }
 .web-preview-mode .filter-dialog :is(.reset-button, .dialog-header .icon-button) { min-height: 32px; min-width: 32px; display: inline-flex; align-items: center; justify-content: center; }
 /* 태그 펼침 */
-.web-preview-mode .tag-chips > .tag-chip { font-size: 12px; min-height: 32px; display: inline-flex; align-items: center; }
+.web-preview-mode .tag-chips > .tag-chip { font-size: 14px; min-height: 32px; display: inline-flex; align-items: center; }
 /* 상세 문의 창·체크리스트 창 */
-.web-preview-mode .detail-modal :is(.contact-preview small, .contact-preview > span, .prototype-notice, .checklist-intro p, .check-progress, .checklist label span) { font-size: 12px; }
+.web-preview-mode .detail-modal :is(.contact-preview small, .contact-preview > span, .prototype-notice, .checklist-intro p, .check-progress, .checklist label span) { font-size: 14px; }
 .web-preview-mode .detail-modal .modal-close { min-height: 32px; min-width: 32px; }
 /* 마스코트 소개 창 */
-.web-preview-mode .mascot-dialog :is(.mascot-theme-note, .mascot-pose-heading > span, .mascot-pose-grid button, dt, dd, small) { font-size: 12px; }
+.web-preview-mode .mascot-dialog :is(.mascot-theme-note, .mascot-pose-heading > span, .mascot-pose-grid button, dt, dd, small) { font-size: 14px; }
 /* 우리 지역 입양 혜택: 전국 보기, 지역 칩 숫자 */
 .web-preview-mode .back-link { min-height: 32px; }
-.web-preview-mode .sido-chips small { font-size: 12px; }
+.web-preview-mode .sido-chips small { font-size: 14px; }
 /* 보호센터: 선택한 센터 안내 */
-.web-preview-mode .selected-center-info small { font-size: 12px; }
+.web-preview-mode .selected-center-info small { font-size: 14px; }
 .web-preview-mode .selected-center-info .icon-button { min-width: 32px; min-height: 32px; }
