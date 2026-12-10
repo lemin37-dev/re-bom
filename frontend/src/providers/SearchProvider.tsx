@@ -2,12 +2,11 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { allFilters, filtersFor, FIRST_PAGE_SIZE, initialFilters, initialSpecies, PAGE_SIZE } from '@/data/filters'
-import { isAvailable } from '@/lib/animal'
 import { ApiError, fetchAnimals, fetchQueryRewrite, type AnimalSearchParams } from '@/lib/api'
-import { applyRewrite, availableFirstOrder, filtersToParams, sortToParam, toRewriteConditions, type SearchConditions } from '@/lib/search'
+import { applyRewrite, filtersToParams, toRewriteConditions, type SearchConditions } from '@/lib/search'
 import type { Animal } from '@/types/animal'
 import type { PageDebug } from '@/types/rank'
-import type { FilterKey, Filters, SearchSpecies, SortOption } from '@/types/filters'
+import type { FilterKey, Filters, SearchSpecies } from '@/types/filters'
 import type { RewriteConditions } from '@/types/rewrite'
 
 /** 보호센터 조건: 등록번호로 찾고, 이름은 화면 표시용 */
@@ -32,10 +31,9 @@ type SearchState = {
   /** 태그 고르기·빼기 */
   toggleTag: (code: string) => void
   clearTags: () => void
-  sort: SortOption
-  setSort: (value: SortOption) => void
-  availableFirst: boolean
-  toggleAvailableFirst: () => void
+  /** '입양 가능만' 스위치(12-10): 켜면 보호중이면서 공고 기간이 끝난 아이만 API 에서 받음(state=available). 정렬은 최신 공고 순 하나 */
+  availableOnly: boolean
+  toggleAvailableOnly: () => void
   map: boolean
   toggleMap: () => void
   searched: boolean
@@ -113,8 +111,7 @@ export function SearchProvider({ children }: { children: ReactNode }) {
   const [tags, setTags] = useState<string[]>([])
   const [filterOpen, setFilterOpen] = useState(false)
   const [filterFocus, setFilterFocus] = useState<FilterKey | null>(null)
-  const [sort, setSort] = useState<SortOption>('최신 공고 순')
-  const [availableFirst, setAvailableFirst] = useState(false)
+  const [availableOnly, setAvailableOnly] = useState(false)
   const [map, setMap] = useState(false)
   const [centerFilter, setCenterFilter] = useState<CenterFilter | null>(null)
   // 검색 버튼을 누른 시점의 검색어·조건 (입력 중인 값과 구분)
@@ -130,16 +127,16 @@ export function SearchProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => () => { if (photo) URL.revokeObjectURL(photo) }, [photo])
 
-  // 보호 중인 아이만 보여 줍니다. 검색 전에는 탭의 최신 공고, 검색 후에는 검색어·조건을 적용합니다.
+  // 보호 중인 아이만 보여 줍니다(입양 가능만 스위치를 켜면 공고 기간이 끝난 아이만). 검색 전에는 탭의 최신 공고, 검색 후에는 검색어·조건을 적용합니다.
   // 보호센터 보기는 그 센터의 모든 아이를 보여 주려고 탭을 따지지 않습니다.
   const params = useMemo<AnimalSearchParams>(() => ({
-    state: 'protect',
-    sort: sortToParam(sort),
+    state: availableOnly ? 'available' : 'protect',
+    sort: 'latest',
     size: FIRST_PAGE_SIZE,
     ...(centerFilter ? { shelter: centerFilter.regNo } : searched
       ? { ...filtersToParams(species, submitted.filters, !!submitted.photo), q: submitted.query, tags: submitted.photo ? [] : submitted.tags, exclude: submitted.exclude }
       : { species }),
-  }), [sort, centerFilter, searched, submitted, species])
+  }), [availableOnly, centerFilter, searched, submitted, species])
   const searchPhoto = !centerFilter && searched ? submitted.photo : null
   const key = `${JSON.stringify(params)}#${submitted.seq}#${retrySeq}#${searchPhoto ? 'photo' : ''}`
   // 문장을 조건으로 나누는 중(Query Rewrite)도 '찾는 중'으로 보입니다.
@@ -171,7 +168,7 @@ export function SearchProvider({ children }: { children: ReactNode }) {
   const items = result.items
   const total = result.total
   const error = searching ? null : result.error
-  const visible = useMemo(() => availableFirst ? availableFirstOrder(items, isAvailable) : items, [items, availableFirst])
+  const visible = items
 
   function submit(next: SearchConditions, sentence: string, exclude: string[], photo: File | null) {
     setSpecies(next.species)
@@ -256,12 +253,12 @@ export function SearchProvider({ children }: { children: ReactNode }) {
   }
 
   const value: SearchState = {
-    query, setQuery, photo, photoCovers: photoFile !== null, setPhoto: setPhotoFile, filters, setFilters, sort, setSort,
+    query, setQuery, photo, photoCovers: photoFile !== null, setPhoto: setPhotoFile, filters, setFilters,
     tags,
     species, chooseSpecies,
     toggleTag: code => refine(tags.includes(code) ? tags.filter(t => t !== code) : [...tags, code]),
     clearTags: () => refine([]),
-    availableFirst, toggleAvailableFirst: () => setAvailableFirst(v => !v),
+    availableOnly, toggleAvailableOnly: () => setAvailableOnly(v => !v),
     map, toggleMap: () => setMap(v => !v),
     searched, setSearched, searching, finding: rewriting || (searching && searched), loadingMore, error,
     retry: () => setRetrySeq(n => n + 1),
@@ -284,7 +281,7 @@ export function SearchProvider({ children }: { children: ReactNode }) {
     resetAll: () => {
       cancelRewrite(); setCenterFilter(null)
       setSpecies(initialSpecies); setQuery(''); setPhotoFile(null); setFilters(initialFilters); setTags([])
-      setSort('최신 공고 순'); setAvailableFirst(false); setMap(false)
+      setAvailableOnly(false); setMap(false)
       setSubmitted(prev => ({ query: '', filters: initialFilters, tags: [], exclude: [], photo: null, seq: prev.seq + 1 }))
       setSearched(false)
     },

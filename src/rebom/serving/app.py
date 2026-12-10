@@ -68,7 +68,8 @@ EXCLUDE = Query(None, max_length=200, description="원하지 않는 것, 쉼표�
 
 def filters(
     species: Literal["dog", "cat", "etc"] | None = None,
-    state: Literal["protect", "ended"] | None = None,
+    state: Literal["protect", "ended", "available"] | None = Query(
+        None, description="protect 보호중 / ended 종료 / available 보호중이고 공고 기간이 끝나 지금 입양 상담 가능(공고 종료일이 오늘 전)"),
     sex: Literal["M", "F", "Q"] | None = None,
     neuter: Literal["Y", "N"] | None = Query(None, description="중성화 여부"),
     breed: str | None = Query(None, max_length=300, description="품종, 쉼표로 여러 개. 강아지는 62종 이름(GET /breeds), "

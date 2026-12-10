@@ -6,7 +6,7 @@ import '@/styles/globals.css'
 
 export const metadata: Metadata = {
   title: 'RE:봄 — 새로운 인연을 만나다',
-  description: '문장 · 사진 · 조건으로 전국 보호센터의 유기동물과 나에게 맞는 인연을 찾아보세요.',
+  description: '문장 · 사진 · 조건으로 전국 보호소의 유기동물과 나에게 맞는 인연을 찾아보세요.',
   icons: { icon: '/favicon.svg' },
 }
 

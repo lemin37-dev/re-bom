@@ -49,7 +49,8 @@ def client():
         _notice("1002", sex_code="M", birth_year=2016, weight_kg=12, happen_date=date(2026, 11, 22),
                 special_mark="겁이 많음", care_reg_no="411", care_name="수원 보호소", care_address="경기도 수원시 2",
                 org_name="경기도 수원시"),
-        _notice("1003", species_code="422400", species_name="고양이", happen_date=date(2026, 11, 21)),
+        _notice("1003", species_code="422400", species_name="고양이", happen_date=date(2026, 11, 21),
+                notice_end_date=date(2026, 11, 24)),  # 공고 기간이 끝난 보호중 → 입양 가능
         # 종료 뒤 30일 안: 보임 / 지남: 안 보임
         _notice("1004", status_group="CLOSED", process_state_raw="종료(입양)", closed_transition_at=now - timedelta(days=3),
                 visible_until=now + timedelta(days=27), happen_date=date(2026, 11, 1)),
@@ -100,6 +101,7 @@ def test_filters(client):
     get = lambda **p: ids(client.get("/animals", params=p).json())  # noqa: E731
     assert get(species="cat") == ["1003"]
     assert get(state="ended") == ["1004"]
+    assert get(state="available") == ["1003"]  # 보호중 + 공고 종료일(11-24)이 오늘(11-25) 전
     assert get(state="protect", sex="M") == ["1002"]
     assert get(region="경기") == ["1002"]
     assert get(shelter="311", state="protect") == ["1003", "1001"]

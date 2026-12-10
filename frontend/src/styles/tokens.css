@@ -4,6 +4,8 @@
   --color-peach: #f2a878;
   --color-peach-deep: #e58e5a;
   --color-peach-text: #c0603a; /* 12-09 작은 주황 글씨용(해시태그 등). 바탕·큰 글씨는 peach / peach-deep */
+  --color-info: #2f6fbd; /* 안내(파랑) 글자. 크림 배경 대비 4.8 */
+  --color-info-strong: #24589e; /* 안내 첫 문장(굵게). 대비 6.7 */
   --color-sage: #95a26f;
   --color-sage-light: #e7ecdc;
   --color-cream: #fbf8f2;
@@ -14,7 +16,7 @@
   --font-sans: 'Noto Sans KR', sans-serif;
 }
 @layer base {
-  body { font-family: var(--font-sans); color: var(--color-ink); background: var(--color-cream); font-size: 14px; -webkit-font-smoothing: antialiased; }
+  body { font-family: var(--font-sans); color: var(--color-ink); background: var(--color-cream); font-size: 16px; -webkit-font-smoothing: antialiased; }
   button, select { cursor: pointer; }
   button { transition: background .18s, border-color .18s, box-shadow .18s, transform .18s; text-align: inherit; }
   button:disabled { cursor: wait; opacity: .7; }

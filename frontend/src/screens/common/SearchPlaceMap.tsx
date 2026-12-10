@@ -104,7 +104,7 @@ export function SearchPlaceMap({ onOpen, compact = false }: { onOpen: (a: Animal
   const countOf = (p: Place<PlaceCount>) => p.items.reduce((n, i) => n + i.count, 0)
   const nameOf = (p: Place<PlaceCount>) => {
     const byCount = [...p.items].sort((a, b) => b.count - a.count)
-    return names.get(byCount[0].regNo)?.name ?? '보호센터'
+    return names.get(byCount[0].regNo)?.name ?? '보호소'
   }
   const infoOf = (p: Place<PlaceCount>) => names.get(p.items[0].regNo)
   const markers = useMemo(() => places.map(p => placeMarker(p.id, countOf(p), `${nameOf(p)} · ${countOf(p)}마리${p.precision === 'region' ? ' (대략 위치)' : ''}`, 'forest')), [places, names]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -147,17 +147,17 @@ export function SearchPlaceMap({ onOpen, compact = false }: { onOpen: (a: Animal
   return <div className={`place-map-wrap${compact ? ' compact' : ''}`}>
     <div className="place-map-tools">
       <button type="button" className="locate-button" onClick={locate} disabled={locating === 'busy'}><Icon name="pin" size={15} />{locating === 'busy' ? '위치를 찾는 중…' : me ? '내 위치 다시 찾기' : '내 위치에서 가까운 순'}</button>
-      <span>{baseLabel}에서 가까운 보호센터 순{me ? ` (오차 약 ${distanceLabel(me.accuracy / 1000)})` : ''}</span>
+      <span>{baseLabel}에서 가까운 보호소 순{me ? ` (오차 약 ${distanceLabel(me.accuracy / 1000)})` : ''}</span>
     </div>
     {locating === 'denied' && <p className="locate-status">위치를 가져오지 못했어요. 브라우저의 위치 권한을 확인해 주세요. 지금은 {DEFAULT_BASE.label} 기준이에요.</p>}
     <div className="place-map-layout">
-      <KoreaMap label="검색 결과 보호센터 지도" markers={markers} selectedId={selectedId} onSelect={choose} me={me} focus={focus} height={compact ? 320 : 520} />
+      <KoreaMap label="검색 결과 보호소 지도" markers={markers} selectedId={selectedId} onSelect={choose} me={me} focus={focus} height={compact ? 320 : 520} />
       <aside className="place-map-aside">
         {counts?.error && !loading
           ? <><h3>지도를 불러오지 못했어요</h3><p>{counts.error}</p></>
           : selected
             ? <>
-              <button type="button" className="back-link" onClick={() => setSelectedId(null)}><Icon name="arrow" size={14} />보호센터 목록</button>
+              <button type="button" className="back-link" onClick={() => setSelectedId(null)}><Icon name="arrow" size={14} />보호소 목록</button>
               <h3>{nameOf(selected)}</h3>
               <p>{infoOf(selected)?.addr}{` · ${baseLabel}에서 ${distanceLabel(distanceKm(base, selected))}`}{selected.precision === 'region' && ' · 지도 위치는 대략이에요'}</p>
               {!shown
@@ -171,13 +171,13 @@ export function SearchPlaceMap({ onOpen, compact = false }: { onOpen: (a: Animal
             </>
             : <>
               <h3>이 친구들이 기다려요</h3>
-              <p>{baseLabel}에서 가까운 보호센터 순이에요. 점이나 보호센터를 누르면 친구들을 볼 수 있어요. 방문 전 보호센터에 꼭 확인해 주세요.</p>
+              <p>{baseLabel}에서 가까운 보호소 순이에요. 점이나 보호소를 누르면 친구들을 볼 수 있어요. 방문 전 보호소에 꼭 확인해 주세요.</p>
               {loading && <p className="place-map-note">불러오는 중…</p>}
               {!loading && shelterStatus === 'ready' && total === 0 && <p className="place-map-note">조건에 맞는 친구가 없어요.</p>}
               {ordered.map(p => <button className="place-row" key={p.id} onClick={() => choose(p.id)}><span><strong>{nameOf(p)}</strong><small>{infoOf(p)?.sido} {infoOf(p)?.sigungu} · {distanceLabel(distanceKm(base, p))}</small></span><b>{countOf(p)}마리</b><Icon name="arrow" size={15} /></button>)}
               {shelterStatus === 'loading' && <p className="place-map-note">{"\ubcf4\ud638\uc13c\ud130 \uc704\uce58\ub97c \ubd88\ub7ec\uc624\ub294 \uc911..."}</p>}
               {shelterStatus === 'error' && <p className="place-map-note">{"\ubcf4\ud638\uc13c\ud130 \uc704\uce58\ub97c \ubd88\ub7ec\uc624\uc9c0 \ubabb\ud588\uc5b4\uc694."}</p>}
-              {shelterStatus === 'ready' && lost > 0 && <p className="place-map-note">위치를 모르는 보호센터의 {lost}마리는 목록으로 보기에서 볼 수 있어요.</p>}
+              {shelterStatus === 'ready' && lost > 0 && <p className="place-map-note">위치를 모르는 보호소의 {lost}마리는 목록으로 보기에서 볼 수 있어요.</p>}
             </>}
       </aside>
     </div>

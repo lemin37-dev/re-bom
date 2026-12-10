@@ -38,7 +38,7 @@ export function noticePeriod(a: Animal) {
 export function statusLabel(a: Animal) {
   if (!a.protectedNow) return a.state || '공고 종료'
   if (isAvailable(a)) return '입양 가능'
-  return `공고 중 D-${daysUntilNoticeEnd(a)}`
+  return `가족 찾는 중 D-${daysUntilNoticeEnd(a)}`
 }
 
 export function availabilityLabel(a: Animal) {

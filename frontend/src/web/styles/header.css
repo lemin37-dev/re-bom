@@ -5,9 +5,9 @@
 .logo { font-size: 32px; font-weight: 800; color: var(--color-forest); letter-spacing: -1.8px; position: relative; }
 .logo>span,.footer-logo>span { color: var(--color-peach); }
 .logo i { position: absolute; width: 5px; height: 5px; background: var(--color-sage); border-radius: 100% 0 100% 0; top: 5px; right: -5px; transform: rotate(-15deg); }
-.brand-caption { color: var(--color-muted); font-size: 10px; line-height: 1.7; max-width: 108px; word-break: keep-all; }
+.brand-caption { color: var(--color-muted); font-size: 12px; line-height: 1.7; max-width: 108px; word-break: keep-all; }
 nav { display: flex; height: 100%; gap: 30px; white-space: nowrap; }
-.nav-item { position: relative; font-size: 14px; color: var(--color-muted); }
+.nav-item { position: relative; font-size: 16px; color: var(--color-muted); }
 .nav-item:hover { color: var(--color-forest); }
 .nav-item.active { color: var(--color-forest); font-weight: 700; }
 .nav-item.active:after { content: ''; position: absolute; height: 3px; background: var(--color-peach); bottom: 0; left: 0; right: 0; border-radius: 3px 3px 0 0; }

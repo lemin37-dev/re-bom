@@ -137,6 +137,9 @@ def where(query: AnimalQuery, today: date) -> tuple[str, list[Any]]:
         cond.append("n.status_group = 'PROTECTING'")
     elif query.state == "ended":
         cond.append("n.status_group = 'CLOSED'")
+    elif query.state == "available":  # 보호중 + 공고 기간 끝남(종료일 없음도 가능). 프론트 isAvailable 과 같은 뜻
+        cond.append("n.status_group = 'PROTECTING' AND (n.notice_end_date IS NULL OR n.notice_end_date < %s)")
+        args.append(today)
     if query.sex:
         cond.append("n.sex_code = %s")
         args.append(query.sex)

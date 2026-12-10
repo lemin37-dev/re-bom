@@ -69,7 +69,7 @@ export type ApiPage = { total: number; matched?: number | null; main?: number | 
 
 export type AnimalSearchParams = {
   species?: Species
-  state?: 'protect' | 'ended'
+  state?: 'protect' | 'ended' | 'available'
   sex?: 'M' | 'F' | 'Q'
   neuter?: 'Y' | 'N'
   /** 품종 (강아지 62종 이름, 고양이는 공고 품종). 맞지 않는 아이는 빠짐 */
@@ -250,7 +250,7 @@ export function toAnimal(a: ApiAnimal): Animal {
     happenPlace: a.happenPlace,
     noticeStart: a.noticeStart,
     noticeEnd: a.noticeEnd,
-    center: a.shelter.name || '보호센터 미기재',
+    center: a.shelter.name || '보호소 미기재',
     shelter: a.shelter,
     quote: a.specialMark || '',
     intro: a.intro || '',

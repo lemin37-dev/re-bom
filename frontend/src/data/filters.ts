@@ -1,4 +1,4 @@
-import type { FilterKey, Filters, SearchSpecies, SortOption } from '@/types/filters'
+import type { FilterKey, Filters, SearchSpecies } from '@/types/filters'
 
 export const allFilters: Filters = { region: [], breed: '무관', withSimilar: '', size: '무관', gender: '무관', neuter: '무관', color: [] }
 /** 첫 검색 조건. 실제 공고 수가 적은 조건으로 시작하면 결과가 비기 쉬워 모두 '무관'에서 시작합니다. */
@@ -48,8 +48,6 @@ export function filterText(key: Exclude<FilterKey, 'withSimilar'>, filters: Filt
   if (key === 'breed' && filters.breed !== '무관' && filters.withSimilar === 'Y') return `${filters.breed} + 닮은 믹스견`
   return short && key === 'size' ? filters.size.split(' ')[0] : filters[key]
 }
-
-export const sortOptions: SortOption[] = ['최신 공고 순', '공고 종료 임박 순']
 
 /** 문장 입력칸 안내 문구. 탭마다 따로 (웹은 한 줄이라 짧게) */
 export const searchPlaceholders: Record<SearchSpecies, { web: string; app: string }> = {

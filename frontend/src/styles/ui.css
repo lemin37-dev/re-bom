@@ -2,7 +2,7 @@
 .icon-button { padding: 5px; color: var(--color-muted); display: inline-flex; align-items: center; justify-content: center; border-radius: 8px; }
 .icon-button:hover { background: #3f523b0d; }
 .hidden-input { display: none; }
-.source { display: flex; align-items: center; gap: 4px; padding: 4px 8px; border-radius: 20px; font-size: 9px; font-weight: 600; }
+.source { display: flex; align-items: center; gap: 4px; padding: 4px 8px; border-radius: 20px; font-size: 11px; font-weight: 600; }
 .source i,.reason-chip i { width: 4px; height: 4px; background: currentColor; border-radius: 50%; flex-shrink: 0; }
 .green { background: #e3ebdc; color: var(--color-muted); }.peach { background: #fce6d6; color: var(--color-peach-deep); }.sage { background: #edf0e2; color: var(--color-muted); }
 .checkbox { width: 12px; height: 12px; border: 1px solid #9eaa89; border-radius: 3px; display: flex; align-items: center; justify-content: center; }

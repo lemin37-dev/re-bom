@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+from datetime import date
 
 import pytest
 from fastapi.testclient import TestClient
@@ -50,6 +51,16 @@ def test_filter_state(client):
     ended = client.get("/animals", params={"state": "ended"}).json()["total"]
     assert protect == sum(1 for r in SAMPLE if r["processState"] == "보호중")
     assert protect + ended == len(SAMPLE)
+
+
+def test_filter_state_available(client):
+    # 입양 가능 = 보호중이고 공고 종료일이 오늘 전(종료일이 없으면 가능). 프론트 '입양 가능만' 스위치
+    today = date.today().strftime("%Y%m%d")
+    expected = {r["desertionNo"] for r in SAMPLE
+                if r["processState"] == "보호중" and (r.get("noticeEdt") or "") < today}
+    body = client.get("/animals", params={"state": "available", "size": 100}).json()
+    assert body["total"] == len(expected)
+    assert {i["desertionNo"] for i in body["items"]} <= expected
 
 
 def test_filter_region_short_name_matches_full_address(client):

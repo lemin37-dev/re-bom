@@ -35,7 +35,7 @@ export function PetGallery({ animal: a, view, onView }: { animal: Animal; view: 
         <button className="gallery-nav next" onClick={() => goTo(view + 1)} disabled={view === count - 1} aria-label="다음 사진"><Icon name="arrow" size={16} /></button>
       </>}
       {count > 0 && <span className="gallery-count">{view + 1} / {count}</span>}
-      <div className="gallery-caption"><Icon name="image" size={14} />{count ? '보호센터가 올린 공고 사진' : '사진이 없는 공고라 일러스트로 보여 드려요'}</div>
+      <div className="gallery-caption"><Icon name="image" size={14} />{count ? '보호소가 올린 공고 사진' : '사진이 없는 공고라 일러스트로 보여 드려요'}</div>
     </div>
     {count > 1 && <div className="gallery-thumbs photo-thumbs">{a.photos.map((_, i) => <button key={i} className={`gallery-thumb ${view === i ? 'chosen' : ''}`} onClick={() => goTo(i)} aria-label={`사진 ${i + 1} 보기`} aria-pressed={view === i}><AnimalPhoto animal={a} index={i} small /></button>)}</div>}
   </div>
