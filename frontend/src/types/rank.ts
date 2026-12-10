@@ -17,7 +17,7 @@ export type RankTagCheck = {
 }
 export type RankVector = { kind: string; version: string; model: string; distance: number | null; similarity: number | null }
 export type RankDebug = {
-  /** 전체 결과에서 몇 번째 (API 순서, 1부터). '입양 가능 먼저'는 화면에서 다시 줄 세우므로 이 값과 다를 수 있음 */
+  /** 전체 결과에서 몇 번째 (API 순서, 1부터) */
   position: number
   filters: RankFilterHit[]
   tagMatch: TagMatch | null

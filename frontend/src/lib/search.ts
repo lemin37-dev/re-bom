@@ -1,7 +1,7 @@
 import type { AnimalSearchParams } from '@/lib/api'
 import type { Animal } from '@/types/animal'
 import { filterKeys, filtersFor } from '@/data/filters'
-import type { Filters, SearchSpecies, SortOption } from '@/types/filters'
+import type { Filters, SearchSpecies } from '@/types/filters'
 import type { QueryRewrite, RewriteConditions } from '@/types/rewrite'
 import { TAG_MATCH_ORDER } from '@/types/tags'
 
@@ -28,17 +28,6 @@ export function filtersToParams(species: SearchSpecies, filters: Filters, photo 
   else if (filters.size.startsWith('중형')) { p.weightMin = 10; p.weightLt = 25 }
   else if (filters.size.startsWith('대형')) p.weightMin = 25
   return p
-}
-
-export function sortToParam(sort: SortOption): AnimalSearchParams['sort'] {
-  return sort === '공고 종료 임박 순' ? 'notice_end' : 'latest'
-}
-
-/** '입양 가능 먼저'를 켰을 때 이미 불러온 목록 안에서 입양 가능한 아이를 앞으로 (순서는 유지).
- * 태그로 검색했으면 태그 단계(모두 맞음 → 일부 → 정보 없음 → 다름) 안에서만 올립니다. */
-export function availableFirstOrder(list: Animal[], isAvailable: (a: Animal) => boolean) {
-  const rank = (a: Animal) => (a.tagMatch ? TAG_MATCH_ORDER.indexOf(a.tagMatch) : 0)
-  return [...list].sort((a, b) => rank(a) - rank(b) || Number(isAvailable(b)) - Number(isAvailable(a)))
 }
 
 const SIZE_OPTION = { small: '소형 10kg 미만', medium: '중형 10~25kg', large: '대형 25kg 이상' } as const
