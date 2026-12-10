@@ -1,37 +1,35 @@
 import { Icon } from '@/components/icons/Icon'
-import { availabilityLabel, daysUntilNoticeEnd, isAvailable, nextDayLabel, shortDate } from '@/lib/animal'
+import { daysUntilNoticeEnd, isAvailable, parseYmd } from '@/lib/animal'
 import type { Animal } from '@/types/animal'
 
-function todayLabel() {
-  const d = new Date()
-  return `${String(d.getMonth() + 1).padStart(2, '0')}.${String(d.getDate()).padStart(2, '0')}`
-}
+const WEEKDAYS = ['일요일', '월요일', '화요일', '수요일', '목요일', '금요일', '토요일']
 
 /**
- * 입양까지 세 단계(12-08, H6 C안): 구조 → 공고 중 → 입양 가능. 날짜 비율로 막대를 그리지 않고 지금 단계만 강조한다.
- * (예전 막대는 점 세 개를 같은 간격에 두고 '오늘'만 날짜 비율로 그려, 구조일과 공고 시작이 같은 날이면 오늘이 공고 시작보다 앞에 보였다.)
- * 보호 중인 공고만.
+ * 언제 만날 수 있나요?(12-10 새 디자인, F-1안): 사진 아래, 사진 폭에 맞춘 작은 카드.
+ * 왼쪽 달력 칸(입양 가능해지는 날) · 가운데 날짜 문장과 안내 · 오른쪽 D-day.
+ * '공고 중'은 이용자 말로 '원래 가족을 찾는 중'이라고 쓴다(배지는 '가족 찾는 중'). 보호가 끝난 공고는 끝났다는 안내만.
  */
 export function AdoptionTimeline({ animal: a }: { animal: Animal }) {
-  if (!a.protectedNow) return null
+  // 보호가 끝난 공고: 상태 배지를 뺐으므로 이 자리에서 끝났다는 것과 사유를 알려 준다
+  if (!a.protectedNow) return <div className="adoption-timeline detail-timeline ended">
+    <div className="timeline-text"><h3>언제 만날 수 있나요?</h3><strong>보호가 끝난 공고예요</strong><p>{a.state || '공고 종료'} · 다른 친구는 아래 '다른 친구들'에서 만나 보세요</p></div>
+  </div>
   const available = isAvailable(a)
   const left = daysUntilNoticeEnd(a)
-  const steps: { key: string; state: 'done' | 'current' | 'next'; title: string; date: string; note?: string }[] = [
-    { key: 'rescue', state: 'done', title: '구조', date: shortDate(a.happenDate ?? a.noticeStart) },
-    available
-      ? { key: 'notice', state: 'done', title: '공고', date: a.noticeStart === a.noticeEnd ? shortDate(a.noticeEnd) : `${shortDate(a.noticeStart)} ~ ${shortDate(a.noticeEnd)}` }
-      : { key: 'notice', state: 'current', title: '공고 중', date: `오늘 ${todayLabel()}`, note: left === 0 ? '오늘이 마지막 날' : left !== null ? `${left}일 남음` : undefined },
-    available
-      ? { key: 'adopt', state: 'current', title: '입양 가능', date: '지금 상담 가능' }
-      : { key: 'adopt', state: 'next', title: '입양 가능', date: `${nextDayLabel(a.noticeEnd)}부터` },
-  ]
+  const end = parseYmd(a.noticeEnd)
+  const openDay = end ? new Date(end.getTime() + 86400000) : null
   return <div className={`adoption-timeline detail-timeline ${available ? 'finished' : ''}`}>
-    <div className="timeline-heading"><h3>언제 만날 수 있나요?<span className="timeline-arrow">→</span><strong>{availabilityLabel(a)}</strong></h3></div>
-    <ol className="timeline-steps">
-      {steps.map(s => <li key={s.key} className={s.state} aria-current={s.state === 'current' ? 'step' : undefined}>
-        <i aria-hidden="true">{s.state === 'done' && <Icon name="check" size={12} />}</i>
-        <b>{s.title}</b><span>{s.date}</span>{s.note && <small>{s.note}</small>}
-      </li>)}
-    </ol>
+    {openDay && <div className="timeline-calendar" aria-hidden="true"><small>{openDay.getMonth() + 1}월</small><b>{openDay.getDate()}</b><em>{WEEKDAYS[openDay.getDay()]}</em></div>}
+    <div className="timeline-text">
+      <h3>언제 만날 수 있나요?{!available && left !== null && <span className="timeline-dday-inline">D-{left + 1}</span>}</h3>
+      {available
+        ? <><strong>지금 입양 상담 가능</strong><p>원래 가족을 찾는 기간이 끝났어요<br />방문 전 보호소에 입양 가능 여부를 확인해 주세요</p></>
+        : <><strong>{openDay ? `${openDay.getMonth() + 1}월 ${openDay.getDate()}일부터 입양 가능` : '공고가 끝난 뒤 입양 가능'}</strong><p>지금은 <b>원래 가족을 찾는 중</b>이에요<br />이 기간에도 전화 상담은 할 수 있어요</p></>}
+    </div>
+    <div className={`timeline-dday ${available ? 'done' : ''}`}>
+      {available
+        ? <><Icon name="check" size={22} /><small>지금 가능</small></>
+        : <><small>입양까지</small><b>{left === null ? '-' : `D-${left + 1}`}</b></>}
+    </div>
   </div>
 }
