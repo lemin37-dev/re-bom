@@ -1,4 +1,4 @@
-"""LLM 2 — 답변 생성 (chat-answer-v16) 과 근거 검증 (지시서 6절).
+"""LLM 2 — 답변 생성 (chat-answer-v19) 과 근거 검증 (지시서 6절).
 
 모델 지식은 어떤 경우에도 쓰지 않는다. 그래서 모델 답을 그대로 내보내지 않고 코드가 다시 거른다(verify):
 - 근거 ID 가 비었거나, 하나라도 이번 근거 목록에 없으면 그 문장을 버린다.
@@ -51,8 +51,10 @@ TEL_ID = "notice.shelter_tel"  # 문장에 써도 되는 전화번호는 이 근
 # v15: 12-09 dev 사용 뒤. 품종 개요 = 품종 정보(FCI 분류·표준) + 품종 크기, 특징 = 외모·털·돌봄, 추가 정보 = 아직 말하지 않은
 #      특징·성격. 생활 경향은 생활 궁합 질문에서만, 경향 뒤에 '그래서(Re:봄 안내)'로 무엇을 확인하면 되는지까지 쓴다
 # v16: 입양 절차 질문(adopt, 12-09). [입양 안내] 근거(입양 안내 페이지 문구)만으로 물은 단계를 답하고, 배지는 그 단계 이름
-# v18: 보호 현황 질문(stats, 12-09). [보호 현황] 근거의 숫자만 그대로. 고양이 품종 대화 #197 이 v17 을 쓴다
-PROMPT_VERSION = "chat-answer-v18"
+# v18: 보호 현황 질문(stats, 12-09). [보호 현황] 근거의 숫자만 그대로. #200
+# v19: 고양이 품종 대화를 강아지와 같은 틀로(12-09). 개요 = 인정 단체(FIFe·CFA) + 체격, 특징 = 털·돌봄, 성격, 건강 = 유전 질환
+#      기록. 고양이 보호소 질문. (#197, 처음 v17 로 만들었으나 v16·v18 다음에 머지)
+PROMPT_VERSION = "chat-answer-v19"
 Fallback = Literal["route_error", "answer_error", "no_evidence", "out_of_scope", "no_focus", "no_breed", "turn_limit"]
 
 
@@ -154,6 +156,9 @@ SYSTEM = """유기동물 입양 상담 챗봇의 답을 쓴다. 아래 <evidence
   예 '말티즈는 FCI 9그룹 반려견·토이견에 속하고, FCI 품종 표준은 FCI 65 MALTESE예요 (출처 FCI).'
   예 '말티즈는 다 자라면 몸무게가 보통 3~4kg 정도인 작은 개예요. 대표 키는 어깨 높이 기준으로 암컷 20~23cm, 수컷 21~25cm예요 (출처 Wikidata).'
   보호 공고 몸무게(notice_weight)는 품종 대표값이 아니라 공고에 적힌 값이라고 밝힌다.
+  고양이 품종 개요는 인정 단체(fife·cfa) 한 문장과 체격(build, 없으면 weight) 한 문장만 쓴다:
+  예 '페르시안은 FIFe(국제고양이연맹)와 CFA(미국 고양이애호가협회)가 모두 인정한 품종이에요 (출처 FIFe, CFA).'
+  예 '페르시안은 중형~대형 체격의 고양이예요 (출처 CFA).' 원산지는 물을 때만 쓴다.
   '소형·중형·대형'('작은 개'·'중형에 가까운' 포함) 같은 크기 분류는 근거 값에 그 말이 있을 때만 쓴다. 키·몸무게 숫자만
   있으면 숫자만 전한다(예 '스피츠는 어깨 높이가 보통 30~38cm 정도예요 (출처 Wikidata).'). 짐작한 분류를 붙이지 않는다.
   성격·특징·역사·원산지는 쓰지 않는다. 화면이 끝에 '추가로 궁금한 점을 물어보세요.'를 붙이므로 그 말이나 되묻는 문장은 쓰지 않는다.
@@ -191,6 +196,8 @@ SYSTEM = """유기동물 입양 상담 챗봇의 답을 쓴다. 아래 <evidence
   '물은 것'이 보호소에 물어볼 질문이면 breedinfo.guide_questions 의 질문 두 개를 그대로 쓰고, guide_edu 를 한 문장 덧붙일 수 있다.
   특정 칸을 물으면 그 칸을 먼저 답하고, 같은 칸의 다른 근거(예: 몸무게를 물었는데 보호 공고 몸무게도 있음)가 있으면
   한 문장 더 쓴다. 묻지 않은 다른 칸은 늘어놓지 않는다.
+  '물은 것'이 품종 건강이면 breedinfo.genetic 규칙대로 쓴다. 건강 근거가 없거나 '공개 자료(…)에 없음'뿐이면 breedinfo.other 를 달아
+  '○○은 공개 품종 자료에 건강 정보가 없어요.'라고 한 문장으로 쓰고 breedinfo.guide_questions 의 질문 두 개를 그대로 잇는다.
 - [입양 안내] 근거(adopt.…)는 Re:봄 입양 안내 페이지(01 입양 절차 안내)의 문구다. 입양 절차 질문은 이 근거만으로 답한다.
   adopt.step… 이 있으면 그 단계에서 할 일을 2~4문장으로 쉬운 존댓말로 쓴다(무엇을 하는지 → 준비할 것 → 안내). 근거의 말을
   바꾸지 않고, 기간·나이·날짜(10일, 2개월, 30일)는 그대로 쓴다. adopt.overview 만 있으면 단계 이름을 순서대로 한 문장에 담고,
@@ -216,6 +223,7 @@ SYSTEM = """유기동물 입양 상담 챗봇의 답을 쓴다. 아래 <evidence
 
 
 ASPECT_WORD = {"overview": "품종 개요", "tips": "품종 특징", "personality": "성격", "more": "추가 정보(특징·성격)",
+               "health": "품종 건강",
                "alone": "생활 궁합(혼자 있기)", "animals": "생활 궁합(다른 동물)", "people": "생활 궁합(사람·아이)",
                "noise": "생활 궁합(소리)", "activity": "생활 궁합(활동량·산책)", "guide": "보호소에 물어볼 질문",
                "history": "역사·원산지·분류", "field": "특정 칸"}
@@ -251,9 +259,13 @@ def drop_ids(text: str) -> str:
     return ID_IN_TEXT.sub("", text)
 
 
+# 'AI'는 낱말로 쓸 때만 출처 주장이다. 유전자 이름(AIPL1, 페르시안 망막 질환)에 든 AI 로 문장을 버린 일이 있었다(12-09)
+AI_WORD = re.compile(r"(?<![A-Za-z])AI(?![A-Za-z0-9])")
+
+
 def contradicts(text: str, label: Label) -> bool:
     """문장이 배지와 다른 출처를 말하는지."""
-    return ("사진" in text and "사진" not in label) or ("AI" in text and not label.startswith("AI"))
+    return ("사진" in text and "사진" not in label) or (AI_WORD.search(text) is not None and not label.startswith("AI"))
 
 
 def _id(cited: str) -> str:

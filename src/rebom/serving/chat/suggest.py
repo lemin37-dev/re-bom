@@ -71,6 +71,7 @@ TOPIC_CARDS: dict[str, tuple[str, str]] = {  # aspect → (카드 글, 보낼 �
     "personality": ("성격은 어때요?", "{name} 성격은 어때요?"),
     "guide": ("보호소에 물어볼 질문", "{name} 입양 전에 보호소에 뭘 물어보면 좋을까요?"),
     "history": ("품종 역사·원산지", "{name} 역사와 원산지 알려 주세요"),
+    "health": ("품종 건강", "{name} 건강은 어때요?"),  # 고양이(OMIA 유전 질환 기록이 있는 품종)
 }
 
 
