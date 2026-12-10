@@ -20,6 +20,7 @@ class Suggestion:
     label: str
     message: str
     needs: Literal["focus", "shown"] | None = None
+    href: str | None = None  # 있으면 화면은 message 를 보내지 않고 이 화면 주소로 간다(입양 안내 페이지 단계, 12-09)
 
 
 REGISTRY: dict[str, Suggestion] = {
@@ -49,6 +50,14 @@ def breed_friends(name: str) -> Suggestion:
     return Suggestion(f"{BREED_PREFIX}{name}", f"{name} 친구들 만나기", f"{name} 친구들 보여 주세요")
 
 
+REGION_PREFIX = "search.region."
+
+
+def region_friends(sido: str, word: str) -> Suggestion:
+    """보호 현황 뒤 '경기 강아지 만나기'(12-09). 누르면 그 시·도로 찾는 말을 보낸다."""
+    return Suggestion(f"{REGION_PREFIX}{sido}", f"{sido} {word} 만나기", f"{sido}에 있는 {word} 보여 주세요")
+
+
 def breed_like(name: str, with_particle: str) -> Suggestion:
     return Suggestion(f"{BREED_LIKE_PREFIX}{name}", f"{with_particle} 비슷한 친구들 보기",
                       f"{with_particle} 비슷한 친구들을 찾아 주세요")
@@ -62,6 +71,7 @@ TOPIC_CARDS: dict[str, tuple[str, str]] = {  # aspect → (카드 글, 보낼 �
     "personality": ("성격은 어때요?", "{name} 성격은 어때요?"),
     "guide": ("보호소에 물어볼 질문", "{name} 입양 전에 보호소에 뭘 물어보면 좋을까요?"),
     "history": ("품종 역사·원산지", "{name} 역사와 원산지 알려 주세요"),
+    "health": ("품종 건강", "{name} 건강은 어때요?"),  # 고양이(OMIA 유전 질환 기록이 있는 품종)
 }
 
 

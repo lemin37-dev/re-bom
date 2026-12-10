@@ -51,7 +51,7 @@ export function ChatDock({ sheet }: { sheet: boolean }) {
   useEffect(() => { openedFocus.current = null }, [pathname])
   const focus = focusOf(pathname)
   const { species, chooseSpecies, applyChat, chatContext } = useSearch()
-  const { openAnimal, backToResults } = useExperience()
+  const { openAnimal, backToResults, navigate } = useExperience()
   const [open, setOpen] = useState(false)
   // 대화는 축종(검색 탭)마다 따로 이어 간다. 탭을 바꾸면 그 축종의 대화가 보인다
   const [sessions, setSessions] = useState<Record<SearchSpecies, ChatSession | null>>({ dog: null, cat: null })
@@ -149,6 +149,11 @@ export function ChatDock({ sheet }: { sheet: boolean }) {
 
   function suggest(turn: number, s: ChatSuggestion) {
     if (session) postChatEvent(session.id, turn, 'suggestion_click', s.id)
+    if (s.href) { // 입양 안내 페이지의 그 단계로 간다. 앱은 시트가 화면을 덮으므로 내린다
+      if (sheet) setOpen(false)
+      navigate(s.href)
+      return
+    }
     send(s.message, s.id)
   }
 
