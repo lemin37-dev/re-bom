@@ -1,9 +1,7 @@
 import type { AnimalSearchParams } from '@/lib/api'
-import type { Animal } from '@/types/animal'
 import { filterKeys, filtersFor } from '@/data/filters'
 import type { Filters, SearchSpecies } from '@/types/filters'
 import type { QueryRewrite, RewriteConditions } from '@/types/rewrite'
-import { TAG_MATCH_ORDER } from '@/types/tags'
 
 /** 사진으로 찾을 때 사진이 대신 보는 조건(생김새). 조건 창에서 고를 수 없고 API 로 보내지 않습니다 (12-01 결정) */
 export const PHOTO_COVERED_FILTERS = ['breed', 'color'] as const

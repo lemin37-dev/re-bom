@@ -12,7 +12,7 @@ const WEEKDAYS = ['일요일', '월요일', '화요일', '수요일', '목요일
 export function AdoptionTimeline({ animal: a }: { animal: Animal }) {
   // 보호가 끝난 공고: 상태 배지를 뺐으므로 이 자리에서 끝났다는 것과 사유를 알려 준다
   if (!a.protectedNow) return <div className="adoption-timeline detail-timeline ended">
-    <div className="timeline-text"><h3>언제 만날 수 있나요?</h3><strong>보호가 끝난 공고예요</strong><p>{a.state || '공고 종료'} · 다른 친구는 아래 '다른 친구들'에서 만나 보세요</p></div>
+    <div className="timeline-text"><h3>언제 만날 수 있나요?</h3><strong>보호가 끝난 공고예요</strong><p>{a.state || '공고 종료'} · 다른 친구는 아래 ‘다른 친구들’에서 만나 보세요</p></div>
   </div>
   const available = isAvailable(a)
   const left = daysUntilNoticeEnd(a)
