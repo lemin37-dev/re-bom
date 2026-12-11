@@ -52,6 +52,9 @@ SERVICE_SILVER_AS_OF = ""
 # Silver·Gold 환경 (12/1 prod 전환, rescue_ingest 의 SILVER_ENV·GOLD_ENV 와 같게). 되돌릴 때는 둘 다 "test"
 SILVER_ENV = "prod"
 GOLD_ENV = "prod"
+# 운영 DB 시크릿을 명시한다. 코드 기본값 rebom/dev/rebom-db 는 개발 DB(rebom_dev)로 바뀐다
+# (docs/eks_migration_task_20261210.md T3a). 모든 파드에 넣어 DB 를 쓰는 task 를 빠뜨리지 않는다
+DB_SECRET_ID = "rebom/prod/rebom-db"
 # rescue_ingest 의 silver_gold_publish 가 성공하면(매일 03:00 실행, 손으로 돌린 실행 포함) 이 DAG 가 돈다(12/1 연결).
 SILVER_PUBLISH_ASSET = Asset(name="rebom_silver_publish", uri="s3://rebom-data-559987919299/silver/rescue/publish")
 # tag_texts 가 성공하면 갱신. after_tagging DAG 가 이것으로 돈다(12/2, 이름·주소는 그 DAG 와 같게)
@@ -72,7 +75,7 @@ def tag_task(task_id: str, name: str, arguments: list[str], **kwargs):
         image_pull_policy="Always",  # develop 태그를 덮어쓰므로 매번 새로 받는다
         arguments=arguments,
         # Silver prod 는 이 값이 "1" 인 파드에서만 열린다(storage.silver.environment_config)
-        env_vars={"REBOM_SILVER_PROD_ENABLED": "1" if SILVER_ENV == "prod" else "0"},
+        env_vars={"REBOM_DB_SECRET_ID": DB_SECRET_ID, "REBOM_SILVER_PROD_ENABLED": "1" if SILVER_ENV == "prod" else "0"},
         env_from=[k8s.V1EnvFromSource(secret_ref=k8s.V1SecretEnvSource(name="rebom-tag-jev-prod"))],
         node_selector={"rebom/pool": "main"},
         container_resources=k8s.V1ResourceRequirements(
