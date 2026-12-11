@@ -386,11 +386,11 @@
     "value": "aborted"
    },
    {
-    "note": "구간 total 과 받은 건수가 다름 · 자동: 다음 실행이 다시 받음",
+    "note": "구간 total 과 받은 건수가 다름. 정보(evidence.info, 021 부터 경고 아님) · 사람이 볼 것은 reprocess_hold",
     "value": "count_mismatch"
    },
    {
-    "note": "형식이 틀려 버린 항목 · 사람 확인 (원문 구간 보기)",
+    "note": "형식이 틀려 버린 항목(API null 레코드 등). 정보(evidence.info) · 원문 구간에서 확인 가능",
     "value": "dropped_row"
    },
    {
@@ -464,6 +464,10 @@
    {
     "note": "(009) manifest 구간의 날짜·건수 형식이 틀림(invalid_date·invalid_date_range·invalid_count) · 사람 확인(수집 코드)",
     "value": "invalid_partition"
+   },
+   {
+    "note": "(021) 구간이 불완전한데 번호 조회로도 종료를 확인하지 못해 보호중으로 둔 공고(Silver 이벤트 reprocess_ids, 공고마다 한 줄) · 사람 확인(며칠째 남으면 원인 조사)",
+    "value": "reprocess_hold"
    }
   ],
   "ops_run_status": [
@@ -947,9 +951,13 @@
   {
    "filename": "020_chat_stats_intent.sql",
    "sha256": "3dfa5036cb84f8966f1f88de86028cfcb909e096ef86898806de7b9e450c0d6a"
+  },
+  {
+   "filename": "021_ops_reprocess_hold.sql",
+   "sha256": "85779cbc2ac3ef68da5da7edada17b8d84d2539d7ed6b1f03e9928cf8ab53ef1"
   }
  ],
- "rds_version": "v0.13",
+ "rds_version": "v0.14",
  "refs": [
   {
    "color": "#7A3FC2",

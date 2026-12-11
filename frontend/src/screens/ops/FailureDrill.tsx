@@ -70,9 +70,9 @@ export function FailureDrill(p: Props) {
                     <span className="ops-pick-top"><code>{r.reasonCode}</code><strong>{fmtNum(n)}건</strong></span>
                     <span className="ops-small">{p.reasonNotes[r.reasonCode]?.label ?? stageLabel(r.stage)}</span>
                     {p.reasonNotes[r.reasonCode]?.action && <span className="ops-small ops-muted">조치: {p.reasonNotes[r.reasonCode]?.action}</span>}
-                    {(r.knownException > 0 || r.recovered > 0) && (
+                    {(r.info > 0 || r.recovered > 0) && (
                       <span className="ops-small ops-muted">
-                        {r.knownException > 0 && `알려진 예외 ${r.knownException}건 `}{r.recovered > 0 && `재시도 성공 ${r.recovered}건`} (빼고 셈)
+                        {r.info > 0 && `정보 ${r.info}건 `}{r.recovered > 0 && `재시도 성공 ${r.recovered}건`} (빼고 셈)
                       </span>
                     )}
                   </button>
@@ -97,8 +97,9 @@ export function FailureDrill(p: Props) {
                         <code>{f.subjectKey}</code>
                         <span className="ops-row-gap">
                           {f.blocking && <span className="ops-tag ops-tag-bad">차단</span>}
-                          {f.knownException && <span className="ops-tag">알려진 예외</span>}
+                          {f.info && <span className="ops-tag">정보</span>}
                           {f.recovered && <span className="ops-tag">재시도 성공</span>}
+                          {f.heldDays != null && <span className="ops-tag ops-tag-bad">보류 {f.heldDays}일째</span>}
                         </span>
                       </span>
                       {f.message && <span className="ops-small">{f.message}</span>}

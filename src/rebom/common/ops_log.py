@@ -23,7 +23,7 @@ ENVS = ("test", "prod")
 STAGE = re.compile(r"^(bronze|photo|silver_notice|silver_photo|silver_publish|gold_[a-z_]+|rds_[a-z_]+)$")
 STATUSES = ("ok", "warn", "failed", "skipped")
 SUBJECT_TYPES = ("animal", "photo_slot", "partition", "route", "run")
-# 008·009 의 CHECK 와 같은 순서·같은 값 (tests/test_ops_log.py 가 마이그레이션·DBML 과 비교)
+# 008·009·021 의 CHECK 와 같은 순서·같은 값 (tests/test_ops_log.py 가 마이그레이션·DBML 과 비교)
 REASON_CODES = (
     "aborted", "count_mismatch", "dropped_row", "not_found", "replaced_not_found", "gave_up",
     "download_failed", "raw_content_conflict", "silver_transform_conflict",
@@ -31,6 +31,8 @@ REASON_CODES = (
     "config_hash_mismatch", "no_active_version", "fk_skipped", "sync_error",
     # 009: 수집 API 오류 종류와 형식이 틀린 구간
     "api_result_error", "api_timeout", "api_http_error", "invalid_partition",
+    # 021: 구간 불완전 + 번호 조회 실패로 종료를 확정하지 못한 보류 공고
+    "reprocess_hold",
 )
 LAYERS = ("silver", "gold")
 SENSITIVE_KEYS = frozenset({"careOwnerNm", "callName", "callTel", "care_owner_name", "owner_name", "owner_tel"})

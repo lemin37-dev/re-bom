@@ -13,6 +13,14 @@ SUMMARY_COLS = ("bronze_run_id, publish_id, gold_run_id, stage, status, started_
                 "output_count, failed_count, stats, code_version, created_at")
 FAILURE_COLS = ("id, bronze_run_id, publish_id, stage, subject_type, subject_key, reason_code, message, attempts, "
                 "evidence, evidence_ref, blocking, observed_at")
+# 보류 공고(reprocess_hold)가 이 실행까지 며칠째인지: 같은 공고의 보류 줄이 남은 실행 날짜(run_id 앞 8자리)를 읽을 때 센다.
+# 저장하지 않으므로 옛 줄을 고칠 일이 없다. 중간에 풀렸다가 다시 보류되면 그 날들도 합쳐 센다(보류가 드물어 단순하게).
+HELD_COLS = ("CASE WHEN f.reason_code = 'reprocess_hold' THEN (SELECT count(DISTINCT left(o.bronze_run_id, 8)) "
+             "FROM ops_failure o WHERE o.env = f.env AND o.reason_code = 'reprocess_hold' "
+             "AND o.subject_key = f.subject_key AND o.bronze_run_id <= f.bronze_run_id) END AS held_days, "
+             "CASE WHEN f.reason_code = 'reprocess_hold' THEN (SELECT min(left(o.bronze_run_id, 8)) "
+             "FROM ops_failure o WHERE o.env = f.env AND o.reason_code = 'reprocess_hold' "
+             "AND o.subject_key = f.subject_key) END AS held_since")
 
 CHAT_COLS = ("session_id, turn_no, created_at, user_text, suggestion_id, focus_desertion_no, tab, intent, conditions, "
              "rest_text, shown_desertion_nos, dropped_sentences, fallback_reason, llm, latency_ms")
@@ -77,7 +85,7 @@ class OpsStore:
         return self.rows(
             "SELECT bronze_run_id, stage, reason_code, count(*) AS count, "
             "count(*) FILTER (WHERE blocking) AS blocking, "
-            "count(*) FILTER (WHERE evidence->>'known_exception' = 'true') AS known_exception, "
+            "count(*) FILTER (WHERE evidence->>'info' = 'true') AS info, "
             "count(*) FILTER (WHERE evidence->>'recovered' = 'true') AS recovered "
             "FROM ops_failure WHERE env = %s AND bronze_run_id LIKE %s "
             "GROUP BY bronze_run_id, stage, reason_code", (env, f"{prefix}T%"))
@@ -86,7 +94,7 @@ class OpsStore:
         return self.rows(
             "SELECT stage, reason_code, count(*) AS count, "
             "count(*) FILTER (WHERE blocking) AS blocking, "
-            "count(*) FILTER (WHERE evidence->>'known_exception' = 'true') AS known_exception, "
+            "count(*) FILTER (WHERE evidence->>'info' = 'true') AS info, "
             "count(*) FILTER (WHERE evidence->>'recovered' = 'true') AS recovered "
             "FROM ops_failure WHERE env = %s AND bronze_run_id = %s "
             "GROUP BY stage, reason_code ORDER BY stage, count(*) DESC", (env, run_id))
@@ -104,7 +112,7 @@ class OpsStore:
             where.append("blocking")
         cond = " AND ".join(where)
         total = self.rows(f"SELECT count(*) AS n FROM ops_failure WHERE {cond}", args)[0]["n"]
-        rows = self.rows(f"SELECT {FAILURE_COLS} FROM ops_failure WHERE {cond} "
+        rows = self.rows(f"SELECT {FAILURE_COLS}, {HELD_COLS} FROM ops_failure f WHERE {cond} "
                          "ORDER BY blocking DESC, stage, reason_code, subject_key LIMIT %s OFFSET %s",
                          [*args, limit, offset])
         return int(total), rows

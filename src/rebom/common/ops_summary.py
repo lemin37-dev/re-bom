@@ -54,30 +54,13 @@ def run_dt(run_id: str) -> str:
 
 # ───────── 단계별로 줄 만들기 (S3·Iceberg 없이 시험할 수 있는 순수 함수) ─────────
 
-# totalCount 가 실제보다 1건 큰 날 (API 가 null 레코드를 세어서. 받은 쪽은 dropped_count 로 셈). 이 날만으로 어긋난
-# count_mismatch 는 "알려진 예외"로 남기고 단계 상태를 warn 으로 만들지 않는다. 날짜를 더하면 근거를 같이 적는다.
-KNOWN_COUNT_EXCEPTIONS = {
-    "2023-02-11": "API null 레코드 때문에 totalCount 가 1건 큼",
-    "2024-05-09": "API null 레코드 때문에 totalCount 가 1건 큼",
-    "2025-09-09": "API null 레코드 때문에 totalCount 가 1건 큼",
-}
+# count_mismatch(받은 건수 ≠ totalCount)·dropped_row 는 정보로만 남긴다(evidence.info = true, 단계 상태를 warn 으로
+# 만들지 않음). API 가 null 레코드를 세는 날처럼 매일 생겨 사람이 볼 일이 아니고, 사람이 볼 것은 그 때문에 종료를
+# 확정하지 못한 보류 공고(reprocess_hold)다. 고정 날짜 예외 목록은 날짜가 바뀌어(11/27 확인) 두지 않는다.
+INFO_REASONS = frozenset({"count_mismatch", "dropped_row"})
 API_ERROR_REASONS = {"timeout": "api_timeout", "http_error": "api_http_error", "result_code": "api_result_error"}
 PARTITION_REASONS = {"api_result_error": "api_result_error", "invalid_date": "invalid_partition",
                      "invalid_date_range": "invalid_partition", "invalid_count": "invalid_partition"}
-
-
-def known_exception(part: Mapping[str, Any]) -> str | None:
-    """count_mismatch 구간의 차이가 구간 안 알려진 예외 날짜 수와 정확히 같으면 그 설명."""
-    if part.get("reason") != "count_mismatch":
-        return None
-    days = [d for d in KNOWN_COUNT_EXCEPTIONS if str(part.get("start_date")) <= d <= str(part.get("end_date"))]
-    try:
-        diff = int(part.get("total_count")) - int(part.get("received_count"))
-    except (TypeError, ValueError):
-        return None
-    if days and diff == len(days):
-        return f"알려진 예외({', '.join(days)}): {KNOWN_COUNT_EXCEPTIONS[days[0]]}"
-    return None
 
 
 def _part_key(p: Mapping[str, Any]) -> str:
@@ -89,14 +72,14 @@ def bronze_rows(env: str, manifest: Mapping[str, Any], *, manifest_key: str | No
     """수집 manifest → bronze 단계 줄과 실패 줄.
 
     실패 줄: 불완전 구간(원인별), 재시도한 API 오류(종류별, 받아냈으면 evidence.recovered), 중단, 버린 항목.
-    알려진 예외 구간과 재시도해서 받아낸 API 오류는 목록에는 남기되 단계 상태를 warn 으로 만들지 않는다.
+    정보(count_mismatch·dropped_row)와 재시도해서 받아낸 API 오류는 목록에는 남기되 단계 상태를 warn 으로 만들지 않는다.
     state: 수집 상태 파일(state/rescue_state.json). 마지막 성공 실행을 stats 에 남긴다.
     """
     run_id = manifest["run_id"]
     at = manifest.get("fetched_at") or ops_log.now()
     parts = manifest.get("partitions") or []
     files = manifest.get("files") or []
-    failures, serious, known = [], 0, 0
+    failures, serious, infos = [], 0, 0
 
     def add(row, counts=True):
         nonlocal serious
@@ -110,14 +93,12 @@ def bronze_rows(env: str, manifest: Mapping[str, Any], *, manifest_key: str | No
         if not p.get("complete", True):
             raw = p.get("reason")
             reason = raw if raw in ops_log.REASON_CODES else PARTITION_REASONS.get(raw, "count_mismatch")
-            note = known_exception(p)
-            known += int(bool(note))
-            message = f"total {p.get('total_count')} / received {p.get('received_count')}"
+            info = reason in INFO_REASONS
+            infos += int(info)
             add(ops_log.failure_row(
                 env, run_id, "bronze", "partition", key, reason, observed_at=at,
-                message=f"{note} · {message}" if note else message,
-                evidence={**evidence, "known_exception": bool(note), **({"known_reason": note} if note else {})},
-                evidence_ref=manifest_key), counts=not note)
+                message=f"total {p.get('total_count')} / received {p.get('received_count')}",
+                evidence={**evidence, "info": info}, evidence_ref=manifest_key), counts=not info)
         for kind, n in (p.get("api_errors") or {}).items():
             codes = n if isinstance(n, Mapping) else None
             total = sum(int(v) for v in codes.values()) if codes else int(n)
@@ -137,13 +118,11 @@ def bronze_rows(env: str, manifest: Mapping[str, Any], *, manifest_key: str | No
             message="; ".join(manifest.get("warnings") or [])[:300], evidence_ref=manifest_key))
     dropped = int(manifest.get("dropped_count") or 0)
     if dropped:
-        # null 레코드(알려진 예외 날)도 여기에 세인다. 알려진 예외 구간 수만큼이면 warn 으로 보지 않는다
+        # null 레코드처럼 API 가 준 빈 항목. 정보로만 남긴다
         add(ops_log.failure_row(
             env, run_id, "bronze", "run", run_id, "dropped_row", observed_at=at,
-            message=f"버린 항목 {dropped}건" + (f" (알려진 예외 구간 {known}개 포함)" if known else ""),
-            evidence={"dropped_count": dropped, "known_exception_partitions": known,
-                      "known_exception": dropped <= known}, evidence_ref=manifest_key),
-            counts=dropped > known)
+            message=f"버린 항목 {dropped}건", evidence={"dropped_count": dropped, "info": True},
+            evidence_ref=manifest_key), counts=False)
     status = "failed" if aborted else ("warn" if serious else "ok")
     last = (state or {}).get("last_run_id")
     stage = ops_log.stage_row(
@@ -155,7 +134,7 @@ def bronze_rows(env: str, manifest: Mapping[str, Any], *, manifest_key: str | No
                "duplicate_count": manifest.get("duplicate_count"), "dropped_count": dropped,
                "files": {f.get("kind"): f.get("record_count") for f in files},
                "incomplete_partitions": sum(1 for p in parts if not p.get("complete", True)),
-               "known_exception_partitions": known, "api_errors": manifest.get("api_errors") or {},
+               "info_partitions": infos, "api_errors": manifest.get("api_errors") or {},
                "last_success_run_id": last, "last_success_at": run_started_at(last),
                "last_enupd": (state or {}).get("last_enupd")},
         code_version=manifest.get("code_version"))
@@ -236,6 +215,21 @@ def silver_photo_rows(env: str, run_id: str, journal: Mapping[str, Any], *, jour
         stats={"photo_run_id": journal.get("run_id"), "journal_key": journal_key,
                **{k: journal.get(k) for k in ("manifest_status", "processing_status", "needs_review",
                                               "current_snapshot_id")}})
+
+
+
+EVENTS_PREFIX = "silver/rescue/events"
+
+
+def reprocess_rows(env: str, run_id: str, events: Mapping[str, Any], *, events_key: str | None = None):
+    """Silver 이벤트 manifest 의 보류 공고(reprocess_ids) → silver_notice 실패 줄(공고마다 한 줄, reprocess_hold).
+    보류 = 구간이 불완전(count_mismatch)한데 번호 조회로도 종료를 확인하지 못해 보호중으로 둔 공고. 사람이 볼 대상이다."""
+    at = events.get("generated_at") or ops_log.now()
+    return [ops_log.failure_row(
+        env, run_id, "silver_notice", "animal", str(no), "reprocess_hold", observed_at=at,
+        message="구간 불완전 + 번호 조회 실패 → 보호중 유지, 다음 실행에서 다시 확인",
+        evidence={"source": "silver_events"}, evidence_ref=events_key)
+        for no in events.get("reprocess_ids") or []]
 
 
 def publish_rows(env: str, run_id: str, record: Mapping[str, Any]):
@@ -427,6 +421,15 @@ def collect_s3(s3, bucket: str, env: str, run_id: str, publish_prefix: str = PUB
         failures += fl
     else:
         stages.append(_skipped(env, run_id, "silver_notice", "Silver 건수 기록 없음"))
+    ekey = f"{EVENTS_PREFIX}/dt={run_dt(run_id)}/run_id={run_id}/manifest.json"
+    events = _get_json(s3, bucket, ekey)
+    holds = reprocess_rows(env, run_id, events, events_key=ekey) if events else []
+    if holds:
+        failures += holds
+        st = next(x for x in stages if x["stage"] == "silver_notice")
+        st["failed_count"] = int(st.get("failed_count") or 0) + len(holds)
+        if st["status"] in ("ok", "skipped"):
+            st["status"] = "warn"
     record = _get_json(s3, bucket, f"{publish_prefix.rstrip('/')}/silver_{run_id}.json")
     ready = bool(record and record.get("status") == "READY")
     jkey = (record or {}).get("photo_journal_key") if ready else None
