@@ -2,3 +2,6 @@ apiVersion: v1
 kind: Namespace
 metadata:
   name: rebom-web
+  labels:
+    # hostNetwork·hostPort 파드를 막는다 (docs/eks_migration_task_20261210.md 2절 6번). k3s 에도 같이 붙는다
+    pod-security.kubernetes.io/enforce: baseline

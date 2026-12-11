@@ -21,8 +21,11 @@ CloudFront 는 전환 단계(T4)에서 origin 을 k3s EC2 → 내부 NLB 로 바
 | 파드 AWS 권한 | EKS Pod Identity (파드별 역할) | 노드 역할을 모든 파드가 같이 쓰지 않게 한다 |
 | 클러스터 이름·버전 | `rebom-eks`, `Stage = prod`, Kubernetes 1.36 (표준 지원 2027-08-02 까지) | 6절 답 |
 | kubectl 권한 | `rebom-admin` 클러스터 관리자, `rebom-developer` 클러스터 전체 쓰기(Edit, RBAC·네임스페이스·CRD 제외) | 6절 답 |
-| Airflow DAG 실행 위치 | **k3s 가 우선**. k3s 서버가 꺼져 있을 때만 EKS 에서 돈다(대기 방식) | 6절 답. 같은 S3·RDS 에 두 번 쓰지 않게 |
-| RDS 전원 | 24시간 켜 둔다(운영 서비스 시간) | 6절 답 |
+| Airflow DAG 실행 위치 | **운영 DAG 는 EKS 가 늘 돌린다**(`main`, prod 데이터). k3s 는 `develop` DAG 를 개발 데이터(Silver·Gold `test`, DB `rebom_dev`)로 돌린다. 메타 DB 도 따로 | 2026-12-11 변경(6절 4·6번). 처음 정한 'k3s 우선·EKS 대기'는 개발과 운영 데이터가 같아 분리가 안 돼 버림 |
+| 개발·운영 데이터 | 같은 RDS 인스턴스에 데이터베이스를 나눈다: 운영 `rebom`, 개발 `rebom_dev`. Bronze 는 하나(개발은 prod Bronze 를 읽기만), Silver·Gold 는 `prod`/`test` 환경 | 2026-12-11 결정. RDS 인스턴스를 더 만들지 않는다(비용) |
+| 시크릿 이름 | `rebom/<stage>/...` 로 맞춘다. 운영 DB `rebom/prod/rebom-db`, 개발 DB `rebom/dev/rebom-db`. 코드 기본값은 **dev** (설정을 빠뜨리면 운영이 아니라 개발에 붙게) | 2026-12-11 결정. 지금 `rebom/dev/rebom-db` 가 실제로는 운영 DB 를 가리킴 |
+| RDS 전원 | 24시간 켜 둔다(운영 서비스 시간) | 6절 답. 개발 DB 도 같은 인스턴스라 같이 켜져 있다 |
+| 운영 배포 브랜치 | **EKS(운영)는 `main` 을 받는다.** k3s(개발)는 지금처럼 `develop`. `main` 에 머지되면 `:main`·`sha-` 이미지를 빌드하고 `deploy/prod` 에 태그를 기록한다. EKS Argo CD 는 values 를 `main`, 웹 매니페스트를 `deploy/prod` 에서 읽는다 | 2026-12-11 결정. 운영 반영은 `develop` → `main` PR(merge commit)로만 |
 | 관리 화면 | 공개하지 않음. `kubectl port-forward svc/traefik 8080:80` 후 `*.localhost:8080` | k3s 의 SSM 터널 방식과 주소가 같다. ALB·CloudFront 로 열지 않는다 |
 
 예상 고정비(월): EKS 제어 영역 약 $73 + 내부 NLB 약 $18 + 공인 IP 2개 약 $7 ≈ **$100 + 노드 요금**.
@@ -36,6 +39,8 @@ CloudFront 는 전환 단계(T4)에서 origin 을 k3s EC2 → 내부 NLB 로 바
   - AWS Load Balancer Controller **v3.6.3** (2026-11-13) — IAM 정책도 이 태그의 `docs/install/iam_policy.json`
   - Traefik 차트 **v42.4.1** (2026-11-17)
 - k3s 와 EKS 가 같은 매니페스트(`infra/k8s/*`)를 쓴다. 환경 차이는 values·kustomize overlay 로만 나눈다.
+- 브랜치: k3s 는 `develop`·`deploy/dev`·`:develop` 이미지, EKS 는 `main`·`deploy/prod`·`:main` 이미지. 둘을 섞지 않는다. `deploy/prod` 도 `deploy/dev` 처럼 CI 만 쓴다.
+- `main` 은 2026-12-11 기준 `develop` 보다 커밋 323개 뒤다(마지막 반영 #99). EKS 에 앱을 처음 올리기 전에 `develop` → `main` PR 을 한 번 머지해야 values·overlay 파일이 `main` 에 생긴다.
 
 ## 2. 보안 조건 (A안: public 노드)
 
@@ -72,16 +77,53 @@ CloudFront 는 전환 단계(T4)에서 origin 을 k3s EC2 → 내부 NLB 로 바
 ### T2 `infra/common-eks-ingress` — Argo CD·LB Controller·Traefik
 
 - Argo CD 를 EKS 에 설치하는 values overlay (k3s 전용 `nodeSelector` 제거, Ingress 는 그대로 `traefik`).
-- EKS 용 Argo CD 앱 묶음(`infra/k8s/argocd/apps-eks/`): `aws-load-balancer-controller`(차트 3.6.3, `region`·`vpcId`·`clusterName` 직접), `traefik`(차트 42.4.1, Service: internal NLB·ip 타깃·NodePort 없음), `rebom-web`.
+- EKS 용 Argo CD 앱 묶음(`infra/k8s/argocd/apps-eks/`): `aws-load-balancer-controller`(차트 3.6.3, `region`·`vpcId`·`clusterName` 직접), `traefik`(차트 42.4.1, Service: internal NLB·ip 타깃·NodePort 없음), `rebom-web`. values 는 `main` 에서 읽는다.
+- `rebom-web` 은 `deploy/prod` 의 `infra/k8s/web-eks` (k3s 전용 `nodeSelector` 를 빼고, API 에 운영 DB 시크릿 `rebom/prod/rebom-db`·`REBOM_OPS_ENV=prod` 를 명시한 overlay). 파드 권한(T3)이 생긴 뒤에 등록한다.
+- 이미지 빌드(`build-images.yml`): `main` push 도 받아 `:main`·`sha-` 태그로 올리고 `deploy/prod` 에 기록. `infra/terraform/registry` 의 OIDC 허용 브랜치에 `refs/heads/main` 추가.
 - 앱 네임스페이스 PSA `baseline` 라벨 (k3s 에도 같이 붙어도 무해).
 - 관리 화면 접속 스크립트: `scripts/infra/eks-tunnel.ps1`·`.sh` (`aws eks update-kubeconfig` + `kubectl port-forward`).
+
+### T3a `infra/common-data-env-split` — 개발·운영 데이터 분리 (2026-12-11 추가, T3 전에)
+
+같은 RDS 인스턴스(db.t4g.micro) 안에서 데이터베이스로 나눈다. 인스턴스 비용은 그대로, 시크릿 하나(월 약 $0.40) 추가.
+
+| 순서 | 할 일 | 누가 |
+|---|---|---|
+| 1 | `rebom/prod/rebom-db` 시크릿을 만든다. 값은 지금 `rebom/dev/rebom-db` 와 같다(운영 DB `rebom`) | 사람 (`aws secretsmanager create-secret`) |
+| 2 | 코드·DAG·매니페스트가 DB 시크릿을 `REBOM_DB_SECRET_ID` 로 받게 한다. 운영 DAG·EKS `rebom-web` 은 `rebom/prod/rebom-db` 를 명시. 기본값은 `rebom/dev/rebom-db` 그대로 | AI (PR) |
+| 3 | 같은 인스턴스에 DB `rebom_dev` 를 만들고 `CREATE EXTENSION vector`. `python -m rebom.common.migrate apply --by <이름>` 으로 001~ 적용 | 사람 (AI 는 `status`·`--dry-run` 까지) |
+| 4 | `rebom/dev/rebom-db` 의 `dbname` 을 `rebom_dev` 로 바꾼다. 이때부터 k3s 웹·개발 DAG 는 개발 DB 에 붙는다 | 사람. **2번 배포가 끝난 뒤에만** (먼저 바꾸면 운영 DAG 가 빈 개발 DB 에 쓴다) |
+| 5 | 개발 데이터는 **매일 만들지 않고, 개발할 때 운영 데이터를 복사해 와서** 쓴다(2026-12-11). k3s 개발 DAG 는 정해진 시간에 돌지 않는다(손으로 실행). DAG 파일은 k3s·EKS 가 같이 쓰므로 `schedule` 도 코드에 박지 않고 환경(Airflow Variable 또는 환경 변수)으로 정한다: EKS 는 지금 시간표, k3s 는 없음. `SILVER_ENV`·`GOLD_ENV` 는 코드에 박지 않고 Airflow Variable 로(k3s `test`, EKS `prod`). 개발은 수집(`rescue_incremental`)을 하지 않는다. 복사는 아래 '개발 데이터 복사' | AI (PR) |
+| 6 | 시크릿 권한 분리: k3s 노드 역할(`compute/iam.tf` `ReadAppSecrets`)을 `rebom/*` → `rebom/dev/*` + 공용 키만. 운영 키(`rebom/*/prod/*`)는 EKS 파드 역할(T3)만 | AI (PR) + 사람 apply |
+| 7 | 다른 시크릿도 `rebom/<stage>/...` 로 맞춘다(예: `rebom/embed/prod/gemini_api_key` → `rebom/prod/embed/gemini_api_key`). 목록과 옮길 순서는 이 작업 PR 에 표로 | AI (목록·코드) + 사람 (시크릿 생성·삭제) |
+
+- 개발 웹(k3s)은 `rebom_dev` 를 보므로, 처음 전체 복사 전까지 검색 결과가 비어 있다.
+- 비용: 개발이 운영과 같이 태깅·임베딩을 매일 돌리면 그 비용이 거의 두 배가 된다(사진 태깅 장당 약 $0.0033, 글 태깅 전체 14,909건 $2.45, 사진 임베딩 장당 $0.000116). 그래서 개발은 모델을 다시 부르지 않고 운영 결과를 복사해 쓴다.
+
+#### 개발 데이터 복사 (prod → test·`rebom_dev`, 손으로 실행)
+
+목적: 바뀐 코드를 **운영과 같은 데이터**로 시험한다. 개발을 시작할 때 한 번 복사하고, 그 위에서 바뀐 단계만 다시 돌린다.
+
+| 방식 | 언제 | 내용 |
+|---|---|---|
+| 전체 복사 (먼저 만든다) | 개발을 시작할 때, 운영과 똑같이 맞출 때 | Silver prod → test, Gold prod → test, RDS `rebom` → `rebom_dev`. test 를 운영의 한 시점으로 **덮어쓴다**(새 키만 더하지 않음). 모델 호출 없음 |
+| 부분 복사 (필요해지면) | 전체 복사가 느리거나 일부만 필요할 때 | 표·기간·건수(예: 최근 N일, 공고 N건)를 골라 복사 |
+
+- 비용(2026-12-11 실측 운영 Gold 1.1GB, 파일 9,061개): S3 요청 한 번에 1센트 미만, 같은 리전이라 전송 무료, test 저장 월 약 $0.03. 모델을 한 번 다시 돌리는 것(사진 1,000장 태깅 약 $3.3)보다 훨씬 싸다.
+- 메모리: 표 전체를 한 번에 읽지 않는다. 파일·묶음 단위로 읽고 쓴다(`gold_promote` 는 표 전체를 메모리에 올리므로 그대로 쓰지 않는다). 파드 메모리 한도 안에서 돌아야 한다.
+- 표 고르기: 기본은 개발에 필요한 표(태그, 벡터, 레지스트리, 보호소, 실행 입력). 요청·추론 로그처럼 큰 기록 표는 옵션으로만.
+- 정리: 덮어쓰기·되풀이로 test 표에 스냅샷·작은 파일이 쌓이므로 복사 뒤 오래된 스냅샷을 정리(expire)한다.
+- 바뀐 단계를 시험할 때만 그 단계를 test 에서 직접 돌린다(태깅·임베딩은 `--limit`, 예: 사진 50장 약 $0.17).
+- 운영 쪽은 읽기만 한다. 복사 명령은 방향을 prod → test 로 고정하고, 대상이 prod 이면 멈춘다.
+- `active_version` 은 DB 마다 따로다. 개발 DB 의 활성 버전 전환도 `python -m rebom.serving.sync activate` 로 사람이 한다(AGENTS.md 6번).
+- 같은 인스턴스라 개발 쪽 무거운 작업이 운영 응답을 느리게 할 수 있다. 개발 DAG 는 운영 DAG 시간(03:00~)을 피한다.
 
 ### T3 `infra/common-eks-pod-roles` — 파드별 권한 + Airflow
 
 - Pod Identity 역할: 수집(ingest), 저장(storage), 태깅(tag-img, tag-jev), 검색 API, Airflow(S3 로그). 지금 k3s 노드 역할 권한(`compute/iam.tf`)을 쪼갠다.
-- Airflow values overlay (EKS): `nodeSelector` 를 온디맨드 노드로. 메타 DB 는 **k3s 와 같은 DB** 를 쓴다(DAG 실행 기록·중복 방지를 한 곳에서). DAG 는 k3s 와 같은 브랜치·같은 차트 버전.
-- **대기 방식**: EKS 의 scheduler·dag-processor·triggerer 는 평소 replicas 0. k3s 서버가 꺼질 때만 1 로 올리고, 켜지기 전에 0 으로 내린다(T5 스케줄러가 바꿈). 한 메타 DB 에 두 스케줄러가 같이 돌면 태스크가 어느 쪽에서 돌지 정할 수 없다. Argo CD 가 replicas 를 되돌리지 않게 `ignoreDifferences` 를 건다.
-- EKS 쪽 api-server(화면)는 늘 떠 있어도 된다(실행은 하지 않음).
+- Airflow values overlay (EKS): `nodeSelector` 를 온디맨드 노드로. git-sync·이미지는 `main`. 차트 버전은 k3s 와 같다.
+- 메타 DB 는 **k3s 와 따로** 둔다: 같은 인스턴스에 DB `airflow_prod`, 시크릿 `rebom/prod/airflow-db`. 운영 DAG 는 EKS 에서만 돌고 늘 켜져 있다(2026-12-11, 처음 정한 대기 방식은 버림).
+- k3s Airflow 의 운영 DAG 는 T3a 뒤 개발 데이터로만 쓴다. EKS 에서 첫 운영 실행이 성공하기 전까지는 k3s 의 운영 DAG 를 멈추지 않고, 성공한 뒤 k3s 쪽을 개발로 바꾼다(같은 날 두 번 수집하지 않게 하루씩 넘긴다).
 
 ### T4 `infra/common-eks-edge` — CloudFront origin 전환
 
@@ -92,7 +134,7 @@ CloudFront 는 전환 단계(T4)에서 origin 을 k3s EC2 → 내부 NLB 로 바
 
 - `infra/terraform/scheduler`: EKS 노드 그룹 `desired_size` 0↔N (`eks:UpdateNodegroupConfig`). 실행 중 DAG 확인은 SSM 대신 EKS API 로.
 - **RDS 는 24시간 켜 둔다** (6절 답). 스케줄러의 RDS 시작·중지를 뺀다. db.t4g.micro 상시 약 $15/월.
-- **Airflow 대기 전환**: k3s 서버를 끄기 전(실행 중 DAG 가 없을 때) EKS Airflow scheduler 를 1 로, k3s 서버를 켜기 전 EKS scheduler 를 0 으로(EKS 쪽 실행 중 DAG 가 끝난 뒤). 순서가 겹치지 않게 한다.
+- EKS 온디맨드 노드는 운영 DAG 때문에 늘 1대 이상 켜 둔다. 끄고 켜는 것은 스팟 노드와 k3s(개발)만. (2026-12-11, Airflow 대기 전환은 없앰)
 
 ## 4. 확인(각 PR 공통)
 
@@ -111,5 +153,6 @@ CloudFront 는 전환 단계(T4)에서 origin 을 k3s EC2 → 내부 NLB 로 바
 1. 클러스터 이름·Stage 태그: 기본 `rebom-eks`, `Stage = prod`. 다르게 할지. > 동일하게
 2. Kubernetes 버전: 기본 `1.36`. apply 전에 `aws eks describe-cluster-versions --profile rebom --region ap-northeast-2 --query "clusterVersions[?versionStatus=='STANDARD_SUPPORT'].clusterVersion"` 로 표준 지원인지 확인. > 1.36
 3. kubectl 을 쓸 사람의 IAM 역할: 기본 `rebom-admin` 만 클러스터 관리자. `rebom-developer` 에 읽기 권한을 줄지. > 둘다 쓰기 권한
-4. 운영 전환 뒤 k3s 개발 Airflow 의 DAG 를 멈출지(같은 S3·RDS 에 쓰므로 둘 다 돌면 수집이 두 번 된다). T3 전에 정한다. > airflow dag는 k3s에서 (꺼져있을 때만 eks에서)
+4. 운영 전환 뒤 k3s 개발 Airflow 의 DAG 를 멈출지(같은 S3·RDS 에 쓰므로 둘 다 돌면 수집이 두 번 된다). T3 전에 정한다. > ~~airflow dag는 k3s에서 (꺼져있을 때만 eks에서)~~ → 2026-12-11 변경: 운영 DAG 는 EKS, k3s 는 개발 데이터로 (6번)
 5. RDS 전원 스케줄(T5): 운영 서비스 시간에 맞춰 바꿀지, 운영 RDS 를 따로 둘지. > 운영 서비스 시간에 맞추기(24시간)
+6. (2026-12-11 추가, T3 전) 운영이 `main` 인데 DAG 는 k3s(`develop`) 우선이다. (가) k3s Airflow 도 운영 DAG 만큼은 `main` 을 받는다 (나) 운영 DAG 는 EKS 가 늘 돌리고 k3s 는 prod 에 쓰지 않는다 (다) 지금대로 둔다(운영 데이터는 `develop` 코드가 만든다). > 개발·운영 데이터를 완전히 나눈다. 운영 DAG 는 EKS(`main`), k3s 는 개발 데이터. RDS 는 인스턴스 하나에 데이터베이스 `rebom`/`rebom_dev` 로 나누고, 시크릿 이름을 `rebom/<stage>/...` 로 맞춘다 (T3a)

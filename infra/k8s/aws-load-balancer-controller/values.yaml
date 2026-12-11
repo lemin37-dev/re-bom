@@ -1,0 +1,21 @@
+# AWS Load Balancer Controller 차트 3.6.3 values (EKS 운영). Argo CD Application: infra/k8s/argocd/apps-eks/aws-load-balancer-controller.yaml
+# 노드 IMDS hop limit 이 1 이라 컨트롤러가 IMDS 로 region·VPC 를 못 찾는다 → 직접 넣는다 (작업 지시서 2절 5-1번).
+
+clusterName: rebom-eks
+region: ap-northeast-2
+vpcId: vpc-04547af3f865e205e # rebom-dev-vpc (infra/terraform/network 출력 vpc_id)
+
+serviceAccount:
+  create: true
+  name: aws-load-balancer-controller # Pod Identity 연결 이름과 같아야 한다 (infra/terraform/eks)
+
+# loadBalancerClass 를 적은 Service 만 맡는다. 다른 LoadBalancer Service 를 NLB 로 바꾸지 않게 (2절 1번)
+enableServiceMutatorWebhook: false
+# ALB Ingress 는 쓰지 않는다. IngressClass 를 만들지 않아 실수로 ALB 가 생기지 않게
+createIngressClassResource: false
+defaultTargetType: ip
+
+replicaCount: 2 # 실제 일하는 건 1대, 나머지는 웹훅 응답용 대기
+resources:
+  requests: { cpu: 20m, memory: 64Mi }
+  limits: { memory: 256Mi }

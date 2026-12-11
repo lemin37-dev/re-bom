@@ -1,0 +1,9 @@
+# EKS(운영)용 Argo CD values. values.yaml(k3s) 위에 겹쳐 쓴다 (작업 지시서 T2).
+#   helm upgrade --install argocd argo/argo-cd --version 10.11.1 -n argocd --create-namespace \
+#     -f infra/k8s/argocd/values.yaml -f infra/k8s/argocd/values-eks.yaml
+# 화면 주소는 k3s 와 같다: scripts/infra/eks-tunnel.ps1 → http://argocd.localhost:8080
+
+global:
+  nodeSelector:
+    rebom/pool: null # k3s 서버 라벨을 지운다 (null 이면 Helm 이 키를 뺀다)
+    rebom.io/capacity: on-demand # 스팟 회수로 Argo CD 가 같이 내려가지 않게 (infra/terraform/eks node_groups.tf)

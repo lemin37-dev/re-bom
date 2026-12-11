@@ -7,6 +7,7 @@
 | `dev-power.ps1` | Windows PowerShell 7 용 (주로 이것) |
 | `dev-power.sh` | macOS·Linux·Git Bash 용. 같은 동작 |
 | `dev-tunnel.ps1` / `dev-tunnel.sh` | SSM 포트포워딩 한 번(서버 80 → 내 PC 8080)으로 `http://argocd.localhost:8080`, `http://airflow.localhost:8080`, 웹 `http://localhost:8080` 을 연다. `-LocalPort` / `--port` 로 바꾼다 |
+| `eks-tunnel.ps1` / `eks-tunnel.sh` | 운영 EKS 용. `aws eks update-kubeconfig`(context `rebom-eks`) 뒤 `kubectl port-forward svc/traefik 8080:80`. 주소는 `dev-tunnel` 과 같다. k3s 와 동시에 켤 때는 `-LocalPort 18080` |
 
 대상: 태그 `Project=rebom`, `Stage=dev` 인 EC2 전부(k3s 서버, 추가 노드) + RDS `rebom-dev-pg`(`infra/terraform/database` 출력 `identifier` 가 있으면 그 값).
 끄지 않는 것: S3, ECR, Secrets Manager, VPC (NAT·로드밸런서·탄력적 IP 는 없다. S3 게이트웨이 엔드포인트는 무료).

@@ -34,9 +34,9 @@ variable "github_oidc_sub_repo" {
 }
 
 variable "github_push_refs" {
-  description = "이미지를 올릴 수 있는 브랜치. 머지된 코드만 올리도록 develop 만 둔다 (PR 브랜치에서는 못 올림)"
+  description = "이미지를 올릴 수 있는 브랜치. 머지된 코드만 올리도록 develop(k3s 개발)·main(EKS 운영)만 둔다 (PR 브랜치에서는 못 올림)"
   type        = list(string)
-  default     = ["refs/heads/develop"]
+  default     = ["refs/heads/develop", "refs/heads/main"]
 }
 
 variable "create_github_oidc_provider" {

@@ -1,0 +1,25 @@
+# 웹 화면 + 검색 API (EKS 운영). deploy/prod 브랜치의 infra/k8s/web-eks 대로 맞춘다.
+# deploy/prod 는 CI(.github/workflows/build-images.yml, main push)만 쓰는 브랜치. 사람은 손대지 않는다.
+# 등록은 사람이 (EKS context): kubectl apply -f infra/k8s/argocd/apps-eks/rebom-web.yaml
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: rebom-web
+  namespace: argocd
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/lemin37-dev/re-bom.git
+    targetRevision: deploy/prod
+    path: infra/k8s/web-eks
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: rebom-web
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
