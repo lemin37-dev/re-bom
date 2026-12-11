@@ -27,6 +27,9 @@ DATA_BUCKET = "rebom-data-559987919299"
 # rescue_ingest·after_tagging 의 SILVER_ENV·GOLD_ENV 와 같게
 SILVER_ENV = "prod"
 GOLD_ENV = "prod"
+# 운영 DB 시크릿을 명시한다. 코드 기본값 rebom/dev/rebom-db 는 개발 DB(rebom_dev)로 바뀐다
+# (docs/eks_migration_task_20261210.md T3a). 모든 파드에 넣어 DB 를 쓰는 task 를 빠뜨리지 않는다
+DB_SECRET_ID = "rebom/prod/rebom-db"
 SILVER_PROD_ENABLED = "1" if SILVER_ENV == "prod" else "0"
 
 try:
@@ -65,7 +68,7 @@ with DAG(
         image_pull_policy="Always",
         cmds=["python", "-m", "rebom.common.daily_summary"],
         arguments=["--env", SILVER_ENV, "--gold-env", GOLD_ENV, "--airflow-run-id", "{{ run_id }}"],
-        env_vars={
+        env_vars={"REBOM_DB_SECRET_ID": DB_SECRET_ID, 
             "REBOM_SILVER_PROD_ENABLED": SILVER_PROD_ENABLED,
             "REBOM_S3_BUCKET": DATA_BUCKET,
             "AWS_DEFAULT_REGION": "ap-northeast-2",

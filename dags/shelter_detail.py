@@ -10,8 +10,12 @@ from kubernetes.client import models as k8s
 REGISTRY = "559987919299.dkr.ecr.ap-northeast-2.amazonaws.com"
 BUCKET = "rebom-data-559987919299"
 ENVIRONMENT = "prod"
+# 운영 DB 시크릿을 명시한다. 코드 기본값 rebom/dev/rebom-db 는 개발 DB(rebom_dev)로 바뀐다
+# (docs/eks_migration_task_20261210.md T3a). 모든 파드에 넣어 DB 를 쓰는 task 를 빠뜨리지 않는다
+DB_SECRET_ID = "rebom/prod/rebom-db"
 
 ENV = {
+    "REBOM_DB_SECRET_ID": DB_SECRET_ID,
     "REBOM_S3_BUCKET": BUCKET,
     "REBOM_S3_PREFIX": "",
     "REBOM_SILVER_PROD_ENABLED": "1",

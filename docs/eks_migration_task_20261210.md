@@ -23,6 +23,7 @@ CloudFront 는 전환 단계(T4)에서 origin 을 k3s EC2 → 내부 NLB 로 바
 | kubectl 권한 | `rebom-admin` 클러스터 관리자, `rebom-developer` 클러스터 전체 쓰기(Edit, RBAC·네임스페이스·CRD 제외) | 6절 답 |
 | Airflow DAG 실행 위치 | **운영 DAG 는 EKS 가 늘 돌린다**(`main`, prod 데이터). k3s 는 `develop` DAG 를 개발 데이터(Silver·Gold `test`, DB `rebom_dev`)로 돌린다. 메타 DB 도 따로 | 2026-12-11 변경(6절 4·6번). 처음 정한 'k3s 우선·EKS 대기'는 개발과 운영 데이터가 같아 분리가 안 돼 버림 |
 | 개발·운영 데이터 | 같은 RDS 인스턴스에 데이터베이스를 나눈다: 운영 `rebom`, 개발 `rebom_dev`. Bronze 는 하나(개발은 prod Bronze 를 읽기만), Silver·Gold 는 `prod`/`test` 환경 | 2026-12-11 결정. RDS 인스턴스를 더 만들지 않는다(비용) |
+| 개발 환경 전원 | k3s(개발)는 **필요할 때 사람이 켠다**. 켜기 스케줄 없음, Airflow 시간 스케줄 없음(DAG 는 손으로 실행). 끄기는 자동으로 남긴다(켜 둔 채 잊는 경우 방어) | 2026-12-11 결정. 개발할 때만 쓰므로. 단 T3·T4 가 끝나기 전에는 바꾸지 않는다(T5) |
 | 시크릿 이름 | `rebom/<stage>/...` 로 맞춘다. 운영 DB `rebom/prod/rebom-db`, 개발 DB `rebom/dev/rebom-db`. 코드 기본값은 **dev** (설정을 빠뜨리면 운영이 아니라 개발에 붙게) | 2026-12-11 결정. 지금 `rebom/dev/rebom-db` 가 실제로는 운영 DB 를 가리킴 |
 | RDS 전원 | 24시간 켜 둔다(운영 서비스 시간) | 6절 답. 개발 DB 도 같은 인스턴스라 같이 켜져 있다 |
 | 운영 배포 브랜치 | **EKS(운영)는 `main` 을 받는다.** k3s(개발)는 지금처럼 `develop`. `main` 에 머지되면 `:main`·`sha-` 이미지를 빌드하고 `deploy/prod` 에 태그를 기록한다. EKS Argo CD 는 values 를 `main`, 웹 매니페스트를 `deploy/prod` 에서 읽는다 | 2026-12-11 결정. 운영 반영은 `develop` → `main` PR(merge commit)로만 |
@@ -135,6 +136,25 @@ CloudFront 는 전환 단계(T4)에서 origin 을 k3s EC2 → 내부 NLB 로 바
 - `infra/terraform/scheduler`: EKS 노드 그룹 `desired_size` 0↔N (`eks:UpdateNodegroupConfig`). 실행 중 DAG 확인은 SSM 대신 EKS API 로.
 - **RDS 는 24시간 켜 둔다** (6절 답). 스케줄러의 RDS 시작·중지를 뺀다. db.t4g.micro 상시 약 $15/월.
 - EKS 온디맨드 노드는 운영 DAG 때문에 늘 1대 이상 켜 둔다. 끄고 켜는 것은 스팟 노드와 k3s(개발)만. (2026-12-11, Airflow 대기 전환은 없앰)
+
+#### 개발 환경(k3s) 수동 운영 (2026-12-11)
+
+**언제 바꾸나: T3(운영 DAG 가 EKS 에서 돎)와 T4(CloudFront 가 EKS 를 봄)가 끝난 뒤.** 그 전에는 k3s 가 운영 웹·운영 DAG 를 맡고 있어서, 지금 스케줄(새벽 02:40~04:00, 평일 09:00~19:00)을 그대로 둔다.
+
+| 항목 | 바꿀 내용 | 넣는 곳 |
+|---|---|---|
+| 켜기 | 스케줄러의 EC2·RDS 켜기 스케줄을 없앤다. 사람이 `scripts/infra/dev-power.ps1 start` 로 켠다 | `infra/terraform/scheduler` |
+| RDS | **스크립트·스케줄러 어디에서도 RDS 를 끄거나 켜지 않는다.** 운영 DB(`rebom`)와 같은 인스턴스다. 지금 `dev-power stop` 은 RDS 도 끄므로 반드시 뺀다(남겨 두면 개발 끄기가 운영 서비스를 멈춘다) | `scripts/infra/dev-power.*`, scheduler |
+| 끄기 (방어) | 끄기 Lambda 만 남긴다. 매일 저녁(예: 20:00부터 30분 간격) 켜져 있으면 끈다. 실행 중인 개발 DAG 가 있으면 기다리고(지금 판단 순서 그대로), 정한 시각(예: 23:00) 뒤에는 그래도 끈다. 주말 포함 매일 | scheduler `windows` |
+| 연장 | 늦게까지 써야 할 때: 서버 EC2 태그 `rebom:keep-until=<ISO 시각>` 이 있으면 그 시각까지 끄지 않는다. 최대 24시간(넘는 값은 무시). 지난 태그는 Lambda 가 지운다 | stop Lambda, `dev-power.ps1 keep -Hours N` |
+| 알림 | 자동으로 끌 때, 그리고 켜진 지 12시간이 넘었을 때 Slack(출근 요약 `daily_alert` 와 같은 웹훅)에 한 줄 | stop Lambda |
+| 최후 방어 | AWS Budgets: `Stage=dev` 태그 비용 월 한도(예: $30)의 80%·100% 에서 메일 | `infra/terraform/scheduler` 또는 비용 폴더 |
+| Airflow (k3s) | 시간 스케줄을 끈다: DAG 의 `schedule` 을 환경 변수로 정하고(T3a 5번) k3s 값은 없음. Asset 연결(`photo_tags`·`text_tags`·`after_tagging`)은 남겨서 손으로 시작한 실행이 뒤 단계를 잇게 한다. `catchup=False`, 새 DAG 는 멈춤(paused)으로 시작 | DAG, `infra/k8s/airflow` values (k3s) |
+| 출근 요약 | `daily_alert` 는 EKS(운영)에서만 돈다. 개발은 켜져 있을 때만이라 시간 알림이 의미 없다 | DAG 스케줄 env |
+
+- 켜고 바로 쓰려면 `dev-power.ps1 start` 가 끝난 뒤 `dev-tunnel.ps1`. 켜는 데 2~3분(EC2·k3s·Airflow 기동).
+- 개발 데이터가 필요하면 켠 뒤 '개발 데이터 복사'(T3a)를 손으로 돌린다.
+- 운영 EKS 쪽 전원(스팟 노드 0↔1)은 이 표와 따로 둔다.
 
 ## 4. 확인(각 PR 공통)
 

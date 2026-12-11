@@ -25,7 +25,7 @@ photo_tags(tag_photos)·text_tags(tag_texts) 가 **둘 다** 성공하면(각 As
 - write_ops_summary: rescue_ingest 끝의 운영 기록 요약은 글 임베딩·태깅보다 먼저 돌아 그 단계들이 빠진다. 여기서 같은 발행
   (가장 큰 순번)의 Gold 단계만 다시 모아 덮어쓴다(12/8). 기록이 실패해도 종료 코드 0.
 - 실제 처리는 임베딩 이미지(rebom/embed)가 한다. 이 파일에는 순서와 호출만 둔다 (AGENTS.md 3번).
-- Gemini 키(rebom/embed/prod/gemini_api_key)와 DB 접속(rebom/dev/rebom-db)은 노드 역할로 Secrets Manager 에서 읽는다.
+- Gemini 키(rebom/embed/prod/gemini_api_key)와 DB 접속(rebom/prod/rebom-db, DB_SECRET_ID)은 노드 역할로 Secrets Manager 에서 읽는다.
 """
 from __future__ import annotations
 
@@ -43,6 +43,9 @@ DATA_BUCKET = "rebom-data-559987919299"
 # rescue_ingest 의 SILVER_ENV·GOLD_ENV·SILVER_PUBLISH_PREFIX 와 같게 (12/1 prod 전환)
 SILVER_ENV = "prod"
 GOLD_ENV = "prod"
+# 운영 DB 시크릿을 명시한다. 코드 기본값 rebom/dev/rebom-db 는 개발 DB(rebom_dev)로 바뀐다
+# (docs/eks_migration_task_20261210.md T3a). 모든 파드에 넣어 DB 를 쓰는 task 를 빠뜨리지 않는다
+DB_SECRET_ID = "rebom/prod/rebom-db"
 SILVER_PROD_ENABLED = "1" if SILVER_ENV == "prod" else "0"
 SILVER_PUBLISH_PREFIX = "bench_tmp/b-storage-test/publish" if SILVER_ENV == "test" else "silver/rescue/publish"
 # @6 = 개 A4 + 고양이 C1 (12-07). RDS 활성 버전을 @6 으로 바꾼 날 함께 머지한다(DAG 만 먼저 바뀌면 활성 @4 에 새 개 공고가 안 들어감)
@@ -71,7 +74,7 @@ def embed_pod(task_id: str, name: str, arguments: list[str], cmds: list[str] | N
         image_pull_policy="Always",
         cmds=cmds,
         arguments=arguments,
-        env_vars={
+        env_vars={"REBOM_DB_SECRET_ID": DB_SECRET_ID, 
             "REBOM_SILVER_PROD_ENABLED": SILVER_PROD_ENABLED,
             "REBOM_S3_BUCKET": DATA_BUCKET,
             "AWS_DEFAULT_REGION": "ap-northeast-2",
