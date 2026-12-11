@@ -6,18 +6,17 @@ apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 namespace: rebom-web
 labels:
-  - pairs:
-      app.kubernetes.io/part-of: rebom
-    includeSelectors: false
+- pairs:
+    app.kubernetes.io/part-of: rebom
 resources:
-  - namespace.yaml
-  - api.yaml
-  - web.yaml
-  - ingress.yaml
+- namespace.yaml
+- api.yaml
+- web.yaml
+- ingress.yaml
 images:
-  - name: rebom-api # api.yaml 의 image 자리표시 이름
-    newName: 559987919299.dkr.ecr.ap-northeast-2.amazonaws.com/rebom/api
-    newTag: develop
-  - name: rebom-web # web.yaml 의 image 자리표시 이름
-    newName: 559987919299.dkr.ecr.ap-northeast-2.amazonaws.com/rebom/web
-    newTag: develop
+- name: rebom-api
+  newName: 559987919299.dkr.ecr.ap-northeast-2.amazonaws.com/rebom/api
+  newTag: sha-f5e01a0
+- name: rebom-web
+  newName: 559987919299.dkr.ecr.ap-northeast-2.amazonaws.com/rebom/web
+  newTag: sha-f5e01a0
