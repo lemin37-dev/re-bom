@@ -95,8 +95,8 @@ CloudFront 는 전환 단계(T4)에서 origin 을 k3s EC2 → 내부 NLB 로 바
 | 순서 | 할 일 | 누가 | 상태 |
 |---|---|---|---|
 | ① | 운영 DB 시크릿 `rebom/prod/rebom-db` 생성(값은 지금 `rebom/dev/rebom-db` 와 같음), 운영 DAG·EKS `rebom-web` 에 명시 | 사람 + AI | 끝 (#209, T2 `web-eks`) |
-| ② | DAG 실행 환경 설정화: `dags/pipeline_stage.py` 가 `REBOM_STAGE`(prod·dev)·`REBOM_IMAGE_TAG`(develop·main)·`REBOM_NODE_SELECTOR` 로 Silver·Gold 환경, DB 시크릿, 이미지 태그, 노드, 시간표(dev 는 없음)를 정한다. 셋 다 없으면 import 오류로 멈춘다. k3s 는 당분간 `prod`·`develop`·`rebom/pool=main`(지금과 같은 동작) | AI (PR) | 이 PR |
-| ③ | T3: 파드별 권한, EKS Airflow(`prod`·`main`·`rebom.io/capacity=on-demand`, 메타 DB `airflow_prod`), EKS `rebom-web` 등록 → T4: CloudFront → EKS | AI + 사람 | |
+| ② | DAG 실행 환경 설정화: `dags/pipeline_stage.py` 가 `REBOM_STAGE`(prod·dev)·`REBOM_IMAGE_TAG`(develop·main)·`REBOM_NODE_SELECTOR` 로 Silver·Gold 환경, DB 시크릿, 이미지 태그, 노드, 시간표(dev 는 없음)를 정한다. 셋 다 없으면 import 오류로 멈춘다. k3s 는 당분간 `prod`·`develop`·`rebom/pool=main`(지금과 같은 동작) | AI (PR) | 끝 (#210) |
+| ③ | T3: 파드별 권한, EKS Airflow(`prod`·`main`·`rebom.io/capacity=on-demand`, 메타 DB `airflow_prod`), EKS `rebom-web` 등록 → T4: CloudFront → EKS | AI + 사람 | T3 PR |
 | ④ | 개발 분리 전환 (한 번에): DB·사용자 `rebom_dev` 생성 + `vector` 확장 + 마이그레이션(001~) → `rebom/dev/rebom-db` 를 새 사용자·DB 로 교체 → k3s `REBOM_STAGE=dev` → 개발 서버 수동 운영(T5 규칙) | 사람 (AI 는 `status`·`--dry-run` 까지, 명령문 작성) | T4 뒤 |
 | ⑤ | 개발 데이터 복사 도구(prod → test·`rebom_dev`, 아래 절) | AI (PR) | ④ 뒤 |
 | ⑥ | 시크릿 권한 분리: k3s 노드 역할(`compute/iam.tf` `ReadAppSecrets`)을 `rebom/*` → `rebom/dev/*` + 공용 키만. 운영 키는 EKS 파드 역할(T3)만 | AI (PR) + 사람 apply | ④ 뒤 |
@@ -126,10 +126,21 @@ CloudFront 는 전환 단계(T4)에서 origin 을 k3s EC2 → 내부 NLB 로 바
 
 ### T3 `infra/common-eks-pod-roles` — 파드별 권한 + Airflow
 
-- Pod Identity 역할: 수집(ingest), 저장(storage), 태깅(tag-img, tag-jev), 검색 API, Airflow(S3 로그). 지금 k3s 노드 역할 권한(`compute/iam.tf`)을 쪼갠다.
-- Airflow values overlay (EKS): `nodeSelector` 를 온디맨드 노드로. git-sync·이미지는 `main`. 차트 버전은 k3s 와 같다.
-- 메타 DB 는 **k3s 와 따로** 둔다: 같은 인스턴스에 DB `airflow_prod`, 시크릿 `rebom/prod/airflow-db`. 운영 DAG 는 EKS 에서만 돌고 늘 켜져 있다(2026-12-11, 처음 정한 대기 방식은 버림).
-- k3s Airflow 는 T3a ④ 에서 `REBOM_STAGE=dev` 로 바꿔 개발 데이터로만 쓴다. EKS 에서 첫 운영 실행이 성공하기 전까지는 k3s 의 운영 DAG 를 멈추지 않고, 성공한 뒤 k3s 쪽을 개발로 바꾼다(같은 날 두 번 수집하지 않게 하루씩 넘긴다).
+- Pod Identity 역할(`infra/terraform/eks/pod_roles.tf`): 서비스 계정 하나에 역할 하나. k3s 노드 역할(`compute/iam.tf`) 권한을 쪼개고 시크릿은 운영 것만.
+
+  | 역할 | 서비스 계정 | 권한 |
+  |---|---|---|
+  | `ingest` | `rebom-ingest/rebom-ingest` (수집·임베딩·RDS 동기화·대화 정리·출근 요약) | 데이터 버킷, Glue, `rebom/prod/rebom-db`, `rebom/{embed,ingest,alert}/prod/*` |
+  | `storage` | `rebom-storage/rebom-storage` | 데이터 버킷, Glue |
+  | `tag-img`·`tag-jev` | `rebom-tag-img/rebom-tag-img`, `rebom-tag-jev/rebom-tag-jev` | 데이터 버킷, Glue (OpenRouter 키는 K8s Secret) |
+  | `api` | `rebom-web/rebom-api` (`web-eks` overlay 에 새로) | `rebom/prod/rebom-db` |
+  | `airflow` | `airflow/airflow-{scheduler,dag-processor,api-server}` | 원격 로그 `logs/airflow-prod/` 만 |
+- EKS 노드는 IMDS hop 1 이라 파드가 리전을 못 읽는다. 운영 DAG 의 모든 파드와 검색 API 에 `AWS_DEFAULT_REGION` 을 넣었다(`tests/test_dag_db_secret.py`).
+- Airflow values 를 공통(`values.yaml`) + 환경별(`values-k3s.yaml`, `values-eks.yaml`)로 나눴다(Helm 은 여러 파일 사이에서 키를 지우지 못함). EKS: 온디맨드 노드, git-sync·이미지 `main`, 로그 `logs/airflow-prod/`, 새 DAG 멈춤. 차트 버전은 k3s 와 같다.
+- 메타 DB 는 **k3s 와 따로** 둔다: 같은 인스턴스에 DB·사용자 `airflow_prod`(`infra/k8s/db-init/airflow-prod-job.yaml`), 시크릿 `rebom/prod/airflow-db`. 운영 DAG 는 EKS 에서만 돌고 늘 켜져 있다(2026-12-11, 처음 정한 대기 방식은 버림).
+- 전환: EKS DAG 는 멈춘 채로 등록하고, 전환 날 낮에 k3s 운영 DAG 7개를 멈추면서 EKS 쪽을 켠다(같은 날 두 번 수집하지 않게). 순서·명령은 `infra/k8s/airflow/README.md` "EKS(운영)".
+- k3s Airflow 는 T3a ④ 에서 `REBOM_STAGE=dev` 로 바꿔 개발 데이터로만 쓴다(EKS 첫 운영 실행이 성공한 뒤).
+- **이 PR 머지 전에** k3s 의 Application 정의를 먼저 바꾼다: `kubectl apply -f infra/k8s/argocd/apps/airflow.yaml`(k3s context). 이 Application 은 사람이 등록한 것이라 레포만 바뀌면 `values-k3s.yaml` 을 읽지 않아, 머지 순간 노드·실행 환경이 빠진다. `ignoreMissingValueFiles` 라 머지 전에 바꿔도 지금 그대로다.
 
 ### T4 `infra/common-eks-edge` — CloudFront origin 전환
 

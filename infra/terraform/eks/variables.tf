@@ -111,3 +111,15 @@ variable "addon_versions" {
     error_message = "addon_versions 에 vpc-cni, kube-proxy, eks-pod-identity-agent, coredns 가 모두 있어야 한다."
   }
 }
+
+variable "data_bucket" {
+  description = "데이터 버킷 (Bronze·Silver·Gold·Airflow 로그)"
+  type        = string
+  default     = "rebom-data-559987919299"
+}
+
+variable "airflow_log_prefix" {
+  description = "운영 Airflow 원격 로그 위치(버킷 안). k3s 의 logs/airflow 와 나눈다"
+  type        = string
+  default     = "logs/airflow-prod"
+}

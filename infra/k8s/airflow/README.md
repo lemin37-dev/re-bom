@@ -1,10 +1,14 @@
-# infra/k8s/airflow — Airflow (개발 k3s)
+# infra/k8s/airflow — Airflow (k3s 개발 + EKS 운영)
+
+k3s 설치는 아래 '설치 순서', EKS(운영)는 맨 아래 'EKS(운영)' 절.
 
 구조동물 증분 수집(`dags/rescue_ingest.py`)을 매일 03:00(Asia/Seoul)에 돌린다. 수집 자체는 `rebom-ingest` 네임스페이스에 뜨는 수집 이미지 파드가 한다.
 
 | 파일 | 내용 |
 |---|---|
-| `values.yaml` | 공식 차트 `apache-airflow/airflow` 1.22.0 (Airflow 3.2.2) 값. LocalExecutor, 메타 DB 는 RDS(`infra/terraform/database`), git-sync(develop `dags/`), S3 원격 로그, 노드 `rebom/pool=main`, 리소스 제한 |
+| `values.yaml` | 공식 차트 `apache-airflow/airflow` 1.22.0 (Airflow 3.2.2) 공통 값. LocalExecutor, 메타 DB 는 RDS(`infra/terraform/database`), git-sync(`dags/`), S3 원격 로그, 리소스 제한 |
+| `values-k3s.yaml` | k3s 전용: 노드 `rebom/pool=main`, 실행 환경(`REBOM_STAGE` 등, `dags/pipeline_stage.py`) |
+| `values-eks.yaml` | EKS 운영 전용: 온디맨드 노드, git-sync `main`, 이미지 `:main`, 로그 `logs/airflow-prod`, 새 DAG 멈춤 |
 | `../argocd/apps/airflow.yaml` | Argo CD Application `airflow`. 차트 + 이 values + `infra/k8s/ingest` 를 함께 관리 (develop 기준, 자동 동기화) |
 | `../ingest/` | 네임스페이스 `rebom-ingest`, Airflow 스케줄러가 거기에 파드를 띄우는 권한(Role·RoleBinding), 수집 파드용 서비스 계정 |
 | `../../docker/ingest.Dockerfile` | 수집 이미지 (ECR `rebom/ingest`). `python -m rebom.ingestion.rescue_incremental` |
@@ -136,7 +140,7 @@ kubectl -n airflow exec -it deploy/airflow-api-server -- airflow users create --
 ## DAG 반영 방식
 
 - `dags/` 를 고쳐 develop 에 머지하면 git-sync 가 60초마다 받아 간다. 이미지 재빌드는 필요 없다.
-- 실행 환경은 values 의 `env` 세 개(`REBOM_STAGE`·`REBOM_IMAGE_TAG`·`REBOM_NODE_SELECTOR`)가 정한다(`dags/pipeline_stage.py`). 하나라도 없으면 작업 흐름이 import 오류로 등록되지 않는다. k3s 는 EKS 로 운영이 넘어갈 때까지 `prod`·`develop`·`rebom/pool=main`.
+- 실행 환경은 `values-k3s.yaml`·`values-eks.yaml` 의 `extraEnv` 세 개(`REBOM_STAGE`·`REBOM_IMAGE_TAG`·`REBOM_NODE_SELECTOR`)가 정한다(`dags/pipeline_stage.py`). 하나라도 없으면 작업 흐름이 import 오류로 등록되지 않는다. k3s 는 EKS 로 운영이 넘어갈 때까지 `prod`·`develop`·`rebom/pool=main`.
 - 수집 코드(`src/rebom/ingestion`)를 고치면 develop 머지 때 빌드 워크플로가 `rebom/ingest:develop` 을 새로 올리고, 다음 실행부터 새 이미지를 받는다(`image_pull_policy=Always`).
 - `values.yaml`·`infra/k8s/ingest` 를 고치면 Argo CD 가 develop 을 보고 반영한다. 손으로 helm upgrade 하지 않는다.
 
@@ -178,3 +182,126 @@ limits 를 다 써도 16GB 안이다. 임베딩 배치가 들어오면 그때 `k
 - **상태 파일은 하나만**: 전환 뒤 로컬에서 같은 버킷으로 수집을 돌리면 마지막 성공일·보호중 목록이 서로 덮인다. 로컬은 `--dry-run` 또는 다른 `REBOM_S3_PREFIX` 로만.
 - **호출 한도**: 하루 10,000건. 수집기 자체 상한 600회. 재시도 1회 + 수동 실행을 여러 번 해도 한도 안인지 본다.
 - 서버를 밤에 끄는 스케줄을 넣으면 03:00 실행과 겹치지 않게 한다.
+
+## EKS(운영)
+
+운영 DAG 는 EKS 에서 `main` 의 `dags/` 와 `:main` 이미지로 돈다(`docs/eks_migration_task_20261210.md` T3). k3s 와 다른 점:
+
+| | k3s | EKS |
+|---|---|---|
+| Argo CD Application | `../argocd/apps/airflow.yaml` (develop) | `../argocd/apps-eks/airflow.yaml` (main, 작업 파드 네임스페이스 4개도 같이) |
+| 메타 DB | RDS `airflow` / Secret `rebom/dev/airflow-db` | RDS `airflow_prod` (사용자 `airflow_prod`) / Secret `rebom/prod/airflow-db` |
+| AWS 권한 | 노드 역할 하나 | 서비스 계정마다 Pod Identity 역할(`infra/terraform/eks/pod_roles.tf`). 운영 시크릿만 읽는다 |
+| 원격 로그 | `logs/airflow/` | `logs/airflow-prod/` |
+| 새 DAG | 바로 켜짐 | 멈춘 채로 등록(전환 날 켠다) |
+
+모든 명령은 사람이 실행한다(AGENTS.md 5번). PowerShell, 레포 루트에서. 아래에서 `$k3s` 는 k3s(6443 터널), `$eks` 는 EKS context 다.
+
+```powershell
+$k3s = @("--kubeconfig", "$HOME\.kube\rebom-dev.yaml")
+$eks = @("--context", "rebom-eks")
+```
+
+### 1. 파드별 역할 (terraform)
+
+```powershell
+terraform -chdir=infra/terraform/eks plan     # 20 to add (역할 6, 정책 6, Pod Identity 연결 8)
+terraform -chdir=infra/terraform/eks apply
+```
+
+### 2. 운영 메타 DB `airflow_prod` (한 번)
+
+```powershell
+$ep  = terraform -chdir=infra/terraform/database output -raw endpoint
+$arn = terraform -chdir=infra/terraform/database output -raw master_user_secret_arn
+$m   = aws secretsmanager get-secret-value --secret-id $arn --profile rebom --query SecretString --output text | ConvertFrom-Json
+$af  = openssl rand -hex 24
+
+kubectl @eks create namespace airflow --dry-run=client -o yaml | kubectl @eks apply -f -
+kubectl @eks -n airflow create secret generic db-init `
+  --from-literal=PGHOST=$ep --from-literal=PGUSER=$($m.username) --from-literal=PGPASSWORD=$($m.password) --from-literal=AIRFLOW_DB_PASSWORD=$af
+kubectl @eks apply -f infra/k8s/db-init/airflow-prod-job.yaml
+kubectl @eks -n airflow wait --for=condition=complete job/db-init-airflow-prod --timeout=180s
+kubectl @eks -n airflow logs job/db-init-airflow-prod      # "done: airflow_prod ..." 이면 성공
+kubectl @eks -n airflow delete job db-init-airflow-prod
+kubectl @eks -n airflow delete secret db-init
+
+$conn = "postgresql://airflow_prod:$af@${ep}:5432/airflow_prod?sslmode=require"
+kubectl @eks -n airflow create secret generic airflow-metadata-connection --from-literal=connection=$conn
+# 백업 (값은 임시 파일로만)
+$tmp = New-TemporaryFile
+[IO.File]::WriteAllText($tmp, (@{ username = "airflow_prod"; password = $af; host = $ep; port = 5432; dbname = "airflow_prod"; connection = $conn } | ConvertTo-Json -Compress))
+aws secretsmanager create-secret --name rebom/prod/airflow-db --description "rebom prod RDS airflow_prod user (EKS Airflow)" --secret-string "file://$tmp" --profile rebom --region ap-northeast-2 --query ARN --output text
+Remove-Item $tmp; Remove-Variable m, af, conn, tmp
+```
+
+### 3. Secret 만들기 (EKS)
+
+Airflow 키 3개는 새로 만든다(메타 DB 가 새것이라 k3s 와 같을 필요 없음). 위 '1. Secret 만들기' 의 세 줄을 `kubectl @eks` 로 실행한다.
+
+작업 파드·검색 API 의 키는 k3s 에 있는 Secret 을 그대로 옮긴다. 값은 화면에 나오지 않는다(파이프로만 넘김):
+
+```powershell
+function Copy-K3sSecret($ns, $name) {
+  kubectl @eks create namespace $ns --dry-run=client -o yaml | kubectl @eks apply -f -
+  kubectl @k3s -n $ns get secret $name -o json |
+    python -c "import json,sys; d=json.load(sys.stdin); print(json.dumps({'apiVersion':'v1','kind':'Secret','type':d.get('type','Opaque'),'metadata':{'name':d['metadata']['name'],'namespace':d['metadata']['namespace']},'data':d['data']}))" |
+    kubectl @eks apply -f -
+}
+Copy-K3sSecret rebom-ingest  rebom-ingest        # DATA_GO_KR_SERVICE_KEY
+Copy-K3sSecret rebom-tag-img rebom-tag-img       # 사진 태깅 OpenRouter 키
+Copy-K3sSecret rebom-tag-jev rebom-tag-jev-prod  # 글 태깅 OpenRouter 키
+Copy-K3sSecret rebom-web     rebom-ops           # 검색 API: 운영 화면 로그인
+Copy-K3sSecret rebom-web     rebom-search        # 검색 API: 질의 임베딩·LLM 키
+# 키 이름만 확인
+foreach ($p in @("rebom-ingest/rebom-ingest","rebom-tag-img/rebom-tag-img","rebom-tag-jev/rebom-tag-jev-prod","rebom-web/rebom-ops","rebom-web/rebom-search")) {
+  $ns, $n = $p -split "/"; "$p : " + ((kubectl @eks -n $ns get secret $n -o json | ConvertFrom-Json).data.PSObject.Properties.Name -join ",")
+}
+```
+
+### 4. Argo CD 에 등록
+
+```powershell
+kubectl @eks apply -f infra/k8s/argocd/apps-eks/airflow.yaml
+kubectl @eks -n argocd get application airflow -w     # Synced / Healthy
+kubectl @eks -n airflow get pods -o wide              # api-server, scheduler, dag-processor 가 온디맨드 노드에
+kubectl @eks -n airflow exec deploy/airflow-dag-processor -c dag-processor -- airflow dags list-import-errors   # No data found
+```
+
+관리자는 위 '3. 관리자 만들기' 를 `kubectl @eks` 로. 화면은 `scripts/infra/eks-tunnel.ps1` 를 켜고 http://airflow.localhost:8080.
+
+출근 요약(`daily_alert`)이 Airflow API 로 밤사이 실행 기록을 읽는 Viewer 계정도 만든다. 계정·비밀번호는 Secrets Manager `rebom/alert/prod/airflow_api` 의 값을 그대로 쓴다(`src/rebom/common/airflow_runs.py`, 주소는 클러스터 안 `airflow-api-server`):
+
+```powershell
+$a = aws secretsmanager get-secret-value --secret-id rebom/alert/prod/airflow_api --profile rebom --region ap-northeast-2 --query SecretString --output text | ConvertFrom-Json
+kubectl @eks -n airflow exec deploy/airflow-api-server -- airflow users create --role Viewer --username $($a.username) `
+  --email alert@rebom.invalid --firstname rebom --lastname alert --password $($a.password)
+Remove-Variable a
+```
+
+Airflow Variable(`rebom_*`, DAG 스위치)을 k3s 와 같게 옮긴다(파일로만, 화면에 값 안 나옴):
+
+```powershell
+kubectl @k3s -n airflow exec deploy/airflow-scheduler -c scheduler -- airflow variables export /tmp/vars.json
+$src = (kubectl @k3s -n airflow get pod -l component=scheduler -o name) -replace 'pod/',''
+kubectl @k3s -n airflow cp -c scheduler "${src}:/tmp/vars.json" "$env:TEMP\rebom-vars.json"
+$dst = (kubectl @eks -n airflow get pod -l component=scheduler -o name) -replace 'pod/',''
+kubectl @eks -n airflow cp -c scheduler "$env:TEMP\rebom-vars.json" "${dst}:/tmp/vars.json"
+kubectl @eks -n airflow exec deploy/airflow-scheduler -c scheduler -- airflow variables import /tmp/vars.json
+kubectl @eks -n airflow exec deploy/airflow-scheduler -c scheduler -- rm /tmp/vars.json
+kubectl @k3s -n airflow exec deploy/airflow-scheduler -c scheduler -- rm /tmp/vars.json
+Remove-Item "$env:TEMP\rebom-vars.json"
+kubectl @eks -n airflow exec deploy/airflow-scheduler -c scheduler -- airflow variables list    # 키 7개
+```
+
+### 5. 운영 전환 (k3s → EKS, 하루에 한쪽만)
+
+EKS 의 DAG 는 멈춘 채로 등록된다. **같은 날 두 쪽이 다 03:00 수집을 하지 않게** 한다.
+
+1. 첫 확인: EKS 에서 `rescue_ingest` 를 켜지 않고 화면에서 `chat_retention` 처럼 가벼운 DAG 를 한 번 손으로 실행해 파드·권한(Pod Identity)·로그(`logs/airflow-prod/`)를 본다.
+2. 전환 날 낮에(03:00~05:00 실행이 끝난 뒤): k3s 에서 운영 DAG 7개(`rescue_ingest`, `photo_tags`, `text_tags`, `after_tagging`, `shelter_detail`, `daily_alert`, `chat_retention`)를 멈추고(화면 또는 `airflow dags pause <id>`), EKS 에서 같은 7개를 켠다(`airflow dags unpause <id>`). 태깅·`after_tagging` 은 Asset 으로 이어지므로 빠뜨리지 않는다.
+3. 다음 날 아침: EKS 의 03:00 `rescue_ingest` → 태깅 → `after_tagging` 이 성공했는지, 공개 웹 검색 결과가 그대로인지 본다.
+4. 그 뒤 k3s 는 T3a ④ 에서 `REBOM_STAGE=dev` 로 바꾼다(개발 데이터).
+
+되돌리기: EKS 의 DAG 를 멈추고 k3s 의 DAG 를 다시 켠다(둘 다 같은 운영 데이터에 쓰므로 한쪽만 켜져 있으면 된다).
+

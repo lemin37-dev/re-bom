@@ -77,7 +77,7 @@ def tag_task(task_id: str, name: str, arguments: list[str], **kwargs):
         image_pull_policy="Always",  # develop 태그를 덮어쓰므로 매번 새로 받는다
         arguments=arguments,
         # Silver prod 는 이 값이 "1" 인 파드에서만 열린다(storage.silver.environment_config)
-        env_vars={"REBOM_DB_SECRET_ID": DB_SECRET_ID, "REBOM_SILVER_PROD_ENABLED": "1" if SILVER_ENV == "prod" else "0"},
+        env_vars={"REBOM_DB_SECRET_ID": DB_SECRET_ID, "REBOM_SILVER_PROD_ENABLED": "1" if SILVER_ENV == "prod" else "0", "AWS_DEFAULT_REGION": "ap-northeast-2"},
         env_from=[k8s.V1EnvFromSource(secret_ref=k8s.V1SecretEnvSource(name="rebom-tag-jev-prod"))],
         node_selector=stage.NODE_SELECTOR,
         container_resources=k8s.V1ResourceRequirements(

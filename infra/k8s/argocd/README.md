@@ -131,7 +131,8 @@ CRD(`applications.argoproj.io` 등)는 helm 이 남겨 둔다. 완전히 지우�
 | `values-eks.yaml` | `values.yaml` 위에 겹쳐 쓴다. 온디맨드 노드(`rebom.io/capacity=on-demand`)에 |
 | `apps-eks/aws-load-balancer-controller.yaml` | 차트 3.6.3 + `main` 의 `infra/k8s/aws-load-balancer-controller/values.yaml`. Pod Identity(`infra/terraform/eks`), 서비스 웹훅·ALB IngressClass 끔 |
 | `apps-eks/traefik.yaml` | 차트 42.4.1 + `main` 의 `infra/k8s/traefik/values.yaml`. Service 하나만 내부 NLB(ip 타깃, NodePort 없음, VPC 안에서만). 네임스페이스 PSA `baseline` |
-| `apps-eks/rebom-web.yaml` | `deploy/prod` 의 `infra/k8s/web-eks` (k3s 전용 nodeSelector 를 빼고, API 에 `REBOM_DB_SECRET_ID=rebom/prod/rebom-db` 를 넣은 overlay). 등록은 T3 뒤 |
+| `apps-eks/rebom-web.yaml` | `deploy/prod` 의 `infra/k8s/web-eks` (k3s 전용 nodeSelector 를 빼고, API 에 `REBOM_DB_SECRET_ID=rebom/prod/rebom-db`·서비스 계정 `rebom-api`(Pod Identity) 를 넣은 overlay). 등록은 T3 뒤 |
+| `apps-eks/airflow.yaml` | Airflow 차트 1.22.0 + `main` 의 `infra/k8s/airflow/values.yaml`·`values-eks.yaml` + 작업 파드 네임스페이스 4개(`ingest`·`storage`·`tag-img`·`tag-jev`). 메타 DB `airflow_prod`. 순서는 `infra/k8s/airflow/README.md` "EKS(운영)" |
 
 ### 먼저 할 것
 
@@ -155,11 +156,16 @@ kubectl apply -f infra/k8s/argocd/apps-eks/traefik.yaml
 kubectl -n traefik get svc traefik -w     # EXTERNAL-IP 에 internal-rebom-eks-traefik-....elb.amazonaws.com
 ```
 
-`rebom-web` 은 **T3 뒤에** 등록한다. 검색 API 가 Secrets Manager(`rebom/prod/rebom-db`)를 읽으려면 파드 역할(T3)과 그 시크릿(T3a 1번)이 있어야 한다. 노드 역할에는 앱 권한이 없어서 지금 올리면 API 가 Ready 가 되지 않는다.
+`rebom-web` 은 **T3 뒤에** 등록한다. 검색 API 가 Secrets Manager(`rebom/prod/rebom-db`)를 읽으려면 파드 역할(`infra/terraform/eks/pod_roles.tf` 의 `api`, 서비스 계정 `rebom-web/rebom-api`)과 그 시크릿(T3a ①)이 있어야 한다. 노드 역할에는 앱 권한이 없다.
+서비스 계정은 `web-eks` overlay 에 있어서 `deploy/prod` 에 들어가야(= develop → main 머지 뒤 main 빌드) EKS 에 생긴다. 등록 전에 `git show origin/deploy/prod:infra/k8s/web-eks/serviceaccount.yaml` 로 확인한다.
 
 ```bash
 kubectl apply -f infra/k8s/argocd/apps-eks/rebom-web.yaml
+kubectl -n rebom-web get pods -o wide        # api, web Running/Ready
+kubectl -n rebom-web logs deploy/api --tail=50   # AccessDenied·NoCredentials·NoRegion 이 없어야 함
 ```
+
+Airflow(운영)는 `infra/k8s/airflow/README.md` "EKS(운영)" 순서대로 등록한다.
 
 - LB Controller 를 먼저 띄운다. Traefik 을 먼저 올려도 Service 는 `<pending>` 으로 기다렸다가 컨트롤러가 뜨면 NLB 가 생긴다.
 - `rebom-web` 은 Secret `rebom-ops`·`rebom-search` 가 있어야 운영 화면·문장 검색이 된다(`infra/k8s/web/README.md`, EKS 에도 사람이 만든다).

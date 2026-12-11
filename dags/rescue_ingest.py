@@ -136,7 +136,7 @@ def pod_task(task_id: str, name: str, cmds: list[str] | None = None, arguments: 
         image_pull_policy="Always",  # develop 태그를 덮어쓰므로 매번 새로 받는다
         cmds=cmds,
         arguments=arguments or [],
-        env_vars={"REBOM_DB_SECRET_ID": DB_SECRET_ID, "REBOM_S3_BUCKET": DATA_BUCKET},
+        env_vars={"REBOM_DB_SECRET_ID": DB_SECRET_ID, "REBOM_S3_BUCKET": DATA_BUCKET, "AWS_DEFAULT_REGION": "ap-northeast-2"},
         env_from=[k8s.V1EnvFromSource(secret_ref=k8s.V1SecretEnvSource(name="rebom-ingest"))],
         node_selector=stage.NODE_SELECTOR,
         container_resources=k8s.V1ResourceRequirements(
@@ -243,7 +243,7 @@ with DAG(
             "--environment", SILVER_ENV,
             "--apply",
         ],
-        env_vars={"REBOM_DB_SECRET_ID": DB_SECRET_ID, "REBOM_SILVER_PROD_ENABLED": SILVER_PROD_ENABLED, "REBOM_S3_BUCKET": DATA_BUCKET},
+        env_vars={"REBOM_DB_SECRET_ID": DB_SECRET_ID, "REBOM_SILVER_PROD_ENABLED": SILVER_PROD_ENABLED, "REBOM_S3_BUCKET": DATA_BUCKET, "AWS_DEFAULT_REGION": "ap-northeast-2"},
         node_selector=stage.NODE_SELECTOR,
         container_resources=k8s.V1ResourceRequirements(
             requests={"cpu": "100m", "memory": "256Mi"},
