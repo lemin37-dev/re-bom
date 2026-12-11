@@ -1,3 +1,4 @@
+import type { RankDebug } from './rank'
 import type { PhotoTag, TagMatch } from './tags'
 
 /** 매칭 이유 한 줄: [표시 문구, 근거 출처('문장' | '사진' | '조건')] */
@@ -9,6 +10,15 @@ export type SizeLabel = '소형' | '중형' | '대형'
 
 /** 공고의 보호소 정보 (검색 API `shelter`) */
 export type AnimalShelter = {
+  lat?: number | null
+  lng?: number | null
+  coordinateStatus?: string | null
+  facilityType?: string | null
+  weekdayOpenTime?: string | null
+  weekdayCloseTime?: string | null
+  weekendOpenTime?: string | null
+  weekendCloseTime?: string | null
+  closedDays?: string | null
   regNo: string | null
   name: string
   tel: string | null
@@ -44,8 +54,12 @@ export type Animal = {
   /** Silver size(small/medium/large)를 한국어로. 개만 값이 있고, 없으면 null (화면에서 숨김) */
   size: SizeLabel | null
   color: string
+  /** 털색 계열 (털색 필터와 같은 값, 예: ['흰색계열']) */
+  colorGroups: string[]
   /** 중성화 여부 문구 */
   care: string
+  /** 중성화 코드 Y / N / U */
+  neutered: 'Y' | 'N' | 'U'
   /** 원문 상태 (보호중, 종료(입양) …) */
   state: string
   protectedNow: boolean
@@ -55,13 +69,17 @@ export type Animal = {
   noticeEnd: string | null
   center: string
   shelter: AnimalShelter
-  /** 공고 특징 문장 (specialMark) */
+  /** 공고 특징 문장 (specialMark) 원문 */
   quote: string
+  /** 한 줄 소개: 검색에 쓰는 정리된 카드 글. 없으면 빈 문자열 → 카드는 quote(원문)를 보임 */
+  intro: string
   photos: string[]
   /** 사진 태그 (털 · 귀 모양 · 눈매). 카드에 칩으로 보여 줌 */
   photoTags: PhotoTag[]
   /** 태그를 골라 검색했을 때 이 아이의 단계. 태그 없이 검색하면 null */
   tagMatch: TagMatch | null
+  /** API 를 REBOM_ENV=dev 로 띄웠을 때만: 순위 근거 (prod 에서는 없음) */
+  rank?: RankDebug
   // 상세에서만 오는 값
   healthCheck?: string | null
   vaccinationCheck?: string | null

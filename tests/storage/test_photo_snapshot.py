@@ -76,7 +76,7 @@ class MemoryTable:
         self.upsert = Mock(side_effect=lambda arrow, **kwargs: self.write(arrow))
 
     def location(self):
-        return f"s3://test/{self.name}"
+        return f"s3://rebom-data-559987919299/bench_tmp/b-storage-test/iceberg/{self.name}"
 
     def schema(self):
         return SimpleNamespace(as_arrow=lambda: self.fields)
@@ -111,8 +111,31 @@ class MemoryRun:
         self.s3 = Mock()
         self.s3.get_object.side_effect = self.get_object
         self.s3.head_object.side_effect = lambda Bucket, Key: self.heads[Key]
-        self.s3.put_object.side_effect = lambda Bucket, Key, Body, **kwargs: self.objects.__setitem__(Key, Body)
+        self.s3.put_object.side_effect = self.put_object
+        self.s3.delete_object.side_effect = self.delete_object
         self.s3.get_paginator.return_value.paginate.side_effect = self.list_objects
+
+    def put_object(self, Bucket, Key, Body, **kwargs):
+        if kwargs.get("IfNoneMatch") == "*" and Key in self.objects:
+            raise ClientError(
+                {"Error": {"Code": "PreconditionFailed"}},
+                "PutObject",
+            )
+
+        self.objects[Key] = Body
+        return {"ETag": '"' + hashlib.sha256(Body).hexdigest() + '"'}
+
+    def delete_object(self, Bucket, Key, IfMatch):
+        body = self.objects[Key]
+        etag = '"' + hashlib.sha256(body).hexdigest() + '"'
+
+        if etag != IfMatch:
+            raise ClientError(
+                {"Error": {"Code": "PreconditionFailed"}},
+                "DeleteObject",
+            )
+
+        del self.objects[Key]
 
     def list_objects(self, *, Bucket, Prefix):
         return [{"Contents": [{"Key": key} for key in self.objects if key.startswith(Prefix)]}]
@@ -188,8 +211,20 @@ class MemoryRun:
 
     def execute(self, key, **kwargs):
         return process_photo_manifest(
-            self.s3, self.catalog, "test", key, "current", self.current.location(), "journal",
-            history_table_name="history", expected_history_location=self.history.location(), **kwargs,
+            self.s3, self.catalog, "rebom-data-559987919299", key, "current", self.current.location(), "journal",
+            history_table_name="history", expected_history_location=self.history.location(), environment="test", **kwargs,
+        )
+
+    def journal_write_count(self):
+        return sum(
+            call.kwargs["Key"].startswith("journal/")
+            for call in self.s3.put_object.call_args_list
+        )
+
+    def assert_lock_released(self):
+        assert not any(
+            key.endswith("/locks/photo.lock.json")
+            for key in self.objects
         )
 
     def assert_no_writes(self):
@@ -353,7 +388,8 @@ def test_mock_apply_recovers_then_journal_replays_the_committed_snapshot(run):
     with pytest.raises(RuntimeError, match="CURRENT_WRITE_INTERRUPTED"):
         run.execute(key, apply=True)
     assert ("B", 1, 1) in run.history.rows
-    run.s3.put_object.assert_not_called()
+    assert run.journal_write_count() == 0
+    run.assert_lock_released()
 
     run.current.overwrite.side_effect = lambda arrow, **kwargs: run.current.write(arrow)
     result = run.execute(key, apply=True)
@@ -368,7 +404,8 @@ def test_mock_apply_recovers_then_journal_replays_the_committed_snapshot(run):
     assert run.execute(later, apply=True)["current_changed"] == 2
     assert run.execute(key)["result"] == "ALREADY_PROCESSED"
     assert run.current.rows[("A", 1)] == silver_photo(original)
-    assert run.s3.put_object.call_count == 2
+    assert run.journal_write_count() == 2
+    run.assert_lock_released()
 
 
 def test_later_snapshot_preserves_legacy_journal_replay_when_slot_is_omitted(run):
@@ -387,7 +424,8 @@ def test_later_snapshot_preserves_legacy_journal_replay_when_slot_is_omitted(run
 
     assert run.execute(legacy)["result"] == "ALREADY_PROCESSED"
     assert run.current.rows[("A", 1)] == silver_photo(photo("A", emptied=True))
-    assert run.s3.put_object.call_count == 3
+    assert run.journal_write_count() == 3
+    run.assert_lock_released()
 
 
 def test_unjournaled_older_snapshot_cannot_restore_a_cleared_slot(run):
@@ -400,7 +438,8 @@ def test_unjournaled_older_snapshot_cannot_restore_a_cleared_slot(run):
     with pytest.raises(ValueError, match="PHOTO_SNAPSHOT_SUPERSEDED"):
         run.execute(first)
     assert run.current.rows == {}
-    assert run.s3.put_object.call_count == 1
+    assert run.journal_write_count() == 1
+    run.assert_lock_released()
 
 
 def test_snapshot_refreshes_silver_source_url_with_same_stored_photo(run):
@@ -563,7 +602,8 @@ def test_snapshot_recovers_after_partial_update_batches(run):
 
     assert calls["count"] == 2
     assert run.current.overwrite.call_count == 2
-    assert run.s3.put_object.call_count == 0
+    assert run.journal_write_count() == 0
+    run.assert_lock_released()
 
     run.current.overwrite.side_effect = (
         lambda arrow, **kwargs: original_write(arrow)
@@ -604,7 +644,8 @@ def test_snapshot_recovers_after_insert_failure(run):
     assert run.current.rows[("A", 1)] == silver_photo(changed)
     assert ("B", 1) not in run.current.rows
     assert ("B", 1, 1) in run.history.rows
-    assert run.s3.put_object.call_count == 0
+    assert run.journal_write_count() == 0
+    run.assert_lock_released()
 
     run.current.append.side_effect = run.current.write
 
@@ -632,9 +673,12 @@ def test_snapshot_recovers_after_journal_failure(run):
     )
     run.store_snapshot(key, [changed, added])
 
-    run.s3.put_object.side_effect = RuntimeError(
-        "SIMULATED_JOURNAL_FAILURE"
-    )
+    def fail_journal_only(Bucket, Key, Body, **kwargs):
+        if Key.startswith("journal/"):
+            raise RuntimeError("SIMULATED_JOURNAL_FAILURE")
+        return run.put_object(Bucket, Key, Body, **kwargs)
+
+    run.s3.put_object.side_effect = fail_journal_only
 
     with pytest.raises(RuntimeError, match="SIMULATED_JOURNAL_FAILURE"):
         run.execute(key, apply=True)
@@ -646,10 +690,7 @@ def test_snapshot_recovers_after_journal_failure(run):
     committed_snapshot = run.current.current_snapshot().snapshot_id
     assert not any(k.startswith("journal/") for k in run.objects)
 
-    run.s3.put_object.side_effect = (
-        lambda Bucket, Key, Body, **kwargs:
-        run.objects.__setitem__(Key, Body)
-    )
+    run.s3.put_object.side_effect = run.put_object
 
     recovered = run.execute(key, apply=True)
 

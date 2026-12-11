@@ -4,6 +4,10 @@ import json
 import tempfile
 from functools import partial, reduce
 from pathlib import Path
+from contextlib import nullcontext
+
+from rebom.storage.silver.environment_config import TEST, PROD, get_silver_environment
+from rebom.storage.silver.photo_writer_lock import photo_writer_lock
 
 import pyarrow as pa
 from pyiceberg.expressions import And, EqualTo, Or
@@ -55,6 +59,7 @@ def process_photo_manifest(
     *,
     historical_manifest_keys=None,
     catalog_factory=None,
+    environment=None,
 ):
     if apply and historical_manifest_keys is not None:
         raise ValueError("PHOTO_BASELINE_DRY_RUN_ONLY")
@@ -90,6 +95,103 @@ def process_photo_manifest(
             "status": manifest["status"],
         }
 
+    target_names = {
+        str(name).strip().lower()
+        for name in (table_name, history_table_name)
+        if name
+    }
+    target_locations = {
+        str(location).rstrip("/")
+        for location in (expected_location, expected_history_location)
+        if location
+    }
+
+    if apply:
+        for config in (TEST, PROD):
+            names = {
+                config.image_table.lower(),
+                config.image_history_table.lower(),
+            }
+            prefixes = (
+                config.auxiliary_iceberg_prefix.rstrip("/") + "/",
+            )
+            managed_target = bool(target_names & names) or any(
+                location.startswith(prefix)
+                for location in target_locations
+                for prefix in prefixes
+            )
+
+            if managed_target and environment != config.name:
+                raise RuntimeError("PHOTO_WRITER_LOCK_ENVIRONMENT_REQUIRED")
+
+        if any(
+            location.startswith("s3://")
+            for location in target_locations
+        ) and environment is None:
+            raise RuntimeError("PHOTO_WRITER_LOCK_ENVIRONMENT_REQUIRED")
+
+        if environment is not None:
+            config = get_silver_environment(environment)
+            expected_prefix = config.auxiliary_iceberg_prefix.rstrip("/") + "/"
+
+            if any(
+                not location.startswith(expected_prefix)
+                for location in target_locations
+            ):
+                raise RuntimeError("PHOTO_WRITER_LOCK_LOCATION_MISMATCH")
+
+            if any(
+                not location.startswith(f"s3://{bucket}/")
+                for location in target_locations
+            ):
+                raise RuntimeError("PHOTO_WRITER_LOCK_BUCKET_MISMATCH")
+
+    lock = (
+        photo_writer_lock(s3, bucket, environment, run_id)
+        if apply and environment is not None
+        else nullcontext()
+    )
+
+    with lock:
+        return _process_photo_manifest_locked(
+            s3=s3,
+            catalog=catalog,
+            bucket=bucket,
+            manifest_key=manifest_key,
+            table_name=table_name,
+            expected_location=expected_location,
+            journal_prefix=journal_prefix,
+            apply=apply,
+            history_table_name=history_table_name,
+            expected_history_location=expected_history_location,
+            historical_manifest_keys=historical_manifest_keys,
+            catalog_factory=catalog_factory,
+            source=source,
+            manifest=manifest,
+            decision=decision,
+            run_id=run_id,
+        )
+
+
+def _process_photo_manifest_locked(
+    *,
+    s3,
+    catalog,
+    bucket,
+    manifest_key,
+    table_name,
+    expected_location,
+    journal_prefix,
+    apply,
+    history_table_name,
+    expected_history_location,
+    historical_manifest_keys,
+    catalog_factory,
+    source,
+    manifest,
+    decision,
+    run_id,
+):
     snapshot = load_photo_snapshot(s3, bucket, manifest_key, source)
     if snapshot is not None and history_table_name is None:
         raise ValueError("PHOTO_SNAPSHOT_REQUIRES_HISTORY_TABLE")

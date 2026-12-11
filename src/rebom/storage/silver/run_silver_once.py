@@ -34,6 +34,9 @@ def main():
     if args.s3_state_prefix is None:
         args.s3_state_prefix = config.s3_state_prefix
 
+    if args.environment == "prod" and args.s3_state_prefix != config.s3_state_prefix:
+        raise RuntimeError("PROD_NOTICE_JOURNAL_PREFIX_MISMATCH")
+
     if not RUN_ID_PATTERN.fullmatch(args.run_id):
         parser.error("Invalid run_id")
 
@@ -104,7 +107,7 @@ def main():
 
         subprocess.run(command, check=True, cwd=root)
 
-        if args.apply and args.environment == "test":
+        if args.apply:
             from rebom.storage.silver.aws_catalog import get_aws_catalog
             from rebom.storage.silver.load_bronze import load_bronze_run
             from rebom.storage.silver.publish_log import (
@@ -138,9 +141,7 @@ def main():
 
             record["status"] = "COMPLETED"
 
-            completion_prefix = (
-                "bench_tmp/b-storage-test/notice_completion"
-            )
+            completion_prefix = config.notice_completion_prefix
 
             result = save_notice_completion_s3(
                 s3,
@@ -220,23 +221,15 @@ def main():
         photo_env = os.environ.copy()
         photo_env.update({
             "REBOM_S3_BUCKET": args.bucket,
-            "REBOM_PHOTO_ICEBERG_TABLE": (
-                "rebom_silver.silver_animal_image_auto_b_test"
+            "REBOM_PHOTO_ICEBERG_TABLE": config.image_table,
+            "REBOM_PHOTO_ICEBERG_LOCATION": config.auxiliary_table_location(
+                config.image_table
             ),
-            "REBOM_PHOTO_ICEBERG_LOCATION": (
-                f"s3://{args.bucket}/bench_tmp/b-storage-test/"
-                "iceberg/silver_animal_image_auto_b_test"
+            "REBOM_PHOTO_HISTORY_TABLE": config.image_history_table,
+            "REBOM_PHOTO_HISTORY_LOCATION": config.auxiliary_table_location(
+                config.image_history_table
             ),
-            "REBOM_PHOTO_HISTORY_TABLE": (
-                "rebom_silver.silver_animal_image_version_history_auto_b_test"
-            ),
-            "REBOM_PHOTO_HISTORY_LOCATION": (
-                f"s3://{args.bucket}/bench_tmp/b-storage-test/"
-                "iceberg/silver_animal_image_version_history_auto_b_test"
-            ),
-            "REBOM_PHOTO_JOURNAL_PREFIX": (
-                "bench_tmp/b-storage-test/journals/photo_auto_runs"
-            ),
+            "REBOM_PHOTO_JOURNAL_PREFIX": config.photo_journal_prefix,
         })
 
         subprocess.run(

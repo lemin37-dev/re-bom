@@ -2,11 +2,13 @@
 from __future__ import annotations
 
 import json
+from datetime import date
 
 import pytest
 from fastapi.testclient import TestClient
 
 from rebom.common.config import DEFAULT_SAMPLE_PATH, DataMode, Settings
+from rebom.serving import regions
 from rebom.serving.app import create_app
 from rebom.serving.repository import build_repository
 
@@ -20,7 +22,7 @@ def client() -> TestClient:
 
 def test_health_reports_sample_mode(client):
     body = client.get("/health").json()
-    assert body == {"status": "ok", "dataMode": "sample", "animalCount": len(SAMPLE)}
+    assert body == {"status": "ok", "dataMode": "sample", "env": "prod", "animalCount": len(SAMPLE)}
 
 
 def test_list_paginates(client):
@@ -51,12 +53,45 @@ def test_filter_state(client):
     assert protect + ended == len(SAMPLE)
 
 
-def test_filter_region_and_text(client):
-    raw = SAMPLE[0]
-    region = raw["careAddr"].split()[0]
-    body = client.get("/animals", params={"region": region, "size": 100}).json()
-    assert body["total"] >= 1
-    assert all(region in f"{i['shelter']['addr']} {i['orgName']}" for i in body["items"])
+def test_filter_state_available(client):
+    # 입양 가능 = 보호중이고 공고 종료일이 오늘 전(종료일이 없으면 가능). 프론트 '입양 가능만' 스위치
+    today = date.today().strftime("%Y%m%d")
+    expected = {r["desertionNo"] for r in SAMPLE
+                if r["processState"] == "보호중" and (r.get("noticeEdt") or "") < today}
+    body = client.get("/animals", params={"state": "available", "size": 100}).json()
+    assert body["total"] == len(expected)
+    assert {i["desertionNo"] for i in body["items"]} <= expected
+
+
+def test_filter_region_short_name_matches_full_address(client):
+    # 주소 첫 단어는 '충청남도'라 '충남'이 글자로는 들어 있지 않다. 보호소 시·도 정규화로 맞춘다
+    body = client.get("/animals", params={"region": "충남", "size": 100}).json()
+    expected = sum(1 for r in SAMPLE if r["careAddr"].split()[0] == "충청남도")
+    assert body["total"] == expected > 0
+    # 고른 시·도와 카드의 보호소 시·도가 같은 값이다
+    assert {i["shelter"]["sido"] for i in body["items"]} == {"충청남도"}
+
+
+def test_filter_region_reads_official_and_old_names(client):
+    def total(region):
+        return client.get("/animals", params={"region": region}).json()["total"]
+
+    assert total("경기도") == total("경기") > 0
+    assert total("광주") == total("전남·광주") == total("전라남도") > 0
+
+
+def test_filter_region_rejects_unknown_name(client):
+    assert client.get("/animals", params={"region": "충청"}).status_code == 422
+    assert client.get("/animals", params={"region": "뉴욕"}).status_code == 422
+
+
+def test_regions_counts_protected_by_species(client):
+    body = client.get("/regions", params={"species": "dog"}).json()
+    assert body["species"] == "dog" and [r["name"] for r in body["regions"]] == list(regions.SIDO)
+    counts = {r["name"]: r["count"] for r in body["regions"]}
+    for name in ("충남", "경기"):
+        listed = client.get("/animals", params={"region": name, "species": "dog", "state": "protect", "size": 1}).json()
+        assert counts[name] == listed["total"] > 0
 
 
 def test_invalid_query_rejected(client):
@@ -104,12 +139,12 @@ def test_mode_from_env(monkeypatch):
     assert Settings(_env_file=None).data_mode is DataMode.DB
 
 
-def test_region_multiple_tokens(client):
+def test_region_multiple_names(client):
     body = client.get("/animals", params={"region": "서울,경기", "size": 100}).json()
     expected = sum(
         1
         for r in SAMPLE
-        if any(t in f"{r['careAddr'].split()[0]} {r['orgNm'].split()[0]}" for t in ("서울", "경기"))
+        if {r["careAddr"].split()[0], r["orgNm"].split()[0]} & {"서울특별시", "경기도"}
     )
     assert body["total"] == expected > 0
 
@@ -182,3 +217,11 @@ def test_shelter_accepts_several_reg_numbers(client):
 
 def test_places_route_is_not_an_animal_id(client):
     assert client.get("/animals/places").status_code == 200
+
+
+def test_summary_has_color_groups(client):
+    """sample 모드: 털색 계열은 원문 털색에서 정제와 같은 규칙(parse_color_tags)으로 만든다."""
+    from rebom.storage.cleaning.color import parse_color_tags
+
+    for a in client.get("/animals", params={"size": 50}).json()["items"]:
+        assert a["colorGroups"] == list(parse_color_tags(a["color"])[0] or [])

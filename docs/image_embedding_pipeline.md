@@ -152,12 +152,20 @@ $env:REBOM_DB_HOST="127.0.0.1"; $env:REBOM_DB_PORT="15432"
 
 ## 7. 매일 운영 (변경분만)
 
-Airflow `rescue_ingest` DAG(매일 03:00)에서 사진 수집이 끝나면 바로 이어서 돕니다. Silver와는 따로 가서 서로 막지 않습니다.
+Airflow `rescue_ingest` DAG(매일 03:00)에서 **Silver READY 발행(`silver_gold_publish`) 뒤에** 돕니다(12-01, PR #91 후속). 글 임베딩(`embed_text`)과 같은 발행본을 읽습니다. RDS 반영은 `sync_photo_vector`가 합니다(`load_photo_embeddings`는 11/25에 뺌).
 
 ```
-rescue_incremental → rescue_photos → photos_done ─┬→ silver_dry_run (이벤트와 함께)
-                                                  └→ check_embedding_drift → embed_photos → load_photo_embeddings
+rescue_incremental → rescue_photos → photos_done → silver_photo_apply ─┐
+                   → generate_ingest_events → silver_notice_apply ─────┴→ silver_gold_publish ─┬→ embed_text
+                                                                                               └→ check_embedding_drift → embed_photos → sync_photo_vector
 ```
+
+- `embed_photos` = `embed --publish-id <이 실행의 READY> --gold-env <GOLD_ENV> --limit 5000 --image-batch 1`. 발행본이 고정한 공고·사진 스냅샷에서 **보호중 공고의 사진만** 대상으로, Gold 결과 표와 sha256 이 다른 것만 보냅니다. 실행마다 `gold_run_input`에 `publish_id`를 남깁니다.
+- `GOLD_ENV`는 Silver 환경을 따릅니다. 임베딩 코드가 test 발행본으로 Gold prod 에 쓰는 것을 막으므로, Silver 가 test 인 동안은 test 이고 Silver 운영 표가 열리면 prod 로 바꿉니다. 그동안 Gold prod 의 사진 증분은 멈추고, 바꾼 뒤 첫 실행이 밀린 만큼 따라잡습니다.
+- `--version image_embedding@1`은 주지 않습니다. 지금 Gold 사진 행은 버전 이름 없이 모델·전처리 값으로 저장돼 있어, 주면 전체(약 3.2만 장)를 다시 보냅니다(12-01 dry-run: test·prod 모두 32,125장).
+- 12-01 dry-run(READY `silver_20261201T030013-a7fbd2`, 보호중 18,749건·38,852칸): Gold test 는 11-25 뒤로 멈춰 있어 2,809장(약 $0.33)을 보내고, Gold prod 는 0장입니다.
+
+아래 1~2는 READY 전환 전(Bronze manifest 입력) 설명입니다.
 
 0. `check_embedding_drift` = `canary`: **모델 변화 감시** (7.1). 통과해야 다음 단계로 갑니다.
 1. `embed_photos` = `embed --limit 5000`: 모든 manifest의 현재 사진 중 S3 결과에 없는 sha256만 보냅니다. 같은 파일이 이미 있으면 호출 없이 복사합니다. run_id를 받지 않으므로, 사진 task가 일부 실패해도 받은 만큼만 하고 나머지는 다음 날 따라잡습니다. 5000은 상한입니다(약 $0.6, 평소 하루 수백 장·1분 안팎).

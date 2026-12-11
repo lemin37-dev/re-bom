@@ -1,0 +1,29 @@
+{
+  "template_version": "C2",
+  "description": "고양이 카드 C2(12-08 사용자 확정): 털색(cat_color) + 성격(태그 + 태그와 다른 뜻 LLM 말, C1 과 같은 칸) + 성격 표현(태그와 같은 뜻이지만 원문 표현이 다른 구절, LLM tag_phrases, 태그 말뿐인 구절은 뺌) + 생김새(사진 태그 털 길이·눈매 + 공고 글 생김새, 같은 말은 공고 글을 남김) + 건강(개 A4 와 같은 방식, 검진·접종 포함) + 특징. 나이·몸무게 없음(나이는 필터). 화면 카드는 '털색:'·'성격:' 칸만 보인다. 카드는 embedding/cat_card.card_text_c2 로 조립하고 fields 는 쓰지 않는다(검사용)",
+  "fields": [
+    {
+      "value": "color_raw",
+      "text": "털색 {}"
+    },
+    {
+      "value": "tags"
+    }
+  ],
+  "separator": ", ",
+  "tail": {
+    "value": "note",
+    "text": ". 특징: {}"
+  },
+  "params": {
+    "size_small_max_inclusive": false,
+    "note_source": "special_mark",
+    "allow_soci": false,
+    "tag_tasks": [
+      "text_personality",
+      "photo_cat_trait"
+    ],
+    "card_llm": "text_card@3",
+    "species": "cat"
+  }
+}

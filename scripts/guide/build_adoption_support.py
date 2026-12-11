@@ -171,7 +171,7 @@ def benefit_facts(row: dict, kinds: list[str]) -> dict:
     all_text = f"{summary} {target} {content}"
     conditions = []
     if re.search(r"보호센터|보호소|동물가족센터", all_text):
-        conditions.append("이 지역 보호센터에서 입양")
+        conditions.append("이 지역 보호소에서 입양")
     if "내장형" in all_text:
         conditions.append("내장형 동물등록 완료")
     elif "동물등록" in all_text:

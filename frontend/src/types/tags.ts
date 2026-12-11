@@ -22,4 +22,4 @@ export const TAG_SPECIES: { key: TagSpecies; label: string; filterType: string }
 ]
 
 /** 한 종의 태그 세트. 아직 태그 세트가 없는 종은 categories 가 비어 있음 */
-export type TagCatalog = { species: TagSpecies; categories: TagCategory[]; recommended: string[] }
+export type TagCatalog = { species: TagSpecies; categories: TagCategory[] }

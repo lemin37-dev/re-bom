@@ -3,28 +3,38 @@
 import { PetCard } from '@/components/animal/PetCard'
 import { Icon } from '@/components/icons/Icon'
 import { MascotState } from '@/components/mascot/MascotState'
-import { sortOptions } from '@/data/filters'
+import { RankOrderNote } from '@/components/search/RankOrderNote'
+import { ResultNote } from '@/components/search/ResultNote'
+import { StatusLegend } from '@/components/search/StatusLegend'
 import { useExperience } from '@/providers/ExperienceProvider'
 import { useSearch } from '@/providers/SearchProvider'
-import type { SortOption } from '@/types/filters'
 import { ResultMap } from './ResultMap'
 
 /** 웹 검색 결과: 제목·정렬 도구 + 카드 그리드 또는 지도 */
 export function SearchResults() {
-  const { visible, total, hasMore, searched, searching, loadingMore, error, retry, sort, setSort, availableFirst, toggleAvailableFirst, map, toggleMap, loadMore, resetAndSearch, photo, tags, matched } = useSearch()
+  const { visible, total, hasMore, searched, searching, finding, loadingMore, error, retry, availableOnly, toggleAvailableOnly, map, toggleMap, loadMore, resetAndSearch, main, rankDebug, appliedSources: applied, centerFilter, matched } = useSearch()
+  // 무엇으로 찾았는지: 제목 아래 한 줄 (예: 문장·생활 조건에 맞는 공고예요)
+  const used = [applied.sentence && '문장', applied.photo && '사진', applied.filters && '생활 조건', applied.tags && '태그'].filter(Boolean).join('·')
   const { openAnimal } = useExperience()
 
   return <section className="results" aria-live="polite">
     <div className="results-heading">
-      <div className="results-title"><h2>{searched ? <>검색 결과 <em>{total}</em>마리</> : <>새로운 인연을 기다리는 친구들 <em>{total}</em></>}</h2><span>{searched ? `문장의 단어와 생활 조건이 맞는 공고예요${tags.length ? ' · 사진 태그가 맞는 순' : ''}` : '작은 관심이, 한 아이의 봄이 될 수 있어요'}</span></div>
+      <div className="results-title">{finding
+        // 찾는 동안에는 이전 결과의 마릿수를 보여 주지 않습니다(12-07)
+        ? <><h2>딱 맞는 친구를 찾고 있어요</h2><span>문장과 조건을 함께 살펴보는 중이에요</span></>
+        : searching ? <><h2>새로운 인연을 기다리는 친구들</h2><span>작은 관심이, 한 아이의 봄이 될 수 있어요</span></>
+        : <><h2>{searched ? <>검색 결과 <em>{total}</em>마리</> : <>새로운 인연을 기다리는 친구들 <em>{total}</em></>}{/* 태그로 찾았을 때 태그 정보가 없는 아이도 남으므로, 고른 태그에 모두 맞는 수를 함께(12-08) */}{applied.tags && matched !== null && matched < total && <small className="results-matched">고른 태그에 모두 맞는 아이 {matched}마리</small>}</h2><span>{!searched ? '작은 관심이, 한 아이의 봄이 될 수 있어요' : centerFilter ? `${centerFilter.name}에서 기다리는 아이들이에요` : used ? `${used}에 맞는 공고예요` : '보호 중인 모든 공고예요'}</span></>}</div>
       <div className="result-tools">
-        <button className={`available-toggle ${availableFirst ? 'on' : ''}`} onClick={toggleAvailableFirst} aria-pressed={availableFirst}><span className="checkbox">{availableFirst && <Icon name="check" size={12} />}</span>입양 가능 먼저</button>
-        <select value={sort} onChange={e => setSort(e.target.value as SortOption)} aria-label="결과 정렬">{sortOptions.map(option => <option key={option}>{option}</option>)}</select>
+        {/* 정렬은 최신 공고 순 하나만 남겨 상자를 두지 않고, '입양 가능만' 스위치로 거름(12-10) */}
+        <button type="button" role="switch" aria-checked={availableOnly} className={`available-switch ${availableOnly ? 'on' : ''}`} onClick={toggleAvailableOnly} title="보호 중이면서 공고 기간이 끝나 지금 입양 상담을 할 수 있는 아이만 보여요"><span className="switch-track" aria-hidden="true"><span className="switch-thumb" /></span>입양 가능만</button>
         <button className={`view-button ${map ? 'on' : ''}`} onClick={toggleMap}><Icon name={map ? 'grid' : 'pin'} size={15} />{map ? '목록으로 보기' : '지도로 보기'}</button>
       </div>
     </div>
-    {!searching && matched !== null && <p className="tag-match-note">고른 태그가 모두 맞는 아이 <b>{matched}마리</b>를 먼저 보여 드려요. 태그가 일부만 맞거나 태그 정보가 없는 아이는 그 뒤에 이어져요.</p>}
-    {searched && <p className="demo-search-note">{photo ? '첨부한 사진과 닮은 공고 사진 순서로 보여 줘요. 사진이 있으면 문장은 순서에 쓰지 않아요.' : '입력한 문장과 뜻이 가까운 공고 글 순서로 보여 줘요.'}</p>}
+    {/* 결과 안내는 한 줄로(12-08): 문장·사진·태그에 맞는 말만 */}
+    <ResultNote />
+    {/* 지도 보기에는 카드가 없어 상태 설명을 두지 않습니다(12-08) */}
+    {!map && <StatusLegend />}
+    <RankOrderNote debug={rankDebug} />
     {searching
       ? <MascotState kind="loading" />
       : error
@@ -33,8 +43,10 @@ export function SearchResults() {
           ? searched ? <MascotState kind="no-results"><button className="primary-button" onClick={resetAndSearch}>조건 넓혀서 다시 찾기</button></MascotState> : <MascotState kind="empty" />
           : map
             ? <ResultMap onOpen={openAnimal} />
-            : <div className="animal-grid">{visible.map(a => <PetCard key={a.id} animal={a} onOpen={openAnimal} />)}</div>}
+            // 기본 노출과 더보기의 경계는 구분선 대신 카드에 표시합니다(12-08). 구분선은 그리드 줄을 중간에 끊어
+            // 4칸이 다 차지 않은 줄이 생겼습니다
+            : <div className="animal-grid">{visible.map((a, i) =>
+              <PetCard key={a.id} animal={a} onOpen={openAnimal} lessSimilar={main !== null && main > 0 && i >= main} />)}</div>}
     {!searching && !error && !map && hasMore && <button className="load-more" onClick={loadMore} disabled={loadingMore}>{loadingMore ? '불러오는 중' : '기다리는 친구 더 만나기'} <span>{visible.length} / {total}</span><Icon name="plus" size={15} /></button>}
-    <p className="fiction-note">공고 정보는 공공데이터포털 구조동물 API 샘플(2026-10-30 기준)이며, 실제 입양 가능 여부는 보호소에 확인해 주세요.</p>
   </section>
 }

@@ -30,6 +30,7 @@ photos = [
     "Pillow>=10",
 ]
 storage = [
+    "cryptography>=44",
     "pyiceberg[glue,pyarrow]==0.12.0",
     "pyarrow==26.0.1",
     "boto3==1.43.71",
@@ -50,6 +51,13 @@ tag = [
     "pyarrow==26.0.1",
     "boto3==1.43.71",
 ]
+# 글 태깅(src/rebom/tagging/run_text_tags.py, Jev 호출·Silver 읽기·Gold 쓰기). 사진 처리가 없어 Pillow 를 넣지 않는다.
+# 이미지 infra/docker/tag-jev.Dockerfile
+tag-text = [
+    "pyiceberg[glue,pyarrow]==0.12.0",
+    "pyarrow==26.0.1",
+    "boto3==1.43.71",
+]
 dev = [
     "pytest>=8",
     "httpx>=0.27",
@@ -64,6 +72,10 @@ where = ["src"]
 "rebom.tagging" = ["data/*.json"]
 # 글 카드 템플릿 (src/rebom/embedding/card_template.py 가 읽는다)
 "rebom.embedding" = ["card_templates/*.json"]
+# 운영 화면이 비교할 문서상 스키마 (scripts/schema/build_schema_catalog.py 가 만든다, serving/ops_api.py 가 읽는다)
+"rebom.serving" = ["ops_schema_catalog.json"]
+# 챗봇 품종 정보 (scripts/chat/build_breed_info.py 가 만든다, serving/chat/breed_info.py 가 읽는다)
+"rebom.serving.chat" = ["data/*.json"]
 
 [tool.pytest.ini_options]
 pythonpath = ["src"]

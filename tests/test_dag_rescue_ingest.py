@@ -38,11 +38,41 @@ def _pod_tasks() -> dict[str, dict[str, ast.expr]]:
 
 
 def _constants() -> dict[str, str]:
-    """DAG 파일 맨 위의 문자열 상수 (예: BRONZE_RUN_ID)."""
     out = {}
+
+    def resolve(node):
+        if isinstance(node, ast.Constant):
+            return node.value
+
+        if isinstance(node, ast.Name):
+            return out[node.id]
+
+        if isinstance(node, ast.Compare):
+            if len(node.ops) == 1 and isinstance(node.ops[0], ast.Eq):
+                return resolve(node.left) == resolve(node.comparators[0])
+
+        if isinstance(node, ast.IfExp):
+            branch = node.body if resolve(node.test) else node.orelse
+            return resolve(branch)
+
+        raise ValueError("UNSUPPORTED_CONSTANT_EXPRESSION")
+
     for node in _tree().body:
-        if isinstance(node, ast.Assign) and isinstance(node.value, ast.Constant) and isinstance(node.value.value, str):
-            out.update({t.id: node.value.value for t in node.targets if isinstance(t, ast.Name)})
+        if not isinstance(node, ast.Assign):
+            continue
+
+        try:
+            value = resolve(node.value)
+        except (ValueError, KeyError):
+            continue
+
+        if isinstance(value, str):
+            out.update({
+                target.id: value
+                for target in node.targets
+                if isinstance(target, ast.Name)
+            })
+
     return out
 
 
@@ -142,7 +172,7 @@ def test_silver_uses_storage_image_and_apply():
     assert ast.literal_eval(kw["cmds"]) == [
         "python", "-m", "rebom.storage.silver.run_silver_once"
     ]
-    assert args[args.index("--environment") + 1] == "test"
+    assert args[args.index("--environment") + 1] == "prod"  # 12/1 prod 전환
     assert "--apply" in args
     assert "--apply-image" not in args
     assert "--check-image" not in args
@@ -217,28 +247,22 @@ def _embed_tasks() -> dict[str, dict[str, ast.expr]]:
     return tasks
 
 
-def test_photo_embedding_runs_after_photos_not_blocking_silver():
-    """사진 임베딩은 사진 task 가 끝나면 바로 돌고, Silver 와는 따로 간다(서로 막지 않음)."""
+def test_photo_embedding_runs_after_ready_publication():
+    """사진 임베딩은 Silver READY 발행 뒤에 돈다(12-01, PR #91 후속). Bronze 사진 task(photos_done) 뒤에 바로 돌지 않는다."""
     src = DAG_FILE.read_text(encoding="utf-8")
-    assert "photos_done >> check_embedding_drift >> embed_photos\n" in src
+    assert "silver_gold_publish >> check_embedding_drift >> embed_photos\n" in src
+    assert "photos_done >> check_embedding_drift" not in src
     assert "load_photo_embeddings =" not in src  # RDS 반영은 sync_* 가 한다 (11/25)
     for task in ("check_embedding_drift", "embed_photos"):
-        for silver_task in (
-            "silver_notice_apply",
-            "silver_photo_apply",
-            "silver_shelter_apply",
-            "silver_gold_publish",
-        ):
-            assert f"{task} >> {silver_task}" not in src
+        for silver_task in ("silver_notice_apply", "silver_photo_apply", "silver_shelter_apply", "silver_gold_publish"):
+            assert f"{task} >> {silver_task}" not in src  # 임베딩이 Silver 를 막지 않는다
     assert _constants()["EMBED_IMAGE"].endswith("/rebom/embed:develop")
 
 
 def test_photo_embedding_has_caps():
     """embed 는 상한(--limit)을 둔다. 0 이면 상한이 없어 막아야 한다."""
-    tasks = _embed_tasks()
-    embed = ast.literal_eval(tasks["embed_photos"]["arguments"])
+    embed = _arguments(_embed_tasks()["embed_photos"])
     assert embed[0] == "embed" and int(embed[embed.index("--limit") + 1]) > 0 and "--dry-run" not in embed
-
 
 
 def test_photo_embedding_uses_prod_embed_key_name():
@@ -248,20 +272,43 @@ def test_photo_embedding_uses_prod_embed_key_name():
 
 
 def test_drift_check_runs_canary_before_embed():
-    """임베딩 전 모델 변화 감시: canary 가 실패하면(기본 all_success) embed·load 는 돌지 않는다."""
+    """임베딩 전 모델 변화 감시: canary 가 실패하면(기본 all_success) embed 는 돌지 않는다."""
     tasks = _embed_tasks()
-    kw = tasks["check_embedding_drift"]
-    assert ast.literal_eval(kw["arguments"]) == ["canary", "--gold-env", "prod"]
-    assert "trigger_rule" not in tasks["embed_photos"] and "trigger_rule" not in kw
+    assert _arguments(tasks["check_embedding_drift"]) == ["canary", "--gold-env", _constants()["GOLD_ENV"]]
+    assert "trigger_rule" not in tasks["embed_photos"] and "trigger_rule" not in tasks["check_embedding_drift"]
 
 
-def test_embedding_tasks_use_gold_prod_only():
-    """임베딩 결과 원본은 Gold prod 표. DAG 는 test 표에 쓰지 않는다(docs/data_contract.md 13.4)."""
-    for task, args in ((t, ast.literal_eval(kw["arguments"])) for t, kw in _embed_tasks().items()):
-        assert args[args.index("--gold-env") + 1] == "prod", task
+def test_photo_embedding_reads_this_run_ready_publication():
+    """사진 임베딩은 이 실행의 READY 발행본(--publish-id)을 읽는다. Bronze manifest 를 읽지 않는다."""
+    photo = _arguments(_embed_tasks()["embed_photos"])
+    consts = _constants()
+    assert photo[photo.index("--publish-id") + 1] == "{{ ti.xcom_pull(task_ids='silver_gold_publish')['publish_id'] }}"
+    assert photo[photo.index("--publish-bucket") + 1] == consts["DATA_BUCKET"]
+    assert photo[photo.index("--publish-prefix") + 1] == consts["SILVER_PUBLISH_PREFIX"]
+    assert "--source" not in photo  # --publish-id 와 같이 쓰지 않는다 (cli._published)
+    # 지금 Gold 사진 행은 버전 이름 없이 저장돼 있어 --version 을 주면 전체를 다시 보낸다 (12-01 dry-run)
+    assert "--version" not in photo
+    assert photo[photo.index("--image-batch") + 1] == "1"  # 요청 기록 1행 = 사진 1장 (11-23 결정)
+
+
+def test_text_embedding_moved_after_tagging():
+    """글(요약 카드) 임베딩·글 벡터 동기화는 태깅 뒤 after_tagging DAG 에서 돈다 (12/2). 사진 임베딩은 여기 남는다."""
+    assert set(_embed_tasks()) == {"check_embedding_drift", "embed_photos"}
+    assert "sync_text_vector" not in _sync_tasks()
+
+
+def test_embedding_and_sync_use_one_gold_env():
+    """임베딩(사진·글·canary)이 쓰는 Gold 와 동기화·운영 기록이 읽는 Gold 는 같은 GOLD_ENV 다.
+    임베딩 코드가 test 발행본으로 Gold prod 에 쓰지 않으므로 Silver 와 같은 환경이다 (12/1 둘 다 prod)."""
+    consts = _constants()
+    assert consts["GOLD_ENV"] == consts["SILVER_ENV"] == "prod"
+    for task in ("check_embedding_drift", "embed_photos"):
+        args = _arguments(_embed_tasks()[task])
+        assert args[args.index("--gold-env") + 1] == consts["GOLD_ENV"], task
         assert "--profile" not in args, task  # 파드는 노드 역할로 접속
-    embed = ast.literal_eval(_embed_tasks()["embed_photos"]["arguments"])
-    assert embed[embed.index("--image-batch") + 1] == "1"  # 요청 기록 1행 = 사진 1장 (11-23 결정)
+    src = DAG_FILE.read_text(encoding="utf-8")
+    assert '"--gold-env", "prod"' not in src and '"--gold-env", "test"' not in src  # 값을 직접 쓰지 않고 상수로
+    assert "RDS_SYNC_GOLD_ENV" not in src
 
 
 def test_embedding_tasks_label_openrouter_usage():
@@ -279,22 +326,21 @@ def _sync_tasks() -> dict[str, list[ast.expr]]:
 
 
 def test_rds_sync_tasks_routes_and_order():
-    """RDS 동기화: 경로 4개, 공고는 사진을 기다리지 않고, 사진·벡터는 발행·임베딩 뒤, 태그·글 벡터는 사진 뒤 (11/23 분리안)."""
+    """RDS 동기화: 경로 2개, 공고는 사진을 기다리지 않고, 사진·벡터는 발행·임베딩 뒤. 태그·글 벡터는 after_tagging (12/3)."""
     tasks = _sync_tasks()
     assert {t: ast.literal_eval(a[2]) for t, a in tasks.items()} == {
-        "sync_notice_status": "notice_status", "sync_photo_vector": "photo_vector",
-        "sync_tag": "tag", "sync_text_vector": "text_vector"}
+        "sync_notice_status": "notice_status", "sync_photo_vector": "photo_vector"}
     consts = _constants()
     refs = {t: [consts[e.id] if isinstance(e, ast.Name) else ast.literal_eval(e) for e in a[3].elts]
             for t, a in tasks.items()}
     assert refs["sync_notice_status"] == ["--run-id", consts["BRONZE_RUN_ID"]]
-    for t in ("sync_photo_vector", "sync_tag", "sync_text_vector"):
-        assert refs[t] == ["--publish-id", consts["PUBLISH_ID"]], t
+    assert refs["sync_photo_vector"] == ["--publish-id", consts["PUBLISH_ID"]]
     assert consts["PUBLISH_ID"] == "silver_" + consts["BRONZE_RUN_ID"]
-    assert consts["RDS_SYNC_GOLD_ENV"] == "test"
+    assert consts["GOLD_ENV"] == "prod"
     src = DAG_FILE.read_text(encoding="utf-8")
     assert "[rds_sync_enabled, silver_notice_apply] >> sync_notice_status" in src
-    assert "[silver_gold_publish, embed_photos, sync_notice_status] >> sync_photo_vector >> [sync_tag, sync_text_vector]" in src
+    assert "[silver_gold_publish, embed_photos, sync_notice_status] >> sync_photo_vector" in src
+    assert "sync_tag" not in src.split("with DAG(")[1]  # 태그는 태깅 뒤 after_tagging 에서만
     assert "silver_photo_apply >> sync_notice_status" not in src
 
 
@@ -304,3 +350,147 @@ def test_rds_sync_off_by_default():
     assert 'Variable.get("rebom_rds_sync_enabled", default="false")' in src
     assert 'ShortCircuitOperator(task_id="rds_sync_enabled"' in src
     assert '"-m", "rebom.serving.sync"' in src and "--profile" not in src.split("def sync_task")[1].split("rds_sync_enabled =")[0]
+
+
+# ───────── 운영 알림 (Slack) ─────────
+
+def _edges() -> set[tuple[str, str]]:
+    """a >> [b, c] >> d 를 (앞, 뒤) 이름 쌍으로 푼다. 이름이 아닌 것(목록 만들기 식)은 넘어간다."""
+    def names(node):
+        items = node.elts if isinstance(node, (ast.List, ast.Tuple)) else [node]
+        return [i.id for i in items if isinstance(i, ast.Name)]
+
+    edges = set()
+
+    def walk(node):
+        if isinstance(node, ast.BinOp) and isinstance(node.op, ast.RShift):
+            left, right = walk(node.left), names(node.right)
+            edges.update((a, b) for a in left for b in right)
+            return right
+        return names(node)
+
+    for node in ast.walk(_tree()):
+        if isinstance(node, ast.Expr) and isinstance(node.value, ast.BinOp):
+            walk(node.value)
+    return edges
+
+
+def test_no_immediate_failure_callback():
+    """작업 실패는 출근 요약(daily_alert)이 Airflow API 로 모아 알린다 (12/3). 즉시 알림이 다시 생기면 두 번 온다."""
+    tree = _tree()
+    assert not [n for n in ast.walk(tree) if isinstance(n, ast.keyword) and n.arg == "on_failure_callback"]
+    assert "SlackWebhookNotifier" not in DAG_FILE.read_text(encoding="utf-8")
+
+
+def test_check_is_not_behind_short_circuit():
+    """스위치 뒤에 있으면 스위치가 꺼진 날 trigger_rule 과 상관없이 점검까지 건너뛴다."""
+    edges = _edges()
+    for switch in ("silver_photo_apply_enabled", "rds_sync_enabled"):
+        behind, todo = set(), [switch]
+        while todo:
+            cur = todo.pop()
+            for a, b in edges:
+                if a == cur and b not in behind:
+                    behind.add(b)
+                    todo.append(b)
+        assert behind, switch  # 간선을 못 읽어 빈 채로 통과하는 것을 막는다
+        assert not behind & {"check_run", "generate_ingest_events", "rescue_photos"}, switch
+
+
+def test_check_rule_and_arguments():
+    tasks = _pod_tasks()
+    kw = tasks["check_run"]
+    assert ast.literal_eval(kw["trigger_rule"]) == "all_done"
+    assert ast.literal_eval(kw["retries"]) == 0
+    assert ast.literal_eval(kw["cmds"]) == ["python", "-m", "rebom.ingestion.slack_alert"]
+    args = _arguments(kw)
+    assert args[0] == "check" and "--dry-run" not in args
+    assert args[args.index("--photo-limit") + 1] == _arguments(tasks["rescue_photos"])[-1]
+    assert "or {}" in args[args.index("--run-id") + 1]  # XCom 이 없어도 템플릿이 깨지지 않는다
+    assert {("generate_ingest_events", "check_run"), ("rescue_photos", "check_run")} <= _edges()
+
+
+def test_nothing_waits_for_check():
+    """점검이 다른 작업을 막지 않는다. 운영 기록 요약은 점검을 만들기 전에 연결한다."""
+    assert not [e for e in _edges() if e[0] == "check_run"]
+    src = DAG_FILE.read_text(encoding="utf-8")
+    assert src.index(">> write_ops_summary") < src.index("check_run = pod_task(")
+
+
+def test_webhook_is_not_in_dag():
+    assert "hooks.slack.com" not in DAG_FILE.read_text(encoding="utf-8")
+
+
+def test_prod_pods_open_silver_prod_and_sync_reads_silver_env():
+    """Silver prod 는 REBOM_SILVER_PROD_ENABLED=1 파드에서만 열린다(environment_config). Silver·임베딩·동기화·운영 기록
+    파드가 모두 이 값을 받고, 동기화는 Silver 경로를 --silver-env 로 정한다(12/1 prod 전환)."""
+    consts = _constants()
+    assert consts["SILVER_PROD_ENABLED"] == "1"
+    opened, closed = [], []
+    for node in ast.walk(_tree()):
+        if isinstance(node, ast.Call) and getattr(node.func, "id", None) == "KubernetesPodOperator":
+            kw = {k.arg: k.value for k in node.keywords}
+            task = kw["task_id"]
+            name = ast.literal_eval(task) if isinstance(task, ast.Constant) else task.id
+            env = kw.get("env_vars")
+            keys = [ast.literal_eval(k) for k in env.keys] if isinstance(env, ast.Dict) else []
+            if "REBOM_SILVER_PROD_ENABLED" in keys:
+                v = env.values[keys.index("REBOM_SILVER_PROD_ENABLED")]
+                assert consts[v.id] == "1", name
+                opened.append(name)
+            else:
+                closed.append(name)
+    # task_id 2개 = embed_task(canary·embed) 와 sync_task(동기화 3경로) 안의 파드
+    assert sorted(opened) == sorted(["silver_shelter_apply", "silver_notice_apply", "silver_photo_apply",
+                                     "silver_gold_publish", "write_ops_summary", "task_id", "task_id"])
+    assert closed == ["task_id"]  # 수집 이미지(pod_task): Silver 를 읽지 않는다
+    src = DAG_FILE.read_text(encoding="utf-8")
+    assert 'arguments=[route, *ref, "--silver-env", SILVER_ENV, "--gold-env", GOLD_ENV]' in src
+
+
+def test_shelter_auto_trigger_dependencies():
+    edges = _edges()
+
+    assert ("silver_shelter_apply", "shelter_pipeline_enabled") in edges
+    assert ("shelter_pipeline_enabled", "trigger_shelter_detail") in edges
+
+    assert {
+        b for a, b in edges if a == "shelter_pipeline_enabled"
+    } == {"trigger_shelter_detail"}
+
+
+def test_shelter_auto_trigger_configuration():
+    calls = [
+        node for node in ast.walk(_tree())
+        if isinstance(node, ast.Call)
+        and getattr(node.func, "id", None) == "TriggerDagRunOperator"
+    ]
+
+    assert len(calls) == 1
+
+    kw = {k.arg: k.value for k in calls[0].keywords}
+
+    assert ast.literal_eval(kw["trigger_dag_id"]) == "shelter_detail"
+    assert ast.literal_eval(kw["reset_dag_run"]) is False
+    assert ast.literal_eval(kw["skip_when_already_exists"]) is True
+    assert ast.literal_eval(kw["wait_for_completion"]) is False
+    assert ast.literal_eval(kw["retries"]) == 0
+
+    conf = kw["conf"]
+    assert ast.literal_eval(conf.keys[0]) == "base_run_id"
+    assert conf.values[0].id == "BRONZE_RUN_ID"
+
+    run_id = kw["trigger_run_id"]
+    assert ast.literal_eval(run_id.left) == "shelter__"
+    assert run_id.right.id == "BRONZE_RUN_ID"
+
+
+def test_shelter_auto_trigger_disabled_by_default():
+    source = DAG_FILE.read_text(encoding="utf-8")
+    switch = source.split("shelter_pipeline_enabled =")[1].split(
+        "trigger_shelter_detail ="
+    )[0]
+
+    assert '"rebom_shelter_pipeline_enabled"' in switch
+    assert 'default="false"' in switch
+    assert 'SILVER_ENV == "prod"' in switch

@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Icon } from '@/components/icons/Icon'
 import { SectionTitle } from '@/components/ui/SectionTitle'
 import { adoptionFaqs, adoptionSteps } from '@/data/adoption-guide'
@@ -10,9 +10,21 @@ import { EventsExplorer } from './EventsExplorer'
 import { GuideTabs } from './GuideTabs'
 import { SupportExplorer } from './SupportExplorer'
 
+/** 챗봇이 '입양 절차 0N단계 보기'로 /guide?step=N 을 열면 그 단계를 펼치고 절차 칸으로 내린다(12-09) */
+export function stepFromSearch(search: string, count = adoptionSteps.length): number | null {
+  const n = Number(new URLSearchParams(search).get('step'))
+  return Number.isInteger(n) && n >= 1 && n <= count ? n - 1 : null
+}
+
 function AdoptionStepper() {
   const [step, setStep] = useState(0)
   const { navigate } = useExperience()
+  useEffect(() => {
+    const asked = stepFromSearch(window.location.search)
+    if (asked === null) return
+    setStep(asked) // eslint-disable-line react-hooks/set-state-in-effect -- 주소(?step)는 화면을 그린 뒤에만 읽을 수 있다
+    requestAnimationFrame(() => document.getElementById('guide-steps')?.scrollIntoView({ behavior: 'smooth', block: 'start' }))
+  }, [])
   const current = adoptionSteps[step]
   const act = (target: string) => (target.startsWith('/') ? navigate(target) : document.getElementById(target)?.scrollIntoView({ behavior: 'smooth', block: 'start' }))
   return <>
@@ -22,6 +34,7 @@ function AdoptionStepper() {
       <div className="step-tip"><Icon name="check" size={16} />{current.tip}</div>
       {current.note && <p className="step-note"><Icon name="leaf" size={15} />{current.note}</p>}
       {current.list && <div className="step-promise"><strong>{current.list.title}</strong><ul>{current.list.items.map(item => <li key={item}>{item}</li>)}</ul></div>}
+      {current.links && <div className="step-links">{current.links.map(l => <a key={l.href} className="step-action" href={l.href} target="_blank" rel="noopener noreferrer" aria-label={`${l.label} (동물사랑배움터, 새 창)`}>{l.label}<Icon name="arrow" size={15} /></a>)}</div>}
       {current.action && <button type="button" className="step-action" onClick={() => act(current.action!.target)}>{current.action.label}<Icon name="arrow" size={15} /></button>}
     </div></div>
   </>
@@ -60,7 +73,7 @@ export function AdoptionGuide() {
 /** /guide/support — 02 우리 지역 입양 지원 */
 export function AdoptionSupportScreen() {
   return <section className="guide-page">
-    <GuideHeading eyebrow="입양 후에도 함께해요" title="우리 지역 입양 혜택" text="입양하면 받을 수 있는 입양비·펫보험 혜택을 지역별로 모았어요. 지원은 보통 아이를 입양한 보호센터의 지역 기준이에요." />
+    <GuideHeading eyebrow="입양 후에도 함께해요" title="우리 지역 입양 혜택" text="입양하면 받을 수 있는 입양비·펫보험 혜택을 지역별로 모았어요. 지원은 보통 아이를 입양한 보호소의 지역 기준이에요." />
     <section className="guide-section"><SupportExplorer /></section>
   </section>
 }

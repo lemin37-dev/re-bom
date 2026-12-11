@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 from dataclasses import dataclass
 from functools import cache
 from pathlib import Path
@@ -21,6 +22,13 @@ TEMPLATE_DIR = Path(__file__).resolve().parent / "card_templates"
 NOT_TEMPLATES = ("lock", "golden")  # golden.json 과 golden_<버전>.json 은 예시 파일
 NOTE_SOURCES = ("special_mark", "info_text")  # info_text 는 비어 있으면 special_mark 를 쓴다
 PARAMS: dict[str, type] = {"size_small_max_inclusive": bool, "note_source": str, "allow_soci": bool}
+# 없어도 되는 params. tag_tasks = 카드에 넣을 태그 작업(없으면 셋 다). A3 는 성격만 넣는다(12-01)
+# card_llm = 글 카드 LLM 정리 버전(text_card@N). 있으면 카드는 fields 렌더 대신 embedding/card_llm.card_text 로 만든다(A4, 12-02)
+# species = 카드를 만들 종(dog/cat, 없으면 dog). C1 은 고양이 카드(12-06, embedding/cat_card)
+OPTIONAL_PARAMS: dict[str, type] = {"tag_tasks": list, "card_llm": str, "species": str}
+SPECIES = ("dog", "cat")
+TAG_TASKS = ("photo_trait", "text_personality", "text_health")  # tag_tasks 가 없는 템플릿(A1·A2)의 기본값
+ALLOWED_TAG_TASKS = (*TAG_TASKS, "photo_cat_trait")  # tag_tasks 에 쓸 수 있는 것. photo_cat_trait 는 고양이 C2(12-08)
 TOP_KEYS = {"template_version", "description", "fields", "separator", "tail", "params"}
 
 
@@ -118,6 +126,23 @@ class Template:
         return any(f["value"] == "tags" for f in self.content["fields"])
 
     @property
+    def tag_tasks(self) -> tuple[str, ...]:
+        """카드에 넣을 태그 작업. 태그 항목이 없는 템플릿은 ()."""
+        if not self.uses_tags:
+            return ()
+        return tuple(self.params.get("tag_tasks", TAG_TASKS))
+
+    @property
+    def card_llm(self) -> str | None:
+        """글 카드 LLM 정리 버전(text_card@N). A4 처럼 LLM 출력으로 카드를 조립하는 템플릿만."""
+        return self.params.get("card_llm")
+
+    @property
+    def species(self) -> str:
+        """이 템플릿으로 카드를 만드는 종. A1~A4 는 dog."""
+        return self.params.get("species", "dog")
+
+    @property
     def note_from_info_text(self) -> bool:
         return self.params["note_source"] == "info_text"
 
@@ -166,12 +191,22 @@ def validate(content: Any, version: str) -> None:
     if not isinstance(content["separator"], str) or not content["separator"]:
         problems.append("separator 는 비어 있지 않은 글자여야 함")
     params = content["params"]
-    if not isinstance(params, dict) or set(params) != set(PARAMS):
-        problems.append(f"params 는 {sorted(PARAMS)} 를 모두 가져야 함")
+    if not isinstance(params, dict) or not set(PARAMS) <= set(params) or set(params) - set(PARAMS) - set(OPTIONAL_PARAMS):
+        problems.append(f"params 는 {sorted(PARAMS)} 를 모두 가져야 함 (더 쓸 수 있는 것: {sorted(OPTIONAL_PARAMS)})")
     else:
-        problems += [f"params.{k} 는 {t.__name__} 여야 함" for k, t in PARAMS.items() if type(params[k]) is not t]
+        types = PARAMS | OPTIONAL_PARAMS
+        problems += [f"params.{k} 는 {types[k].__name__} 여야 함" for k in params if type(params[k]) is not types[k]]
         if params["note_source"] not in NOTE_SOURCES:
             problems.append(f"params.note_source 는 {NOTE_SOURCES} 중 하나")
+        if "card_llm" in params and not re.fullmatch(r"text_card@[1-9][0-9]*", params["card_llm"]):
+            problems.append("params.card_llm 은 text_card@N 이어야 함")
+        if params.get("species", "dog") not in SPECIES:
+            problems.append(f"params.species 는 {SPECIES} 중 하나")
+        if params.get("species") == "cat" and "card_llm" not in params:
+            problems.append("고양이 템플릿은 params.card_llm 이 있어야 함 (카드는 cat_card.card_text 로 조립)")
+        tasks = params.get("tag_tasks", list(TAG_TASKS))
+        if isinstance(tasks, list) and (not tasks or len(set(tasks)) != len(tasks) or set(tasks) - set(ALLOWED_TAG_TASKS)):
+            problems.append(f"params.tag_tasks 는 {ALLOWED_TAG_TASKS} 중 겹치지 않는 1개 이상")
     if problems:
         raise TemplateError(f"{version}: " + "; ".join(problems))
 

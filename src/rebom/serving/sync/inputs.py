@@ -111,7 +111,11 @@ def scan(catalog, table_name: str, *, snapshot_id: int | None = None, fields: Se
 
 
 def shelters(catalog, table_name: str) -> dict[str, dict[str, Any]]:
-    rows = scan(catalog, table_name, fields=("care_reg_no", "care_name", "care_tel", "care_address"))
+    table = catalog.load_table(table_name)
+    fields = ("care_reg_no", "care_name", "care_tel", "care_address")
+    if "sido" in {field.name for field in table.schema().fields}:
+        fields += ("sido",)
+    rows = scan(catalog, table_name, fields=fields)
     return {str(r["care_reg_no"]).strip(): r for r in rows if r.get("care_reg_no")}
 
 
@@ -123,6 +127,19 @@ def registry_config(catalog, env, task: str, version: str) -> tuple[dict[str, An
 
     config = resolve_version(catalog, env, task, version)
     return config, canonical_config(config)[1]
+
+
+def registry_versions(catalog, env) -> list[dict[str, Any]]:
+    """Gold 레지스트리에 등록된 버전 전체 (task, version, config_hash, registered_at)."""
+    from rebom.common.gold_catalog import VERSION_REGISTRY_TABLE
+
+    rows = scan(catalog, env.table(VERSION_REGISTRY_TABLE), fields=("task", "version", "config_hash", "registered_at"))
+    return sorted(rows, key=lambda r: (r["task"], _version_no(r["version"])))
+
+
+def _version_no(version: str) -> int:
+    tail = str(version).rsplit("@", 1)[-1]
+    return int(tail) if tail.isdigit() else -1
 
 
 def legacy_key(task: str, config: dict[str, Any]) -> tuple[str | None, str | None]:
@@ -155,9 +172,15 @@ def gold_rows(catalog, env, base_table: str, task: str, version: str, config: di
                 row_filter=version_filter(task, version, config, legacy=legacy, has_model=has_model))
 
 
+IN_FILTER_MAX = 5000  # 이보다 적으면 Gold 스캔에서 sha256 으로 미리 거른다(파일에서 읽는 행 자체를 줄임)
+
+
 def image_vectors(catalog, env, version: str, config: dict[str, Any], shas: set[str], *,
                   legacy: bool = True) -> dict[str, dict[str, Any]]:
-    """sha256 → {embedding(float 목록), gold_run_id}. 필요한 sha256 만 남긴다."""
+    """sha256 → {embedding(float32 array), gold_run_id}. 필요한 sha256 만 남긴다.
+
+    벡터는 파이썬 float 목록으로 풀지 않는다(4만 장 × 768 을 풀면 약 1GB, 12/1 파드 2Gi 에서 OOMKilled).
+    to_vector_literal·plan 은 순회만 하므로 array 그대로 쓴다."""
     from rebom.common import gold_catalog as gc
     from rebom.embedding.gold_store import vectors_of
 
@@ -165,8 +188,14 @@ def image_vectors(catalog, env, version: str, config: dict[str, Any], shas: set[
     import pyarrow as pa
     import pyarrow.compute as pc
 
-    arrow = table.scan(row_filter=version_filter("image_embedding", version, config, legacy=legacy),
-                       selected_fields=("subject_key", "gold_run_id", "embedding")).to_arrow()
+    if not shas:
+        return {}
+    from pyiceberg.expressions import And, In
+
+    row_filter = version_filter("image_embedding", version, config, legacy=legacy)
+    if len(shas) <= IN_FILTER_MAX:
+        row_filter = And(row_filter, In("subject_key", sorted(shas)))
+    arrow = table.scan(row_filter=row_filter, selected_fields=("subject_key", "gold_run_id", "embedding")).to_arrow()
     # 벡터를 파이썬 값으로 바꾸기 전에 필요한 사진만 남긴다 (전체 벡터를 다 바꾸면 느리다)
     arrow = arrow.filter(pc.is_in(arrow.column("subject_key"), value_set=pa.array(sorted(shas), pa.string())))
     out: dict[str, dict[str, Any]] = {}
@@ -175,7 +204,7 @@ def image_vectors(catalog, env, version: str, config: dict[str, Any], shas: set[
         if sha in shas:
             if sha in out:
                 raise RuntimeError(f"같은 버전에 같은 사진 벡터가 두 개 있음: {sha}")
-            out[sha] = {"embedding": list(vec), "gold_run_id": run}
+            out[sha] = {"embedding": vec, "gold_run_id": run}
     return out
 
 
@@ -185,10 +214,13 @@ def text_vectors(catalog, env, version: str, config: dict[str, Any], *, legacy: 
 
     table = catalog.load_table(env.table(gc.TEXT_EMBEDDING_TABLE))
     arrow = table.scan(row_filter=version_filter("text_embedding", version, config, legacy=legacy),
-                       selected_fields=("subject_key", "source_hash", "gold_run_id", "gold_updated_at",
+                       selected_fields=("subject_key", "source_hash", "gold_run_id", "gold_updated_at", "input_text",
                                         "embedding")).to_arrow()
-    cols = {c: arrow.column(c).to_pylist() for c in ("subject_key", "source_hash", "gold_run_id", "gold_updated_at")}
-    return [{**{c: cols[c][i] for c in cols}, "embedding": list(v)} for i, v in enumerate(vectors_of(arrow))]
+    # input_text = 임베딩한 카드 본문(가린 글). RDS card_text 로 가서 공고의 한 줄 소개가 된다(011)
+    cols = {c: arrow.column(c).to_pylist()
+            for c in ("subject_key", "source_hash", "gold_run_id", "gold_updated_at", "input_text")}
+    # 벡터는 float32 array 그대로 둔다 (image_vectors 와 같은 이유)
+    return [{**{c: cols[c][i] for c in cols}, "embedding": v} for i, v in enumerate(vectors_of(arrow))]
 
 
 def text_tag_inputs(catalog, env, task: str, version: str, config: dict[str, Any], *,

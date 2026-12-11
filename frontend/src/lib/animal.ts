@@ -38,7 +38,7 @@ export function noticePeriod(a: Animal) {
 export function statusLabel(a: Animal) {
   if (!a.protectedNow) return a.state || '공고 종료'
   if (isAvailable(a)) return '입양 가능'
-  return `공고 중 D-${daysUntilNoticeEnd(a)}`
+  return `가족 찾는 중 D-${daysUntilNoticeEnd(a)}`
 }
 
 export function availabilityLabel(a: Animal) {
@@ -49,13 +49,12 @@ export function availabilityLabel(a: Animal) {
   return `${next.getMonth() + 1}월 ${next.getDate()}일부터 입양 가능`
 }
 
-/** 구조일 → 공고 종료까지 중 오늘의 위치 (0~100) */
-export function noticeProgress(a: Animal) {
-  const start = parseYmd(a.happenDate) ?? parseYmd(a.noticeStart)
-  const end = parseYmd(a.noticeEnd)
-  if (!start || !end || end <= start) return 100
-  const ratio = (startOfToday().getTime() - start.getTime()) / (end.getTime() - start.getTime())
-  return Math.max(0, Math.min(100, Math.round(ratio * 100)))
+/** 공고 종료 다음 날 'MM.DD' (입양 가능해지는 날). 종료일이 없으면 '-' */
+export function nextDayLabel(ymd: string | null | undefined) {
+  const end = parseYmd(ymd)
+  if (!end) return '-'
+  const next = new Date(end.getTime() + DAY)
+  return `${String(next.getMonth() + 1).padStart(2, '0')}.${String(next.getDate()).padStart(2, '0')}`
 }
 
 /** 공고 문장에서 성격·생활 태그 추출 (태깅 모델이 붙기 전 단순 단어 규칙) */
@@ -88,4 +87,50 @@ export function animalTitle(a: Animal) {
 /** 카드·상세 요약 줄: '2022년생 · 16.1kg(중형) · 흰색 · 중성화 안 함'. 출생 연도가 없으면 뺌 */
 export function animalMeta(a: Animal) {
   return [a.birthYear ? `${a.birthYear}년생` : null, weightSizeLabel(a), a.color, a.care].filter(Boolean).join(' · ')
+}
+
+/** 카드 요약 줄: 출생 연도 · 몸무게. 크기·털색·성별·중성화는 조건 칩(FilterChips)으로 따로 보임 */
+export function cardMeta(a: Animal) {
+  return [a.birthYear ? `${a.birthYear}년생` : null, a.weightLabel].filter(Boolean).join(' · ')
+}
+
+/**
+ * 카드에 보일 한 줄 소개: 카드 글(A4)에서 털색과 성격만 골라 씁니다.
+ * 생김새는 사진으로, 특징(건강·목줄 등)은 상세에서, 크기는 조건 칩으로 보이므로 카드 글에서는 뺍니다.
+ * 카드 글이 없으면(고양이 등) 원문 specialMark 를 그대로 씁니다.
+ */
+export function cardIntro(a: Animal): { text: string; source: 'card' | 'quote' } | null {
+  if (a.intro) {
+    const color = a.intro.match(/(?:^|\.\s*)털색\s*:?\s*([^.]+)\./)?.[1]?.trim()
+    const traits = a.intro.match(/(?:^|\.\s*)성격\s*:\s*([^.]+)\./)?.[1]?.trim()
+    const parts = [color && `털색 ${color}`, traits && `성격 ${traits}`].filter(Boolean)
+    if (parts.length) return { text: parts.join(' · '), source: 'card' }
+  }
+  // 원문이 '.' 같은 기호뿐이면 소개 줄을 비운다
+  const quote = a.quote?.trim()
+  return quote && /[\p{L}\p{N}]/u.test(quote) ? { text: quote, source: 'quote' } : null
+}
+
+export type FilterChip = { key: 'size' | 'color' | 'gender' | 'neuter'; label: string; value: string }
+
+/** 검색 조건(필터)과 같은 묶음으로 보여 줄 칩: 크기 · 털색 계열 · 성별 · 중성화. value 는 조건 창의 값과 같음 */
+export function filterChips(a: Animal): FilterChip[] {
+  const chips: FilterChip[] = []
+  if (a.size) chips.push({ key: 'size', label: `${a.size}`, value: a.size })
+  for (const g of a.colorGroups) chips.push({ key: 'color', label: g === '기타' ? '기타 털색' : `${g.replace('계열', '')} 계열`, value: g })
+  if (a.gender === '수컷' || a.gender === '암컷') chips.push({ key: 'gender', label: a.gender, value: a.gender })
+  if (a.neutered === 'Y') chips.push({ key: 'neuter', label: '중성화 함', value: '중성화 함' })
+  if (a.neutered === 'N') chips.push({ key: 'neuter', label: '중성화 안 함', value: '중성화 안 함' })
+  return chips
+}
+
+/**
+ * 상세의 '이 아이 이야기': 카드 글(A4)을 [항목, 내용] 줄로. 털색·크기는 사진 옆 필수 정보에 있어 뺍니다.
+ * 예: '털색 흰색. 성격: 순함. 특징: 목테 착용. 크기: 대형견.' → [['성격', '순함'], ['특징', '목테 착용']]
+ */
+export function introLines(intro: string): [string, string][] {
+  return intro.split(/\.\s+|\.$/).map(s => s.trim()).filter(Boolean)
+    .map(s => s.match(/^([^:]{1,6}):\s*(.+)$/))
+    .filter((m): m is RegExpMatchArray => !!m && !['털색', '크기'].includes(m[1].trim()))
+    .map(m => [m[1].trim(), m[2].trim()])
 }

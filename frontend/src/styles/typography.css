@@ -1,0 +1,55 @@
+/*
+ * 글자 단계 정리 (12-09, L1·L2·L3 / 12-10 섹션 제목부터 아래 단계를 모두 +2px)
+ * 같은 역할의 글자는 페이지가 달라도 같은 크기·굵기로 보이게 합니다. globals.css 에서 readability.css 다음에 불러옵니다.
+ *
+ *            웹    앱
+ * 페이지 제목  32    27~29 (28px 이상 큰 제목은 그대로)
+ * 섹션 제목    26    22
+ * 소제목      22    20
+ * 카드 이름    20    18
+ * 본문        18    16
+ * 설명·보조    16    14
+ * 최소 글자    14    13
+ * 굵기: 본문 400 · 강조 600 · 소제목 700 · 큰 제목 800
+ */
+
+/* ── 웹 ── */
+.web-preview-mode :is(.hero > h1, .page-heading h1) { font-size: 32px; font-weight: 800; }
+.web-preview-mode :is(.section-heading h2, .results-title h2, .data-promise h2) { font-size: 26px; font-weight: 700; letter-spacing: -.6px; }
+.web-preview-mode :is(.step-description h3, .shelter-contact h3, .detail-timeline .timeline-heading h3, .about-cta h2) { font-size: 22px; font-weight: 700; }
+.web-preview-mode :is(.guide-checklist .tier-title, .checklist-intro h3, .about-flow h3) { font-size: 18px; font-weight: 700; }
+.web-preview-mode .data-promise-items h3 { font-size: 16px; font-weight: 600; }
+.web-preview-mode .stat-card h3 { font-size: 16px; }
+.web-preview-mode .card-title-row .card-title h3 { font-size: 20px; font-weight: 800; letter-spacing: -.5px; }
+.web-preview-mode .profile-heading h1 { font-weight: 800; }
+.web-preview-mode :is(.hero > p, .page-heading p) { font-size: 18px; }
+.web-preview-mode .section-heading > p { font-size: 16px; }
+.web-preview-mode .guide-page .step-description .step-detail p { font-size: 18px; }
+.web-preview-mode .guide-page .faq-item h3 > button { font-size: 18px; font-weight: 600; }
+.web-preview-mode .faq-item p { font-size: 16px; }
+
+/* ── 앱 ── */
+.mobile-app :is(.section-heading h2, .mobile-results-heading h2, .data-promise h2) { font-size: 22px; font-weight: 700; }
+.mobile-app :is(.step-description h3, .shelter-contact h3, .detail-timeline .timeline-heading h3, .about-cta h2) { font-size: 20px; font-weight: 700; }
+.mobile-app .checklist-intro h3 { font-size: 16px; font-weight: 700; }
+.mobile-app :is(.mobile-pet-title .card-title h3, .card-title-row .card-title h3) { font-size: 18px; font-weight: 700; }
+.mobile-app :is(.mobile-hero > p, .page-heading p) { font-size: 16px; }
+.mobile-app .section-heading > p { font-size: 14px; }
+.mobile-app .guide-page .faq-item h3 > button { font-weight: 600; }
+.mobile-app .faq-item p { font-size: 15px; }
+
+/* ── L3 카드 소개 문장: 굵은 12px → 보통 굵기 13px(앱 12px) ── */
+.card-body blockquote.card-intro, .mobile-pet-copy blockquote.card-intro { color: var(--color-ink); font-weight: 400; font-size: 15px; }
+.mobile-pet-copy blockquote.card-intro, .mobile-app .card-body blockquote.card-intro { font-size: 14px; }
+
+/* ── 숫자 자릿수 맞춤 ── */
+:is(.status-badge, .distance-badge, .results-title, .load-more, .mobile-load-more, .timeline-steps, .animal-meta, .mobile-pet-meta, .stat-card strong, .directory-count) { font-variant-numeric: tabular-nums; }
+
+/* ── 앱 상세: 접히는 섹션(01·02)과 펼친 섹션(03·04) 제목을 같은 모양으로 ── */
+.mobile-app .mobile-information > summary > span { font-size: 20px; font-weight: 700; letter-spacing: -.5px; }
+.mobile-app details.mobile-information > summary > span > small { color: var(--color-sage); font-weight: 700; }
+.mobile-app :is(.information-section, .similar-section) .section-heading h2 { font-size: 20px; letter-spacing: -.5px; }
+
+/* ── K8 카드 제목 줄(12-09, A안): 이름 + 상태 배지 / 아래 줄에 출생 연도 · 체중. 긴 이름에서도 정보가 잘리지 않음 ── */
+.animal-card .card-title-row { align-items: flex-start; }
+.animal-card .card-title { flex-direction: column; align-items: flex-start; gap: 3px; min-width: 0; }

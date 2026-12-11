@@ -27,7 +27,8 @@ def conn():
     c = psycopg.connect(DSN, autocommit=True)
     c.execute("DROP SCHEMA public CASCADE; CREATE SCHEMA public; CREATE DOMAIN vector AS text")
     for name in ("003_service_tables.sql", "004_vector_tables_v01.sql", "005_schema_migrations.sql",
-                 "006_embedding_drop_config_columns.sql", "007_image_embedding_drop_photo_run_id.sql"):
+                 "006_embedding_drop_config_columns.sql", "007_image_embedding_drop_photo_run_id.sql",
+                 "010_vector_drop_trace_columns.sql", "014_service_notice_care_sido.sql"):
         c.execute((MIGRATIONS / name).read_text(encoding="utf-8").replace("vector(768)", "vector"))
     yield c
     c.close()
@@ -114,11 +115,11 @@ def test_full_flow(conn, monkeypatch, capsys):
     r = run(capsys, "photo_vector")
     assert r["photo"]["upserts"] == 3
     assert r["image_vector"]["upserts"] == 1 and r["image_vector"]["waiting_vector"] == 2
-    row = conn.execute("SELECT version, sha256, s3_key, gold_run_id, embedding::text FROM image_embedding").fetchone()
-    assert row == ("image_embedding@1", SHA_A, "bronze/rescue/images/1001/popfile1.jpg", "g1", "[0.1,0.2]")
+    row = conn.execute("SELECT version, sha256, embedding::text FROM image_embedding").fetchone()
+    assert row == ("image_embedding@1", SHA_A, "[0.1,0.2]")
 
     r = run(capsys, "tag")
-    assert r["tag"]["upserts"] == 1 and r["skipped_tasks"] == ["photo_breed", "text_personality", "text_health"]
+    assert r["tag"]["upserts"] == 1 and r["skipped_tasks"] == ["photo_breed", "photo_cat_trait", "text_personality", "text_health"]
     assert conn.execute("SELECT desertion_no, tag_label, version FROM service_notice_tag").fetchall() == [
         ("1001", "늘어진 귀", "photo_trait@1")]
 
@@ -192,8 +193,8 @@ def test_bulk_upsert_and_delete_dedupe(conn):
     with conn.transaction():
         db.upsert_photos(conn, [{"desertion_no": "9", "image_slot": 1, "sha256": SHA_A, "photo_version": 1,
                                  "serving_s3_key": "s", "thumb_s3_key": "t"}], 1)
-        db.upsert_image_vectors(conn, [{"desertion_no": "9", "image_slot": 1, "version": v, "photo_version": 1,
-                                        "sha256": SHA_A, "s3_key": "k", "gold_run_id": "g", "embedding": [0.5]}
+        db.upsert_image_vectors(conn, [{"desertion_no": "9", "image_slot": 1, "version": v,
+                                        "sha256": SHA_A, "embedding": [0.5]}
                                        for v in ("image_embedding@1", "image_embedding@2")])
         assert db.delete_image_vectors(conn, [("9", 1), ("9", 1)], "image_embedding@1") == 1
     assert conn.execute("SELECT version FROM image_embedding").fetchall() == [("image_embedding@2",)]
@@ -209,3 +210,140 @@ def test_query_config_only_for_matching_active_row(conn):
     assert db.set_query_config(conn, "text_embedding", "text_embedding@3", hash_, qc) is False
     got = conn.execute("SELECT query_config FROM active_version WHERE task = 'text_embedding'").fetchone()[0]
     assert got == qc
+
+
+# ---- activate · versions ----------------------------------------------------------------------------------------
+
+HASH_2 = "e" * 64
+
+
+def _registry(monkeypatch, hashes: dict[str, str], configs: dict[str, dict] | None = None):
+    """버전 → 해시 레지스트리. 등록되지 않은 버전이면 resolve_version 처럼 멈춘다."""
+    configs = configs or {}
+
+    def registry_config(catalog, env, task, version):
+        if version not in hashes:
+            raise ValueError(f"Unregistered Gold version: {version}")
+        return configs.get(version, {"model_id": "gemini-embedding-2", "dim": 768}), hashes[version]
+
+    monkeypatch.setattr(inputs, "registry_config", registry_config)
+
+
+def _ready(conn, monkeypatch, capsys) -> Fake:
+    fake = Fake()
+    fake.install(monkeypatch)
+    activate(conn, "text_embedding", "text_embedding@3")
+    _registry(monkeypatch, {"text_embedding@3": CFG_HASH, "text_embedding@4": HASH_2})
+    run(capsys, "notice_status")
+    run(capsys, "text_vector")
+    return fake
+
+
+def _active(conn, task):
+    return conn.execute("SELECT version, config_hash, query_config, previous_version, activated_by FROM active_version "
+                        "WHERE task = %s", (task,)).fetchone()
+
+
+def test_activate_switches_and_loads_in_one_transaction(conn, monkeypatch, capsys):
+    fake = _ready(conn, monkeypatch, capsys)
+    fake.text = [{**fake.text[0], "source_hash": SHA_B, "embedding": [0.9]}]  # 새 버전 벡터
+
+    dry = run(capsys, "activate", "--version", "text_embedding@4", "--by", "lemin", "--dry-run")
+    assert dry["changed"] is True and dry["sync"]["text_vector"]["upserts"] == 1
+    assert _active(conn, "text_embedding")[0] == "text_embedding@3"  # 되돌림
+    assert conn.execute("SELECT count(*) FROM text_embedding WHERE version = 'text_embedding@4'").fetchone()[0] == 0
+
+    r = run(capsys, "activate", "--version", "text_embedding@4", "--by", "lemin")
+    assert r["before"]["version"] == "text_embedding@3" and r["sync_route"] == "text_vector"
+    assert r["query_config"] == {"model_id": "gemini-embedding-2", "dim": 768}
+    assert _active(conn, "text_embedding") == ("text_embedding@4", HASH_2, {"model_id": "gemini-embedding-2", "dim": 768},
+                                               "text_embedding@3", "lemin")
+    rows = dict(conn.execute("SELECT version, text_sha256 FROM text_embedding").fetchall())
+    assert rows == {"text_embedding@3": SHA_A, "text_embedding@4": SHA_B}  # 옛 버전 행은 되돌리기용으로 남는다
+
+    again = run(capsys, "activate", "--version", "text_embedding@4", "--by", "other")
+    assert again["changed"] is False
+    assert _active(conn, "text_embedding")[3:] == ("text_embedding@3", "lemin")  # 같은 버전이면 기록을 바꾸지 않는다
+
+    back = run(capsys, "activate", "--version", "text_embedding@3", "--by", "lemin")  # 되돌리기
+    assert back["changed"] is True and back["sync"]["text_vector"]["upserts"] == 1  # 그사이 바뀐 글만
+    assert _active(conn, "text_embedding")[0::3] == ("text_embedding@3", "text_embedding@4")
+
+
+def test_activate_rolls_back_when_sync_fails(conn, monkeypatch, capsys):
+    _ready(conn, monkeypatch, capsys)
+    _registry(monkeypatch, {"text_embedding@3": CFG_HASH, "text_embedding@4": HASH_2},
+              {"text_embedding@4": {"template_version": "A4"}})  # model_id·dim 이 없어 query_config 를 못 채움
+    with pytest.raises(RuntimeError, match="query_config"):
+        cli.main(["activate", "--version", "text_embedding@4", "--by", "lemin"])
+    assert _active(conn, "text_embedding")[:2] == ("text_embedding@3", CFG_HASH)
+
+    with pytest.raises(ValueError, match="Unregistered"):
+        cli.main(["activate", "--version", "text_embedding@9", "--by", "lemin"])
+    assert _active(conn, "text_embedding")[0] == "text_embedding@3"
+
+
+def test_activate_new_tag_task_after_photo_route(conn, monkeypatch, capsys):
+    fake = Fake()
+    fake.install(monkeypatch)
+    _registry(monkeypatch, {"photo_trait@1": CFG_HASH})
+    run(capsys, "notice_status")
+    run(capsys, "photo_vector")
+    r = run(capsys, "activate", "--version", "photo_trait@1", "--by", "lemin")
+    assert r["before"] is None and r["sync"]["tag"]["upserts"] == 1 and "query_config" not in r
+    assert _active(conn, "photo_trait")[:2] == ("photo_trait@1", CFG_HASH)
+
+
+def test_daily_sync_stops_if_active_changed_while_waiting(conn, monkeypatch, capsys):
+    """경로가 활성 버전을 읽은 뒤 activate 가 커밋했으면 옛 버전으로 쓰지 않고 멈춘다."""
+    fake = _ready(conn, monkeypatch, capsys)
+    real = db.active_versions
+    calls = []
+
+    def first_read_is_old(c):
+        calls.append(1)
+        out = real(c)
+        if len(calls) == 1:  # 경로가 처음 읽은 직후 다른 연결에서 전환됨
+            with psycopg.connect(DSN, autocommit=True) as other:
+                other.execute("UPDATE active_version SET version = 'text_embedding@4', config_hash = %s "
+                              "WHERE task = 'text_embedding'", (HASH_2,))
+        return out
+
+    monkeypatch.setattr(db, "active_versions", first_read_is_old)
+    with pytest.raises(RuntimeError, match="activate 와 겹침"):
+        cli.main(["text_vector"])
+    assert fake  # 입력은 그대로
+
+
+def test_versions_lists_registry_and_active(conn, monkeypatch, capsys):
+    Fake().install(monkeypatch)
+    activate(conn, "text_embedding", "text_embedding@3")
+    monkeypatch.setattr(inputs, "registry_versions", lambda catalog, env: [
+        {"task": "text_embedding", "version": "text_embedding@3", "config_hash": CFG_HASH, "registered_at": "t1"},
+        {"task": "text_embedding", "version": "text_embedding@4", "config_hash": HASH_2, "registered_at": "t2"},
+        {"task": "photo_trait", "version": "photo_trait@1", "config_hash": CFG_HASH, "registered_at": "t0"}])
+    r = run(capsys, "versions")
+    te = r["tasks"]["text_embedding"]
+    assert te["active"]["version"] == "text_embedding@3" and te["sync_route"] == "text_vector"
+    assert [(v["version"], v["active"], v.get("hash_matches")) for v in te["registry"]] == [
+        ("text_embedding@3", True, True), ("text_embedding@4", False, None)]
+    assert r["tasks"]["photo_trait"]["active"] is None
+
+
+def test_text_vector_fills_card_text_after_011(conn, monkeypatch, capsys):
+    """011 전에는 해시·벡터만 쓰고, 011 을 적용한 뒤 첫 실행이 같은 해시의 행에도 카드 본문(card_text)을 채운다."""
+    fake = Fake()
+    fake.text[0]["input_text"] = "털색 흰색. 성격: 순함. 크기: 소형견."
+    fake.install(monkeypatch)
+    activate(conn, "text_embedding", "text_embedding@4")
+    run(capsys, "notice_status")
+    assert run(capsys, "text_vector")["text_vector"]["upserts"] == 1  # 011 전: card_text 칸 없이도 돈다
+
+    conn.execute((MIGRATIONS / "011_text_embedding_card_text.sql").read_text(encoding="utf-8"))
+    fake.publication.update(publish_seq=2)
+    r = run(capsys, "text_vector")
+    assert r["text_vector"]["upserts"] == 1 and r["text_vector"]["unchanged"] == 0  # 같은 해시지만 본문이 비어 다시 씀
+    assert conn.execute("SELECT card_text FROM text_embedding WHERE desertion_no = '1001'").fetchone() == (
+        "털색 흰색. 성격: 순함. 크기: 소형견.",)
+    fake.publication.update(publish_seq=3)
+    assert run(capsys, "text_vector")["text_vector"]["unchanged"] == 1  # 채운 뒤에는 그대로

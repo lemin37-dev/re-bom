@@ -9,7 +9,7 @@ import re
 from dataclasses import dataclass
 from typing import Any, Iterable, Mapping, Sequence
 
-ROUTES = ("notice_status", "photo_vector", "tag", "text_vector")
+ROUTES = ("notice_status", "photo_vector", "tag", "text_vector", "shelter_detail")
 _RUN_ID = re.compile(r"\d{8}T\d{6}")
 
 
@@ -55,7 +55,7 @@ def lock_route(conn, route: str) -> dict[str, Any] | None:
 
 def check_order(route: str, state: Mapping[str, Any], pos: Position) -> bool:
     """새 입력이면 True, 같은 입력의 재실행이면 False(멱등으로 다시 적용), 오래된 입력이면 StaleInput."""
-    if route == "notice_status":
+    if route in ("notice_status", "shelter_detail"):
         if not pos.silver_run_id or not _RUN_ID.match(pos.silver_run_id):
             raise ValueError(f"Silver run_id 는 시각(YYYYMMDDTHHMMSS)으로 시작해야 순서를 비교할 수 있습니다: {pos.silver_run_id!r}")
         last = state.get("last_silver_run_id")
@@ -88,6 +88,36 @@ def active_versions(conn) -> dict[str, dict[str, Any]]:
     return {t: {"version": v, "config_hash": h} for t, v, h in rows}
 
 
+def active_rows(conn) -> list[dict[str, Any]]:
+    """active_version 전체 (versions 명령 출력용)."""
+    cols = ("task", "version", "config_hash", "query_config", "previous_version", "activated_at", "activated_by")
+    return [dict(zip(cols, r)) for r in conn.execute(f"SELECT {', '.join(cols)} FROM active_version ORDER BY task")]
+
+
+def activate(conn, task: str, version: str, config_hash: str, by: str) -> dict[str, Any] | None:
+    """task 의 활성 버전을 version·config_hash 로 바꾸고 바꾸기 전 행을 돌려준다(없으면 None).
+
+    다른 버전으로 바뀌면 직전 버전을 previous_version 에 남기고 query_config 를 비운다(같은 트랜잭션의 동기화가
+    레지스트리 값으로 채운다). 같은 버전·같은 해시면 previous_version·query_config 를 그대로 둔다."""
+    row = conn.execute("SELECT version, config_hash, previous_version FROM active_version WHERE task = %s FOR UPDATE",
+                       (task,)).fetchone()
+    before = None if row is None else {"version": row[0], "config_hash": row[1], "previous_version": row[2]}
+    if before is None:
+        conn.execute("INSERT INTO active_version (task, version, config_hash, activated_by) VALUES (%s, %s, %s, %s)",
+                     (task, version, config_hash, by))
+    elif (before["version"], before["config_hash"]) != (version, config_hash):
+        previous = before["previous_version"] if before["version"] == version else before["version"]
+        conn.execute(
+            "UPDATE active_version SET version = %s, config_hash = %s, query_config = NULL, previous_version = %s, "
+            "activated_by = %s, activated_at = now() WHERE task = %s", (version, config_hash, previous, by, task))
+    return before
+
+
+def query_config_of(conn, task: str) -> dict[str, Any] | None:
+    row = conn.execute("SELECT query_config FROM active_version WHERE task = %s", (task,)).fetchone()
+    return None if row is None else row[0]
+
+
 def set_query_config(conn, task: str, version: str, config_hash: str, qc: Mapping[str, Any]) -> bool:
     """활성 행이 이 버전·설정 해시일 때만 query_config 를 바꾼다. 바뀌었으면 True (같은 값이면 False)."""
     import json
@@ -103,8 +133,8 @@ def set_query_config(conn, task: str, version: str, config_hash: str, qc: Mappin
 
 def existing_notices(conn) -> dict[str, dict[str, Any]]:
     rows = conn.execute(
-        "SELECT desertion_no, content_hash, status_group, closed_transition_at, visible_until FROM service_notice")
-    return {r[0]: {"content_hash": r[1], "status_group": r[2], "closed_transition_at": r[3], "visible_until": r[4]}
+        "SELECT desertion_no, content_hash, status_group, closed_transition_at, visible_until, care_reg_no, care_address, care_sido FROM service_notice")
+    return {r[0]: {"content_hash": r[1], "status_group": r[2], "closed_transition_at": r[3], "visible_until": r[4], "care_reg_no": r[5], "care_address": r[6], "care_sido": r[7]}
             for r in rows}
 
 
@@ -194,7 +224,7 @@ def existing_image_vectors(conn, version: str) -> dict[tuple[str, int], str]:
 
 def upsert_image_vectors(conn, rows: Sequence[Mapping[str, Any]]) -> int:
     rows = [{**r, "embedding": to_vector_literal(r["embedding"])} for r in rows]
-    cols = ("desertion_no", "image_slot", "version", "photo_version", "sha256", "s3_key", "gold_run_id", "embedding")
+    cols = ("desertion_no", "image_slot", "version", "sha256", "embedding")  # 추적 칸(s3_key 등)은 010 에서 뺌
     return _upsert(conn, "image_embedding", cols, ("desertion_no", "image_slot", "version"), rows,
                    casts={"embedding": "::vector"}, extra_set="embedded_at = now()")
 
@@ -228,18 +258,27 @@ def delete_tags(conn, keys: Iterable[tuple]) -> int:
 
 # ---- 글 벡터 -----------------------------------------------------------------------------------------------------
 
-def existing_text_vectors(conn, version: str) -> dict[str, str]:
-    rows = conn.execute("SELECT desertion_no, text_sha256 FROM text_embedding WHERE version = %s AND text_kind = 'card'",
-                        (version,))
+def has_card_text(conn) -> bool:
+    """011(카드 본문 card_text)이 적용됐는지. 적용 전에도 글 벡터 동기화가 예전처럼 돌게 한다."""
+    return conn.execute("SELECT 1 FROM information_schema.columns WHERE table_schema = current_schema() "
+                        "AND table_name = 'text_embedding' AND column_name = 'card_text'").fetchone() is not None
+
+
+def existing_text_vectors(conn, version: str, card_text: bool = False) -> dict[str, str | None]:
+    """공고 → text_sha256. card_text 가 있는 DB 에서는 본문이 빈 행을 None 으로 돌려 다시 쓰게 한다(011 적용 뒤 첫 실행)."""
+    sha = "CASE WHEN card_text IS NULL THEN NULL ELSE text_sha256 END" if card_text else "text_sha256"
+    rows = conn.execute(f"SELECT desertion_no, {sha} FROM text_embedding WHERE version = %s", (version,))
     return {r[0]: r[1] for r in rows}
 
 
-def upsert_text_vectors(conn, rows: Sequence[Mapping[str, Any]]) -> int:
+def upsert_text_vectors(conn, rows: Sequence[Mapping[str, Any]], card_text: bool = False) -> int:
     rows = [{**r, "embedding": to_vector_literal(r["embedding"])} for r in rows]
-    cols = ("desertion_no", "text_kind", "version", "text_sha256", "gold_run_id", "embedding")
-    return _upsert(conn, "text_embedding", cols, ("desertion_no", "text_kind", "version"), rows,
+    cols = ("desertion_no", "version", "text_sha256", "embedding")  # text_kind·gold_run_id 는 010 에서 뺌
+    if card_text:
+        cols += ("card_text",)  # 011: 공고 카드의 한 줄 소개
+    return _upsert(conn, "text_embedding", cols, ("desertion_no", "version"), rows,
                    casts={"embedding": "::vector"}, extra_set="embedded_at = now()")
 
 
 def delete_text_vectors(conn, keys: Iterable[tuple[str]], version: str) -> int:
-    return _delete(conn, "text_embedding", ("desertion_no",), keys, "t.version = %s AND t.text_kind = 'card'", (version,))
+    return _delete(conn, "text_embedding", ("desertion_no",), keys, "t.version = %s", (version,))

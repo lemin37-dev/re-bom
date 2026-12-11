@@ -70,7 +70,7 @@ export function EventsExplorer() {
       </aside>
     </div>
 
-    {adoptionEvents.length === 0 && <div className="support-empty"><Icon name="calendar" size={22} /><div><strong>아직 등록된 입양 행사가 없어요.</strong><p>입양 행사는 보통 시·군·구 소식이나 보호센터 공지로 알려져요. 운영팀이 확인한 행사부터 차례로 올릴게요. 가까운 보호센터에 행사 소식을 물어보세요.</p></div></div>}
+    {adoptionEvents.length === 0 && <div className="support-empty"><Icon name="calendar" size={22} /><div><strong>아직 등록된 입양 행사가 없어요.</strong><p>입양 행사는 보통 시·군·구 소식이나 보호소 공지로 알려져요. 운영팀이 확인한 행사부터 차례로 올릴게요. 가까운 보호소에 행사 소식을 물어보세요.</p></div></div>}
 
     <h3 className="tier-title events-list-title"><span className="tier-dot peach" />{sido ? `${sido} 행사` : '전국 행사'}<small>{shown.length}건</small></h3>
     {shown.length > 0
@@ -80,6 +80,6 @@ export function EventsExplorer() {
       </article>)}</div>
       : <p className="tier-empty">{period === 'upcoming' ? '앞으로 열리는 행사가 아직 없어요. ‘올해 전체’를 눌러 올해 열린 행사를 볼 수 있어요.' : '이 기간에 등록된 행사가 없어요.'}</p>}
 
-    <p className="reference-note">반려동물 축제는 입양 행사와 다를 수 있어요. 입양 부스가 있는지는 주최 기관에 확인해 주세요. 출처: {support.sources.festivals} · {support.sources.coords}. 문화체육관광부 지역축제정보는 키를 받으면 더할 예정이에요.</p>
+    <p className="reference-note">반려동물 축제는 입양 행사와 다를 수 있어요. 입양 부스가 있는지는 주최 기관에 확인해 주세요. 출처: {support.sources.festivals} · {support.sources.coords}</p>
   </div>
 }

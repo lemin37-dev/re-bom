@@ -4,6 +4,7 @@ import json
 
 from botocore.exceptions import ClientError
 
+from rebom.storage.silver.environment_config import get_silver_environment
 from rebom.storage.silver.run_journal import STAGES, journal_path
 
 
@@ -121,11 +122,7 @@ def silver_writer_lock(s3, bucket, environment, run_id):
     if environment not in ("test", "prod"):
         raise ValueError("Invalid Silver environment")
 
-    key = (
-        "bench_tmp/b-storage-test/locks/notice-history.lock.json"
-        if environment == "test"
-        else "silver/rebom/locks/notice-history.lock.json"
-    )
+    key = get_silver_environment(environment).notice_lock_key
 
     record = {
         "run_id": run_id,

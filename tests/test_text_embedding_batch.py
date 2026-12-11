@@ -179,6 +179,25 @@ def test_tag_index_accepts_origin_source_and_legacy_jev_only():
     assert index[("text_personality", "1", "h")] == {"personality.gentle", "personality.active"}
 
 
+def test_tag_matches_registry_name_or_legacy_prompt_name():
+    """글 태그 행은 version(새 이름)·prompt_version(옛 이름) 중 하나가 등록 설정의 이름과 같으면 쓴다 (12-01).
+    둘 다 다르면 이름이 바뀐 것이라 renamed_tags 가 알린다."""
+    from rebom.embedding import text_batch
+
+    def row(version, prompt):
+        return {"task": "text_health", "source": "text", "subject_type": "animal", "subject_key": "1",
+                "source_hash": "h", "tag_code": "health.info", "searchable": True, "version": version, "prompt_version": prompt}
+
+    rows = [row("text_health@1", "text-health-v1")]
+    for config_name in ("text-health-v1", "text_health@1"):
+        assert text_batch._tag_index(rows, {"text_health": config_name})[("text_health", "1", "h")] == {"health.info"}
+        assert text_batch.renamed_tags(rows, {"text_health": config_name}) == {}
+    renamed = [row("text_health@2", "text-health-v2")]
+    assert text_batch.renamed_tags(renamed, {"text_health": "text-health-v1"}) == {
+        "text_health": ["text-health-v2", "text_health@2"]}
+    assert not text_batch._tag_index(renamed, {"text_health": "text-health-v1"})
+
+
 @pytest.fixture
 def pinned(tmp_path):
     """기준 시각 전(첫 스냅샷)과 뒤(둘째 스냅샷)의 Silver 가 다른 환경."""
@@ -305,6 +324,23 @@ def test_renamed_tag_version_stops_before_api(pinned):
     assert pinned.sent == []
     for base in (gc.TEXT_EMBEDDING_TABLE, gc.REQUEST_LOG_TABLE, gc.INFERENCE_LOG_TABLE, gc.RUN_INPUT_TABLE):
         assert pinned.catalog.load_table(pinned.gold.table(base)).scan().to_arrow().num_rows == 0
+
+
+def test_tag_rows_named_by_registry_still_match_legacy_config(pinned):
+    """11-25 뒤 글 태그 행은 version='text_personality@1', prompt_version='text-personality-v1' 둘 다 가진다.
+    옛 이름을 담은 등록 설정(text_embedding@1~3)도 이 태그를 카드에 넣는다 (12-01: 이름이 안 맞아 태그가 다 빠지던 문제)."""
+    table = pinned.catalog.load_table(pinned.gold.table(gc.TAG_TABLE))
+    names = {"photo_trait": (None, "trait-vision-v10"), "text_personality": ("text_personality@1", "text-personality-v1"),
+             "text_health": ("text_health@1", "text-health-v1")}
+    table.append(pa.Table.from_pylist([
+        {"source": source, "subject_type": subject, "subject_key": key, "source_hash": h, "task": task, "tag_code": code,
+         "tagger_version": "t", "version": names[task][0], "prompt_version": names[task][1], "searchable": True}
+        for source, subject, key, h, task, code in FULL], schema=table.schema().as_arrow()))
+    plan = pinned.run(write=False, silver_as_of=pinned.at.isoformat(), show=5)
+    assert plan["missing_tags"] == {}
+    assert plan["with_tags"]["text_personality"] == 1 and plan["with_tags"]["text_health"] == 1
+    pinned.run(silver_as_of=pinned.at.isoformat())  # 멈추지 않고 쓴다
+    assert any("순함" in text or "성격" in text for text in pinned.sent)
 
 
 def test_changed_card_code_or_template_stops_before_api(pinned, monkeypatch):

@@ -16,9 +16,9 @@ variable "profile" {
 }
 
 variable "repositories" {
-  description = "만들 ECR 저장소 이름. 접두사 rebom/ 아래만 노드 역할이 받을 수 있다(compute iam.tf) rebom/api 는 검색 API(FastAPI, src/rebom/serving), rebom/web 은 웹 화면(Next.js, frontend/), rebom/storage 는 정제·Silver 적재(src/rebom/storage), rebom/embed 는 사진 임베딩(src/rebom/embedding), rebom/tag-img 는 사진 태깅·Gold 적재(src/rebom/tagging)"
+  description = "만들 ECR 저장소 이름. 접두사 rebom/ 아래만 노드 역할이 받을 수 있다(compute iam.tf) rebom/api 는 검색 API(FastAPI, src/rebom/serving), rebom/web 은 웹 화면(Next.js, frontend/), rebom/storage 는 정제·Silver 적재(src/rebom/storage), rebom/embed 는 사진 임베딩(src/rebom/embedding), rebom/tag-img 는 사진 태깅·Gold 적재(src/rebom/tagging), rebom/tag-jev 는 글 태깅·Gold 적재(src/rebom/tagging/run_text_tags.py)"
   type        = list(string)
-  default     = ["rebom/ingest", "rebom/api", "rebom/web", "rebom/storage", "rebom/embed", "rebom/tag-img"]
+  default     = ["rebom/ingest", "rebom/api", "rebom/web", "rebom/storage", "rebom/embed", "rebom/tag-img", "rebom/tag-jev"]
 }
 
 variable "github_repo" {
@@ -34,9 +34,9 @@ variable "github_oidc_sub_repo" {
 }
 
 variable "github_push_refs" {
-  description = "이미지를 올릴 수 있는 브랜치. 머지된 코드만 올리도록 develop 만 둔다 (PR 브랜치에서는 못 올림)"
+  description = "이미지를 올릴 수 있는 브랜치. 머지된 코드만 올리도록 develop(k3s 개발)·main(EKS 운영)만 둔다 (PR 브랜치에서는 못 올림)"
   type        = list(string)
-  default     = ["refs/heads/develop"]
+  default     = ["refs/heads/develop", "refs/heads/main"]
 }
 
 variable "create_github_oidc_provider" {

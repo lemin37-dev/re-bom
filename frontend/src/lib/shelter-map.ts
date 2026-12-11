@@ -1,33 +1,19 @@
-import snapshot from '@/data/shelter-coords.json'
 import type { MapMarker } from '@/components/map/KoreaMap'
 
-/**
- * 보호소 좌표 (scripts/shelter/build_shelter_coords.py 가 Silver 보호소 주소를 카카오로 바꾼 스냅샷).
- * 같은 건물을 시·군마다 따로 등록한 보호소가 많아서(예: 양주 한국동물구조관리협회 26곳) 지도는 좌표가 같은 보호소를 '장소' 하나로 묶습니다.
- * 나중에(B) 검색 API /shelters 가 lat·lng 를 주면 이 파일의 shelterPoint 만 바꿉니다.
- */
 export type Precision = 'address' | 'place' | 'region'
 export type Point = { lat: number; lng: number }
 export type ShelterPoint = Point & { precision: Precision }
-
-const COORDS = snapshot.shelters as unknown as Record<string, [number, number, Precision]>
-export const SHELTER_COORDS_AT = snapshot.generatedAt.slice(0, 10)
-
-export function shelterPoint(regNo: string | null | undefined): ShelterPoint | null {
-  const c = regNo ? COORDS[regNo] : undefined
-  return c ? { lat: c[0], lng: c[1], precision: c[2] } : null
-}
 
 export const placeId = (p: Point) => `${p.lat.toFixed(4)},${p.lng.toFixed(4)}`
 
 /** 한 장소에 모인 것들 (보호소 · 동물). 좌표가 없는 것은 빠집니다 */
 export type Place<T> = ShelterPoint & { id: string; items: T[] }
 
-export function groupByPlace<T>(items: T[], regNoOf: (item: T) => string | null | undefined): { places: Place<T>[]; unplaced: T[] } {
+export function groupByPlace<T>(items: T[], pointOf: (item: T) => ShelterPoint | null): { places: Place<T>[]; unplaced: T[] } {
   const byId = new Map<string, Place<T>>()
   const unplaced: T[] = []
   for (const item of items) {
-    const p = shelterPoint(regNoOf(item))
+    const p = pointOf(item)
     if (!p) { unplaced.push(item); continue }
     const id = placeId(p)
     const place = byId.get(id) ?? { ...p, id, items: [] }
@@ -66,4 +52,22 @@ export function readMyLocation(): Promise<Point & { accuracy: number }> {
       { enableHighAccuracy: false, timeout: 10000, maximumAge: 600000 },
     )
   })
+}
+
+export function apiShelterPoint(
+  shelter: {
+    lat?: number | null
+    lng?: number | null
+    coordinateStatus?: string | null
+  } | null | undefined
+): ShelterPoint | null {
+  if (!shelter || shelter.coordinateStatus !== 'range_valid') return null
+
+  const { lat, lng } = shelter
+
+  if (typeof lat !== 'number' || typeof lng !== 'number') return null
+  if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null
+  if (lat < 33 || lat > 38.7 || lng < 124.5 || lng > 132) return null
+
+  return { lat, lng, precision: 'place' }
 }

@@ -21,6 +21,7 @@
 3. Argo CD 가 `deploy/dev` 를 최대 2~3분 안에 확인하고 배포한다 (`infra/k8s/argocd`)
 
 - `develop` 의 이 폴더는 태그가 `develop` 인 채로 둔다. 실제 배포 태그는 `deploy/dev` 에만 있다.
+- **운영 EKS** 는 같은 흐름을 `main` 으로 한다: `main` 머지 → `:main`·`sha-` 이미지 → `deploy/prod` → EKS Argo CD 가 `infra/k8s/web-eks`(이 폴더 + k3s 전용 nodeSelector 제거)를 배포. `deploy/prod` 도 CI 만 쓴다. 되돌리기는 아래와 같은 방법을 `deploy/prod` 에(커밋 모양 `deploy(prod): ...`). EKS 설치: `infra/k8s/argocd/README.md` "EKS (운영)"
 - **`deploy/dev` 는 CI 만 쓰는 브랜치다.** 사람은 커밋하지 않는다 (예외: 아래 되돌리기). 매니페스트를 바꾸려면 develop 으로 PR 을 올린다 → 머지되면 deploy job 이 반영한다.
 - 지금 떠 있는 버전: `deploy/dev` 의 `infra/k8s/web/kustomization.yaml` 또는 Argo CD 화면.
 
@@ -30,6 +31,43 @@
 2. 저장소 Actions **Variable** `AWS_ECR_PUSH_ROLE_ARN` = registry 출력 `github_push_role_arn` (비밀값 아님)
 3. Argo CD 설치와 Application 등록: `infra/k8s/argocd/README.md`
 4. develop 에 머지 → Actions "이미지 빌드 (ECR)" 성공 → `deploy/dev` 브랜치가 생기고 Argo CD 가 배포
+
+### 운영 화면(/ops) 비밀번호 (사람이 직접)
+
+`/ops` 는 Secret `rebom-ops` 가 없으면 503 이다(다른 API 는 그대로). PC 에서 값을 만들고 Secret 을 만든다.
+
+```
+python -m rebom.serving.ops_auth hash     # 비밀번호를 두 번 입력 → pbkdf2_sha256$... 한 줄
+python -m rebom.serving.ops_auth secret   # 쿠키 서명 키
+kubectl -n rebom-web create secret generic rebom-ops \
+  --from-literal=REBOM_OPS_PASSWORD_HASH='<hash 줄>' \
+  --from-literal=REBOM_OPS_SESSION_SECRET='<secret 줄>'
+kubectl -n rebom-web rollout restart deploy/api
+```
+
+비밀번호를 바꾸면 hash 만, 모든 로그인을 끊으려면 secret 도 바꾼다. 값은 레포·노션에 적지 않는다.
+
+### 검색 API 의 OpenRouter 키 (사람이 직접)
+
+검색 API 는 용도별 OpenRouter 키 두 개를 Secret `rebom-search` 에서 읽는다(변수명과 OpenRouter 키 이름이 다르다).
+
+| 변수 | OpenRouter 키 | 없으면 |
+|---|---|---|
+| `OPENROUTER_KEY_SEARCH_EMBED` | `rebom-search-embed-prod` (질의 이미지·텍스트 임베딩) | 문장·사진 검색 503 |
+| `OPENROUTER_KEY_QUERY_REWRITE` | `rebom-search-llm-prod` (Query Rewrite, 나중의 챗봇) | Query Rewrite 없이 원문으로 검색 |
+
+키가 셸 기록에 남지 않게 파일로 넘기고 바로 지운다.
+
+```bash
+cat > /tmp/rebom-search.env   # 아래 두 줄을 붙여 넣고 Ctrl+D
+# OPENROUTER_KEY_SEARCH_EMBED=sk-or-...
+# OPENROUTER_KEY_QUERY_REWRITE=sk-or-...
+kubectl -n rebom-web create secret generic rebom-search --from-env-file=/tmp/rebom-search.env
+rm /tmp/rebom-search.env
+kubectl -n rebom-web rollout restart deploy/api
+```
+
+키를 바꿀 때는 `kubectl -n rebom-web delete secret rebom-search` 후 다시 만들고 `rollout restart` 한다. 이 코드가 배포되기 전에 Secret 을 먼저 만든다(없으면 문장·사진 검색이 503).
 
 수동 실행: Actions → "이미지 빌드 (ECR)" → Run workflow → 브랜치 **develop** → target `all` (기본 브랜치가 develop 이라 버튼이 보인다).
 AWS 역할은 develop 브랜치 워크플로만 맡을 수 있어서, 다른 브랜치로 돌리면 로그인 단계에서 실패한다(정상). deploy job 도 develop 에서만 돈다.

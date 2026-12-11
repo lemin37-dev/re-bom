@@ -2,12 +2,13 @@
 
     python -m rebom.common.migrate status                 # 적용된 파일, 남은 파일, 내용이 바뀐 파일
     python -m rebom.common.migrate apply --dry-run        # 적용할 파일만 보여 줌
-    python -m rebom.common.migrate apply --by lemin       # 남은 파일을 순서대로 적용
+    python -m rebom.common.migrate apply --by lemin       # 남은 파일을 순서대로 적용 (--by 필수)
     python -m rebom.common.migrate baseline 004 --by lemin  # 표가 생기기 전에 손으로 적용한 001~004 의 기록만 넣음
 
 - 파일 하나 = 트랜잭션 하나. 파일 실행과 기록 INSERT 가 함께 커밋되고, 실패하면 둘 다 되돌린다.
   그래서 마이그레이션 파일 안에는 BEGIN/COMMIT 을 쓰지 않는다. 트랜잭션 밖에서만 되는 명령
   (CREATE INDEX CONCURRENTLY 등)이 필요하면 파일 첫 줄에 `-- migrate: no-transaction` 을 적는다.
+- 적용자(--by)는 필수다. 없거나 자리채움 값('User' 등 PC 계정 이름 기본값)이면 DB 에 접속하기 전에 거부한다.
 - 이미 적용한 파일의 내용(sha256)이 레포와 다르면 apply 를 멈춘다(AGENTS.md 2번: 적용한 파일은 고치지 않는다).
 - 적용은 사람이 한다(AGENTS.md 5번). 접속은 Secrets Manager rebom/dev/rebom-db, 내 PC 에서는 SSM 터널 뒤
   REBOM_DB_HOST=127.0.0.1, REBOM_DB_PORT=<로컬 포트>.
@@ -15,7 +16,6 @@
 from __future__ import annotations
 
 import argparse
-import getpass
 import hashlib
 import json
 import os
@@ -38,6 +38,20 @@ BOOTSTRAP_SQL = """CREATE TABLE IF NOT EXISTS schema_migrations (
     applied_by  text         NOT NULL,
     how         varchar(10)  NOT NULL CHECK (how IN ('apply', 'baseline'))
 );"""
+
+
+# 누가 적용했는지 알 수 없는 자리채움 값 (대소문자 무시)
+PLACEHOLDER_BY = frozenset({"user", "username", "unknown", "default", "admin", "administrator", "root", "none", "null", "-"})
+
+
+def require_by(by: str | None) -> str:
+    """적용자 이름 검증. 비었거나 자리채움 값이면 ValueError."""
+    name = (by or "").strip()
+    if not name:
+        raise ValueError("--by <이름> 이 필요합니다 (누가 적용했는지 schema_migrations 에 남깁니다)")
+    if name.lower() in PLACEHOLDER_BY:
+        raise ValueError(f"--by 에 자리채움 값 '{name}' 은 쓸 수 없습니다. 실제 적용자 이름을 넣어 주세요")
+    return name
 
 
 @dataclass(frozen=True)
@@ -168,11 +182,17 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("status", help="적용 상태 보기")
     a = sub.add_parser("apply", help="남은 파일을 번호 순으로 적용")
     a.add_argument("--dry-run", action="store_true")
-    a.add_argument("--by", default=None, help="적용한 사람 (기본: PC 사용자 이름)")
+    a.add_argument("--by", default=None, help="적용한 사람 (필수; --dry-run 은 생략 가능)")
     b = sub.add_parser("baseline", help="이미 손으로 적용한 파일들의 기록만 넣기")
     b.add_argument("through", type=int, help="이 번호까지 (예: 4)")
-    b.add_argument("--by", default=None)
+    b.add_argument("--by", default=None, help="적용한 사람 (필수)")
     args = ap.parse_args(argv)
+
+    if args.cmd == "baseline" or (args.cmd == "apply" and not args.dry_run):
+        try:
+            args.by = require_by(args.by)
+        except ValueError as e:
+            ap.error(str(e))
 
     migrations = load_migrations()
     with connect() as conn:
@@ -182,7 +202,7 @@ def main(argv: list[str] | None = None) -> int:
             _print_plan(make_plan(migrations, read_applied(conn)))
             return 0
 
-        by = args.by or getpass.getuser()
+        by = args.by
         if args.cmd == "baseline":
             conn.execute(BOOTSTRAP_SQL)
             targets = baseline_targets(migrations, read_applied(conn), args.through)

@@ -78,3 +78,38 @@ def test_baseline_targets(tmp_path):
 def test_no_transaction_marker(tmp_path):
     _write(tmp_path, "001_a.sql", "-- migrate: no-transaction\nCREATE INDEX CONCURRENTLY x ON t (c);\n")
     assert not migrate.load_migrations(tmp_path)[0].transactional
+
+
+@pytest.mark.parametrize("bad", [None, "", "  ", "User", "user", "ROOT", "Administrator", "unknown"])
+def test_require_by_rejects_missing_or_placeholder(bad):
+    with pytest.raises(ValueError, match="--by"):
+        migrate.require_by(bad)
+
+
+def test_require_by_accepts_real_name():
+    assert migrate.require_by(" lemin ") == "lemin"
+    assert migrate.require_by("NT551_11TH") == "NT551_11TH"
+
+
+@pytest.mark.parametrize("argv", [
+    ["apply"], ["apply", "--by", "User"], ["apply", "--by", ""],
+    ["baseline", "4"], ["baseline", "4", "--by", "user"],
+])
+def test_main_refuses_without_real_by_before_db(argv, monkeypatch):
+    def boom(*a, **k):
+        raise AssertionError("DB 에 접속하면 안 됨")
+    monkeypatch.setattr(migrate, "connect", boom)
+    monkeypatch.setenv("USERNAME", "User")  # 예전 기본값(PC 계정)이 들어가지 않아야 함
+    with pytest.raises(SystemExit) as e:
+        migrate.main(argv)
+    assert e.value.code == 2
+
+
+def test_apply_dry_run_needs_no_by(monkeypatch):
+    class Conn:
+        def __enter__(self): return self
+        def __exit__(self, *a): return False
+    monkeypatch.setattr(migrate, "connect", lambda: Conn())
+    monkeypatch.setattr(migrate, "table_exists", lambda c: True)
+    monkeypatch.setattr(migrate, "read_applied", lambda c: {m.filename: m.sha256 for m in migrate.load_migrations()})
+    assert migrate.main(["apply", "--dry-run"]) == 0

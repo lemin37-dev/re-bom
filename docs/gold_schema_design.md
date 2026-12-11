@@ -22,12 +22,12 @@
 
 | 테이블 | Jev 저장 단위와 소비에 필요한 필드 |
 | --- | --- |
-| `gold_animal_tag` | 공고의 태그 하나. `source=text`(공고 글. 지금 적재 코드는 `jev` 로 쓰며, 바뀔 때까지 둘 다 읽음), `subject_type=animal`, `subject_key=공고번호`. `source` 는 출처(photo 사진 · text 공고 글 · rule 공고 칸)만 적고 모델 이름은 `model`·버전으로 구분합니다(11/24). `task`는 `text_personality` 또는 `text_health`입니다. `tag_code`, `source_hash`, 태그 버전, `searchable`, `displayable`을 조회합니다. 별도 `gold_text_tag`는 현재 연결에 필요하지 않습니다. |
+| `gold_animal_tag` | 공고의 태그 하나. `source=text`(공고 글. 처음 값 `jev`에서 11/24 `text`로 정함, 데이터 계약 15.5), `subject_type=animal`, `subject_key=공고번호`. `source` 는 출처(photo 사진 · text 공고 글 · rule 공고 칸)만 적고 모델 이름은 `model`·버전으로 구분합니다(11/24). `task`는 `text_personality` 또는 `text_health`입니다. `tag_code`, `source_hash`, 태그 버전, `searchable`, `displayable`을 조회합니다. 별도 `gold_text_tag`는 현재 연결에 필요하지 않습니다. |
 | `gold_inference_log` | 공고·작업·버전·입력별 처리 상태. `OK`, `NO_RESULT`(해당 결과 없음), `NO_TEXT`(호출할 글 없음), `FAILED`(호출·판정 실패)를 구분합니다. |
 | `gold_model_request_log` | Jev 모델 호출당 한 행. 응답 원문과 비용·토큰을 보관합니다. 같은 글을 여러 공고에서 재사용한 경우 태그의 `detail.request_id`로 실제 호출과 연결합니다. |
 
 - Jev는 `info_text`를 사용하고 값이 비면 `special_mark`를 사용합니다. 전처리한 글의 해시가 처리 로그의 `input_hash`와 태그의 `source_hash`입니다. Jev 작업 브랜치의 writer는 공고·작업·질문지 버전과 `source_hash`를 함께 비교해 교체하므로 이전 글 해시는 해당 교체 범위에서 제외됩니다. 공용 태그 스키마의 물리 식별자는 별도이며, 이 분리는 Jev 교체 조건에서 보장합니다.
-- 최신 글의 해시와 작업별 선택 버전이 모두 일치하는 행을 사용합니다. 시험 적재의 작업 버전은 `text-personality-v1`, `text-health-v1`입니다. 이전 글에 성공한 태그가 남아 있어도 현재 글 소비 대상은 아닙니다.
+- 최신 글의 해시와 작업별 선택 버전이 모두 일치하는 행을 사용합니다. 작업 버전은 등록 버전 `text_personality@1`, `text_health@1`이며 질문지 버전(`text-personality-v1`, `text-health-v1`)은 `prompt_version`에 남습니다(데이터 계약 15.5). 이전 글에 성공한 태그가 남아 있어도 현재 글 소비 대상은 아닙니다.
 - 성격 라벨은 확률 0.75 이상인 경우만 태그가 됩니다. 건강 라벨 `health.info` / `health.none`은 공고 글에 건강정보가 있는지를 뜻합니다. `NO_TEXT`는 건강 태그도 없는 별도 상태이며 화면에서의 기본 표시는 미정입니다.
 - 검색은 보호중과 `searchable=true`를 함께 확인하고, 상세는 공고 노출 정책과 `displayable=true`를 적용합니다. 상세에는 태그 이름을 전달합니다. `similarity`는 확률×100이고 `detail.probs`는 질문별 확률입니다. `detail.input_text`는 마스킹한 전체 입력이며, 구절 단위 근거는 제공되지 않습니다.
 - A2 후보 구현은 사진 태깅과 같은 기준으로 현재 사진 중 원본 키와 SHA-256이 있는 가장 작은 슬롯을 대표 사진으로 고릅니다. `photo_trait`의 외형 태그와 현재 글의 Jev 성격·건강 라벨을 가져옵니다. 카드에 들어가는 태그는 `searchable=true`로 제한하며 확률·검토 값은 포함하지 않습니다. 필요한 태그가 아직 없으면 공고 정보로 카드를 만들고, 태그가 준비되어 본문이 바뀌면 다음 실행에서 새 벡터가 생깁니다.
@@ -44,6 +44,23 @@
 `gold_run_input`의 키는 `gold_run_id`이며 `publish_id`, `task`, `version`, `started_at`을 저장합니다. 관리자가 `gold_catalog --create --group execution`으로 생성한 뒤 쓰기 실행을 사용합니다. 처리할 새 카드가 없어도 발행본을 읽은 쓰기 실행은 입력 연결 기록을 남깁니다. 이 기록은 실행 시작과 입력 추적용이며 성공 여부는 처리 로그로 확인합니다. 현재 연결 범위는 글 임베딩이며 사진 태깅·사진 임베딩과 정기 DAG 연결은 후속입니다.
 
 AWS 테스트 READY 발행본을 직접 지정해 공고와 현재 사진 스냅샷에서 각각 1행을 읽었습니다. 같은 발행본으로 A2 카드 2건의 본문과 768차원 벡터를 Gold test에 저장했고, `gold_run_input`에서 같은 실행의 발행본 ID를 확인했습니다. 최신 READY 선택, 재시도, 역반영 방지와 공고 전용 완료 신호는 [데이터 계약 13.7절](data_contract.md#137-gold-실행-입력)을 따릅니다.
+
+## Gold 정기 실행 태스크
+
+태스크 이름은 수행할 작업을 나타냅니다. 카드 템플릿, 모델 버전, 실행 환경은 실행 설정으로 지정합니다.
+
+| 태스크 | 역할 | 상태 |
+| --- | --- | --- |
+| `silver_gold_publish` | 검증된 공고·현재 사진 스냅샷 쌍을 READY로 발행하고 `publish_id`를 전달합니다. | 기존 발행 태스크에 XCom 전달 추가 |
+| `tag_photos` | READY의 현재 사진에서 외형·품종 태그를 생성합니다. | READY 연결 후속, 이름 제안 |
+| `tag_notice_text` | READY의 공고 글에서 Jev 성격·건강 태그를 생성합니다. | 정기 실행 후속, 이름 제안 |
+| `check_embedding_drift` | 고정 사진의 벡터를 비교해 임베딩 모델 출력 변화를 점검합니다. | 기존 태스크 |
+| `embed_photos` | 현재 사진의 벡터를 생성하거나 기존 벡터를 재사용합니다. | 기존 태스크, READY 입력 전환은 후속 |
+| `embed_text` | READY의 공고·사진과 Gold 태그로 글 카드를 구성합니다. 쓰기 실행은 신규·변경 카드의 벡터를 저장합니다. | `test` 읽기 전용 연결 |
+| `sync_notice_status_to_rds` | 공고 전용 `COMPLETED`를 받아 공고 상태와 검색 노출을 갱신합니다. | RDS 동기화 후속, 이름 제안 |
+| `sync_gold_results_to_rds` | 현재 공고·사진에 맞는 활성 태그와 벡터를 서비스 DB에 반영합니다. | RDS 동기화 후속, 이름 제안 |
+
+`embed_text`는 같은 Airflow 실행의 `silver_gold_publish`에서 `publish_id`를 받습니다. 첫 연결은 `text_embedding@3`, `test`, 읽기 전용으로 실행합니다. `@3`는 템플릿 내용과 지문(`template_sha256`, `golden_sha256`, `doc_prefix`)을 Gold에 기록합니다. 지문이 없는 `@1`·`@2`는 계획만 볼 수 있고 저장할 수 없습니다. v0.1(11/23 기준) 한 사이클이 끝날 때까지 `--write`는 켜지 않습니다. v0.2에서 새 태그 이름으로 등록한 버전으로 바꾸고 `--write`를 켜서, 매일 증분(신규·변경 카드)까지 저장합니다. `_test`의 태그 이름이 바뀌어 `@3`으로는 쓰기가 멈추므로(#91, `docs/data_contract.md` 13.7) 그전까지 계획의 `missing_tags`는 정상입니다.
 
 ## 공용 로그 전환
 

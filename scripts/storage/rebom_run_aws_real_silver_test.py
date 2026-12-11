@@ -48,19 +48,21 @@ def sha256_file(path):
     return digest.hexdigest()
 
 
-def validate_table(table, expected_name):
-    expected = f"{PREFIX}{expected_name}"
+def validate_table(table, expected_name, environment="test"):
+    config = get_silver_environment(environment)
+    expected = config.table_location(expected_name)
     actual = table.location().rstrip("/")
     if actual != expected:
         raise RuntimeError(f"Unsafe Iceberg table location: {actual}; expected: {expected}")
 
 
-def get_tables():
+def get_tables(environment="test"):
+    config = get_silver_environment(environment)
     catalog = get_aws_catalog()
-    notice = catalog.load_table(NOTICE_NAME)
-    history = catalog.load_table(HISTORY_NAME)
-    validate_table(notice, NOTICE_NAME.split(".")[-1])
-    validate_table(history, HISTORY_NAME.split(".")[-1])
+    notice = catalog.load_table(config.notice_table)
+    history = catalog.load_table(config.history_table)
+    validate_table(notice, config.notice_table, environment)
+    validate_table(history, config.history_table, environment)
     return catalog, notice, history
 
 
@@ -89,9 +91,18 @@ def load_history_observation(history_rows):
     return max(dates) if dates else None
 
 
+def ops_report(args, s3):
+    """--apply 일 때만 운영 기록용 건수 JSON 을 S3 에 남긴다 (rebom.storage.silver.ops_stats)."""
+    if not args.apply or s3 is None or not args.s3_state_bucket:
+        return None
+    from rebom.storage.silver.ops_stats import reporter
+
+    return reporter(s3, args.s3_state_bucket, args.environment)
+
+
 def prepare_new(
     bronze_path, event_path, notice, history,
-    dry_run_baseline_rows=None, apply=False,
+    dry_run_baseline_rows=None, apply=False, report=None,
 ):
     if apply and dry_run_baseline_rows is not None:
         raise RuntimeError("DRY_RUN_BASELINE_FORBIDDEN_FOR_APPLY")
@@ -104,6 +115,9 @@ def prepare_new(
         previous_observed_on=load_history_observation(previous_history),
         dry_run_baseline_rows=dry_run_baseline_rows,
     )
+    if report is not None:
+        # 운영 기록(건수·충돌 목록)은 멈추기 전에 남긴다. 실패해도 Silver 처리에는 영향 없음
+        report(prepared, previous_notice)
     if not prepared.get("ready"):
         raise RuntimeError(f"Silver preparation failed: {prepared.get('stage')}; {prepared.get('conflicts')}")
 
@@ -173,17 +187,24 @@ def parse_args():
     parser.add_argument("--apply", action="store_true", help="Write to isolated B-test Glue tables")
     parser.add_argument("--journal-dir", type=Path, default=DEFAULT_JOURNAL)
     parser.add_argument("--s3-state-bucket")
-    parser.add_argument("--s3-state-prefix", default="silver/rebom/journal")
+    parser.add_argument("--s3-state-prefix", default=None)
     return parser.parse_args()
 
 
 def execute(args):
-    get_silver_environment(args.environment)
+    config = get_silver_environment(args.environment)
+    if args.environment == "prod":
+        if args.s3_state_bucket != "rebom-data-559987919299":
+            raise RuntimeError("PROD_NOTICE_BUCKET_MISMATCH")
+        if args.s3_state_prefix != config.s3_state_prefix:
+            raise RuntimeError("PROD_NOTICE_JOURNAL_PREFIX_MISMATCH")
+    notice_name = config.notice_table
+    history_name = config.history_table
     for path in (args.bronze_manifest, args.event_manifest):
         if not path.is_file():
             raise FileNotFoundError(path)
     hashes = [sha256_file(args.bronze_manifest), sha256_file(args.event_manifest)]
-    catalog, notice, history = get_tables()
+    catalog, notice, history = get_tables(args.environment)
 
     # The Bronze manifest gives the stable identity before any table-dependent preparation.
     bronze_manifest = json.loads(args.bronze_manifest.read_text(encoding="utf-8-sig"))
@@ -197,6 +218,12 @@ def execute(args):
     state_s3 = None
     if args.s3_state_bucket:
         state_s3 = boto3.client("s3", region_name="ap-northeast-2")
+        if args.environment == "prod":
+            from rebom.storage.silver.cutover_guard import validate_cutover_run
+            validate_cutover_run(
+                state_s3, args.s3_state_bucket,
+                config, run_id, "notice",
+            )
         if args.apply:
             order = ensure_run_order(
                 state_s3,
@@ -229,6 +256,7 @@ def execute(args):
             prepared, notice_arrow, history_arrow = prepare_new(
                 args.bronze_manifest, args.event_manifest, notice, history,
                 apply=args.apply,
+                report=ops_report(args, state_s3),
             )
         except RuntimeError as exc:
             if (
@@ -298,8 +326,8 @@ def execute(args):
         return
 
     def reconcile():
-        nv = verified_stored(catalog, NOTICE_NAME, notice_arrow, NOTICE_KEYS)
-        hv = verified_stored(catalog, HISTORY_NAME, history_arrow, HISTORY_KEYS)
+        nv = verified_stored(catalog, notice_name, notice_arrow, NOTICE_KEYS)
+        hv = verified_stored(catalog, history_name, history_arrow, HISTORY_KEYS)
         if history_arrow.num_rows == 0 and not nv:
             hv = False  # No-op history must not precede an unverified notice stage.
         # Empty datasets are explicitly no-op stages; their successful preparation
@@ -332,7 +360,7 @@ def execute(args):
                         save_notice_snapshot,
                     )
 
-                    completed_table = catalog.load_table(NOTICE_NAME)
+                    completed_table = catalog.load_table(notice_name)
 
                     evidence = read_notice_snapshot(
                         state_s3,
@@ -342,7 +370,7 @@ def execute(args):
                     )
 
                     if evidence is not None:
-                        if evidence["notice_table"] != NOTICE_NAME:
+                        if evidence["notice_table"] != notice_name:
                             raise RuntimeError("NOTICE_EVIDENCE_TABLE_MISMATCH")
 
                         snapshot_id = evidence["notice_snapshot_id"]
@@ -362,7 +390,7 @@ def execute(args):
                             args.s3_state_bucket,
                             args.s3_state_prefix,
                             run_id,
-                            NOTICE_NAME,
+                            notice_name,
                             snapshot_id,
                         )
 
@@ -400,7 +428,7 @@ def execute(args):
                 args.s3_state_bucket,
                 args.s3_state_prefix,
                 run_id,
-                catalog.load_table(NOTICE_NAME),
+                catalog.load_table(notice_name),
             )
 
             print("NOTICE_SNAPSHOT_ID:", snapshot_id)
@@ -441,6 +469,13 @@ def execute(args):
 
 def main():
     args = parse_args()
+    config = get_silver_environment(args.environment)
+
+    if args.s3_state_prefix is None:
+        args.s3_state_prefix = config.s3_state_prefix
+
+    if args.environment == "prod" and args.s3_state_prefix != config.s3_state_prefix:
+        raise RuntimeError("PROD_NOTICE_JOURNAL_PREFIX_MISMATCH")
     if not args.apply:
         execute(args)
         return

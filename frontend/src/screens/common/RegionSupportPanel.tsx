@@ -29,7 +29,7 @@ function BenefitCard({ p, open }: { p: SupportProgram; open: boolean }) {
 function NoBenefit({ place }: { place: string }) {
   return <div className="support-empty"><Icon name="pin" size={22} /><div>
     <strong>{place}에는 아직 확인된 입양 혜택이 없어요.</strong>
-    <p>혜택이 없다는 뜻은 아니에요. 운영팀이 지역 혜택을 계속 확인하고 있어요. 입양할 보호센터나 시·군·구 동물보호 담당 부서에 입양비·펫보험 지원이 있는지 물어보세요.</p>
+    <p>혜택이 없다는 뜻은 아니에요. 운영팀이 지역 혜택을 계속 확인하고 있어요. 입양할 보호소나 시·군·구 동물보호 담당 부서에 입양비·펫보험 지원이 있는지 물어보세요.</p>
   </div></div>
 }
 
@@ -45,6 +45,6 @@ export function RegionSupportPanel({ sido, sigungu, compact = false }: { sido: s
   return <div className={`region-support${compact ? ' compact' : ''}`}>
     <p className="benefit-count"><strong>{place}</strong>에서 입양하면 받을 수 있는 혜택 <b>{all.length}</b>가지{r.local.length > 0 && r.sidoWide.length > 0 ? ` (${sigungu} ${r.local.length} · ${r.sido} 전체 ${r.sidoWide.length})` : ''}</p>
     <div className="program-list">{all.map(p => <BenefitCard key={p.id} p={p} open={all.length === 1} />)}</div>
-    <p className="reference-note">지원은 보통 아이를 입양한 보호센터가 있는 지역에서 신청해요. 조건은 바뀔 수 있으니 신청 전에 문의처에 확인해 주세요. 출처: {support.sources.programs} · 자료 기준일 {dotDate(support.generatedAt)}</p>
+    <p className="reference-note">지원은 보통 아이를 입양한 보호소가 있는 지역에서 신청해요. 조건은 바뀔 수 있으니 신청 전에 문의처에 확인해 주세요. 출처: {support.sources.programs} · 자료 기준일 {dotDate(support.generatedAt)}</p>
   </div>
 }

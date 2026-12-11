@@ -20,3 +20,8 @@ output "private_route_table_id" {
   description = "운영에서 NAT 경로를 더할 경로표"
   value       = aws_route_table.private.id
 }
+
+output "eks_node_subnet_ids" {
+  description = "가용 영역 끝 글자 -> EKS 노드 전용 서브넷 ID"
+  value       = { for k, s in aws_subnet.eks_node : k => s.id }
+}

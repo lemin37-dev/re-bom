@@ -1,0 +1,610 @@
+{
+ "source": "Darwin's Ark 설문",
+ "url": "https://doi.org/10.5061/dryad.g4f4qrfr0",
+ "license": "CC0-1.0",
+ "rule": "그 문항에 답한 개 20마리 이상, 99% 범위가 전체 평균을 벗어날 때만",
+ "questions": {
+  "alone_whine": {
+   "axis": "혼자 있기",
+   "behavior": "혼자 있을 때 자주 낑낑댐",
+   "overall_pct": 15
+  },
+  "damage": {
+   "axis": "혼자 있기",
+   "behavior": "문·울타리·벽을 자주 망가뜨림",
+   "overall_pct": 2
+  },
+  "active": {
+   "axis": "활동량",
+   "behavior": "늘 움직이고 놀고 싶어 함",
+   "overall_pct": 26
+  },
+  "calm": {
+   "axis": "활동량",
+   "behavior": "대체로 차분함",
+   "overall_pct": 56
+  },
+  "cat": {
+   "axis": "다른 동물",
+   "behavior": "고양이에게 공격적으로 행동함",
+   "overall_pct": 25
+  },
+  "dog_play": {
+   "axis": "다른 동물",
+   "behavior": "다른 개와 잘 놂",
+   "overall_pct": 64
+  },
+  "dog_pushy": {
+   "axis": "다른 동물",
+   "behavior": "다른 개에게 밀어붙이는 편",
+   "overall_pct": 34
+  },
+  "stranger_friendly": {
+   "axis": "사람",
+   "behavior": "처음 보는 사람에게 친근함",
+   "overall_pct": 62
+  },
+  "stranger_fear": {
+   "axis": "사람",
+   "behavior": "처음 보는 사람을 무서워함",
+   "overall_pct": 23
+  },
+  "noise": {
+   "axis": "소리",
+   "behavior": "소리에 민감함",
+   "overall_pct": 39
+  },
+  "howl": {
+   "axis": "소리",
+   "behavior": "하울링을 자주 함",
+   "overall_pct": 6
+  },
+  "recall": {
+   "axis": "산책",
+   "behavior": "목줄 없이 불렀을 때 바로 옴",
+   "overall_pct": 43
+  }
+ },
+ "breeds": {
+  "푸들": {
+   "active": {
+    "dir": "less",
+    "n": 310,
+    "pct": 17
+   },
+   "howl": {
+    "dir": "less",
+    "n": 302,
+    "pct": 1
+   }
+  },
+  "말티즈": {
+   "active": {
+    "dir": "less",
+    "n": 67,
+    "pct": 12
+   }
+  },
+  "비숑 프리제": {
+   "noise": {
+    "dir": "less",
+    "n": 35,
+    "pct": 14
+   }
+  },
+  "라브라도 리트리버": {
+   "alone_whine": {
+    "dir": "less",
+    "n": 854,
+    "pct": 9
+   },
+   "calm": {
+    "dir": "more",
+    "n": 722,
+    "pct": 61
+   },
+   "dog_play": {
+    "dir": "more",
+    "n": 834,
+    "pct": 72
+   },
+   "dog_pushy": {
+    "dir": "less",
+    "n": 746,
+    "pct": 25
+   },
+   "stranger_friendly": {
+    "dir": "more",
+    "n": 812,
+    "pct": 75
+   },
+   "stranger_fear": {
+    "dir": "less",
+    "n": 805,
+    "pct": 13
+   },
+   "noise": {
+    "dir": "less",
+    "n": 733,
+    "pct": 29
+   },
+   "howl": {
+    "dir": "less",
+    "n": 847,
+    "pct": 2
+   },
+   "recall": {
+    "dir": "more",
+    "n": 831,
+    "pct": 48
+   }
+  },
+  "시바": {
+   "stranger_friendly": {
+    "dir": "less",
+    "n": 57,
+    "pct": 37
+   },
+   "howl": {
+    "dir": "more",
+    "n": 61,
+    "pct": 18
+   },
+   "recall": {
+    "dir": "less",
+    "n": 56,
+    "pct": 21
+   }
+  },
+  "치와와": {
+   "active": {
+    "dir": "less",
+    "n": 324,
+    "pct": 16
+   },
+   "dog_play": {
+    "dir": "less",
+    "n": 294,
+    "pct": 42
+   },
+   "stranger_friendly": {
+    "dir": "less",
+    "n": 284,
+    "pct": 40
+   },
+   "stranger_fear": {
+    "dir": "more",
+    "n": 280,
+    "pct": 44
+   },
+   "noise": {
+    "dir": "more",
+    "n": 248,
+    "pct": 50
+   }
+  },
+  "프렌치 불독": {
+   "cat": {
+    "dir": "less",
+    "n": 47,
+    "pct": 9
+   },
+   "stranger_friendly": {
+    "dir": "more",
+    "n": 49,
+    "pct": 82
+   },
+   "stranger_fear": {
+    "dir": "less",
+    "n": 49,
+    "pct": 6
+   }
+  },
+  "보더 콜리": {
+   "alone_whine": {
+    "dir": "less",
+    "n": 296,
+    "pct": 9
+   },
+   "active": {
+    "dir": "more",
+    "n": 311,
+    "pct": 46
+   },
+   "calm": {
+    "dir": "less",
+    "n": 253,
+    "pct": 45
+   },
+   "dog_play": {
+    "dir": "less",
+    "n": 293,
+    "pct": 56
+   },
+   "noise": {
+    "dir": "more",
+    "n": 265,
+    "pct": 49
+   },
+   "recall": {
+    "dir": "more",
+    "n": 295,
+    "pct": 65
+   }
+  },
+  "골든 리트리버": {
+   "alone_whine": {
+    "dir": "less",
+    "n": 357,
+    "pct": 5
+   },
+   "calm": {
+    "dir": "more",
+    "n": 288,
+    "pct": 70
+   },
+   "cat": {
+    "dir": "less",
+    "n": 305,
+    "pct": 13
+   },
+   "dog_play": {
+    "dir": "more",
+    "n": 346,
+    "pct": 73
+   },
+   "dog_pushy": {
+    "dir": "less",
+    "n": 305,
+    "pct": 24
+   },
+   "stranger_friendly": {
+    "dir": "more",
+    "n": 328,
+    "pct": 82
+   },
+   "stranger_fear": {
+    "dir": "less",
+    "n": 326,
+    "pct": 6
+   },
+   "noise": {
+    "dir": "less",
+    "n": 297,
+    "pct": 28
+   },
+   "howl": {
+    "dir": "less",
+    "n": 353,
+    "pct": 2
+   },
+   "recall": {
+    "dir": "more",
+    "n": 345,
+    "pct": 55
+   }
+  },
+  "시베리안 허스키": {
+   "active": {
+    "dir": "more",
+    "n": 153,
+    "pct": 37
+   },
+   "dog_play": {
+    "dir": "more",
+    "n": 143,
+    "pct": 81
+   },
+   "stranger_friendly": {
+    "dir": "more",
+    "n": 141,
+    "pct": 76
+   },
+   "stranger_fear": {
+    "dir": "less",
+    "n": 142,
+    "pct": 12
+   },
+   "noise": {
+    "dir": "less",
+    "n": 125,
+    "pct": 25
+   },
+   "howl": {
+    "dir": "more",
+    "n": 148,
+    "pct": 43
+   },
+   "recall": {
+    "dir": "less",
+    "n": 142,
+    "pct": 20
+   }
+  },
+  "시츄": {
+   "active": {
+    "dir": "less",
+    "n": 135,
+    "pct": 14
+   },
+   "calm": {
+    "dir": "more",
+    "n": 98,
+    "pct": 74
+   },
+   "cat": {
+    "dir": "less",
+    "n": 106,
+    "pct": 14
+   },
+   "dog_play": {
+    "dir": "less",
+    "n": 124,
+    "pct": 52
+   },
+   "recall": {
+    "dir": "less",
+    "n": 125,
+    "pct": 26
+   }
+  },
+  "요크셔 테리어": {
+   "dog_play": {
+    "dir": "less",
+    "n": 110,
+    "pct": 41
+   }
+  },
+  "미니어쳐 핀셔": {
+   "damage": {
+    "dir": "more",
+    "n": 34,
+    "pct": 12
+   },
+   "dog_play": {
+    "dir": "less",
+    "n": 35,
+    "pct": 31
+   },
+   "stranger_fear": {
+    "dir": "more",
+    "n": 34,
+    "pct": 44
+   }
+  },
+  "닥스훈트": {
+   "active": {
+    "dir": "less",
+    "n": 233,
+    "pct": 18
+   },
+   "dog_play": {
+    "dir": "less",
+    "n": 218,
+    "pct": 44
+   },
+   "stranger_friendly": {
+    "dir": "less",
+    "n": 206,
+    "pct": 43
+   },
+   "stranger_fear": {
+    "dir": "more",
+    "n": 203,
+    "pct": 37
+   },
+   "recall": {
+    "dir": "less",
+    "n": 217,
+    "pct": 34
+   }
+  },
+  "웰시 코기 카디건": {
+   "noise": {
+    "dir": "more",
+    "n": 21,
+    "pct": 67
+   }
+  },
+  "포인터": {
+   "active": {
+    "dir": "more",
+    "n": 27,
+    "pct": 52
+   }
+  },
+  "셰퍼드": {
+   "active": {
+    "dir": "more",
+    "n": 413,
+    "pct": 38
+   },
+   "dog_pushy": {
+    "dir": "more",
+    "n": 337,
+    "pct": 45
+   },
+   "stranger_friendly": {
+    "dir": "less",
+    "n": 369,
+    "pct": 48
+   },
+   "recall": {
+    "dir": "more",
+    "n": 387,
+    "pct": 58
+   }
+  },
+  "비글": {
+   "alone_whine": {
+    "dir": "more",
+    "n": 205,
+    "pct": 21
+   },
+   "howl": {
+    "dir": "more",
+    "n": 206,
+    "pct": 29
+   },
+   "recall": {
+    "dir": "less",
+    "n": 200,
+    "pct": 26
+   }
+  },
+  "마리노이즈": {
+   "active": {
+    "dir": "more",
+    "n": 42,
+    "pct": 48
+   },
+   "dog_play": {
+    "dir": "less",
+    "n": 38,
+    "pct": 39
+   },
+   "dog_pushy": {
+    "dir": "more",
+    "n": 34,
+    "pct": 62
+   },
+   "recall": {
+    "dir": "more",
+    "n": 39,
+    "pct": 79
+   }
+  },
+  "잭 러셀 테리어": {
+   "calm": {
+    "dir": "less",
+    "n": 159,
+    "pct": 44
+   },
+   "cat": {
+    "dir": "more",
+    "n": 164,
+    "pct": 40
+   }
+  },
+  "차우차우": {
+   "stranger_fear": {
+    "dir": "more",
+    "n": 29,
+    "pct": 48
+   }
+  },
+  "말라뮤트": {
+   "cat": {
+    "dir": "more",
+    "n": 31,
+    "pct": 55
+   },
+   "howl": {
+    "dir": "more",
+    "n": 34,
+    "pct": 41
+   }
+  },
+  "빠삐용(콘티넨탈 토이 스파니엘)": {
+   "dog_play": {
+    "dir": "less",
+    "n": 45,
+    "pct": 40
+   }
+  },
+  "그레이트 피레니즈": {
+   "active": {
+    "dir": "less",
+    "n": 73,
+    "pct": 11
+   },
+   "calm": {
+    "dir": "more",
+    "n": 64,
+    "pct": 83
+   },
+   "recall": {
+    "dir": "less",
+    "n": 70,
+    "pct": 20
+   }
+  },
+  "그레이 하운드": {
+   "active": {
+    "dir": "less",
+    "n": 78,
+    "pct": 4
+   },
+   "calm": {
+    "dir": "more",
+    "n": 67,
+    "pct": 79
+   },
+   "recall": {
+    "dir": "less",
+    "n": 76,
+    "pct": 24
+   }
+  },
+  "저먼 쇼트헤어드 포인터": {
+   "active": {
+    "dir": "more",
+    "n": 39,
+    "pct": 59
+   }
+  },
+  "그레이트 덴": {
+   "cat": {
+    "dir": "less",
+    "n": 57,
+    "pct": 11
+   },
+   "dog_play": {
+    "dir": "more",
+    "n": 60,
+    "pct": 83
+   }
+  },
+  "벨지안 셰퍼드 독(테르뷰렌)": {
+   "active": {
+    "dir": "more",
+    "n": 42,
+    "pct": 48
+   },
+   "dog_play": {
+    "dir": "less",
+    "n": 38,
+    "pct": 39
+   },
+   "dog_pushy": {
+    "dir": "more",
+    "n": 34,
+    "pct": 62
+   },
+   "recall": {
+    "dir": "more",
+    "n": 39,
+    "pct": 79
+   }
+  },
+  "퍼그": {
+   "recall": {
+    "dir": "less",
+    "n": 85,
+    "pct": 25
+   }
+  },
+  "비즐라": {
+   "stranger_friendly": {
+    "dir": "more",
+    "n": 45,
+    "pct": 89
+   },
+   "recall": {
+    "dir": "more",
+    "n": 48,
+    "pct": 67
+   }
+  }
+ }
+}

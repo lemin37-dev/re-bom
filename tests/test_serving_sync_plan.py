@@ -127,7 +127,8 @@ def test_image_vectors_follow_current_photo():
     p = plan.plan_image_vectors(photos, vectors, existing, "image_embedding@1")
     assert [(r["desertion_no"], r["image_slot"]) for r in p.upserts] == [("1", 1)]
     up = p.upserts[0]
-    assert up["version"] == "image_embedding@1" and up["s3_key"].startswith("bronze/") and "photo_run_id" not in up
+    assert up["version"] == "image_embedding@1" and up["sha256"] == SHA_A
+    assert not {"s3_key", "photo_version", "gold_run_id", "photo_run_id"} & set(up)  # 추적 칸은 010 에서 뺌
     # 1-2 는 사진이 B 로 바뀌었는데 B 벡터가 없다 → 옛 벡터 삭제(검색 후보에서 뺌). 8-1 은 사진 칸이 없다
     assert p.deletes == [("1", 2), ("8", 1)]
     assert p.unchanged == 1 and p.notes["waiting_vector"] == 1
@@ -188,3 +189,48 @@ def test_text_vectors_latest_per_notice():
     p = plan.plan_text_vectors({"1", "2"}, gold, {"2": SHA_C}, "text_embedding@3")
     assert [(r["desertion_no"], r["text_sha256"]) for r in p.upserts] == [("1", SHA_B)]
     assert p.unchanged == 1 and p.notes["no_notice"] == 1
+
+
+def test_text_vectors_carry_card_text_and_refill_empty_rows():
+    """011: 카드 본문(Gold input_text)을 card_text 로 넘기고, 해시가 같아도 본문이 빈 RDS 행(None)은 다시 쓴다."""
+    gold = [{"subject_key": "1", "source_hash": SHA_A, "embedding": [1.0], "gold_run_id": "r1", "gold_updated_at": T0,
+             "input_text": "털색 흰색. 성격: 순함. 크기: 소형견."},
+            {"subject_key": "2", "source_hash": SHA_B, "embedding": [2.0], "gold_run_id": "r2", "gold_updated_at": T0,
+             "input_text": "털색 검정색. 크기: 중형견."}]
+    p = plan.plan_text_vectors({"1", "2"}, gold, {"1": None, "2": SHA_B}, "text_embedding@4")
+    assert [(r["desertion_no"], r["card_text"]) for r in p.upserts] == [("1", "털색 흰색. 성격: 순함. 크기: 소형견.")]
+    assert p.unchanged == 1 and p.deletes == []
+
+
+# ---- ops 화면 '신규·수정·빠짐' 건수 (2026-12-09) ----
+
+def test_notice_plan_counts_inserts_and_protecting_total():
+    open1, open2 = plan.notice_row(silver("1"), None), plan.notice_row(silver("2"), None)
+    closed1 = plan.notice_row(silver("1", status="CLOSED", process_state_raw="종료(입양)"), None)
+    changed3 = plan.notice_row(silver("3", special_mark="겁 많음"), None)
+    existing = {"1": {"content_hash": open1["content_hash"], "status_group": "PROTECTING",
+                      "closed_transition_at": None, "visible_until": None},
+                "3": {"content_hash": "old", "status_group": "PROTECTING",
+                      "closed_transition_at": None, "visible_until": None},
+                "4": {"content_hash": "x", "status_group": "PROTECTING",
+                      "closed_transition_at": None, "visible_until": None}}
+    p = plan.plan_notices([closed1, open2, changed3], existing, T0)
+    assert p.stats["inserts"] == 1 and p.stats["upserts"] == 3 and p.stats["closed_now"] == 1
+    # 신규 2, 수정 3, 빠짐(종료) 1 → 보호중 = 2·3·4
+    assert plan.protecting_total(existing, p.upserts) == 3
+
+
+def test_row_plans_count_inserts():
+    photos, present = plan.current_photos([photo("1", 1, SHA_A), photo("1", 2, SHA_B)])
+    existing = {("1", 1): {"sha256": SHA_C, "photo_version": 1, "serving_s3_key": "z", "thumb_s3_key": None}}
+    p = plan.plan_photos(photos, present, {"1"}, existing)
+    assert p.stats["upserts"] == 2 and p.stats["inserts"] == 1  # 1-2 신규, 1-1 교체(수정)
+
+    vectors = {SHA_A: {"embedding": [0.1], "gold_run_id": "g"}, SHA_B: {"embedding": [0.2], "gold_run_id": "g"}}
+    v = plan.plan_image_vectors(photos, vectors, {("1", 1): SHA_C}, "image_embedding@1")
+    assert v.stats["inserts"] == 1 and v.stats["upserts"] == 2
+
+    gold = [{"subject_key": "1", "source_hash": "h1", "embedding": [0.1], "gold_updated_at": 1},
+            {"subject_key": "2", "source_hash": "h2", "embedding": [0.2], "gold_updated_at": 1}]
+    t = plan.plan_text_vectors({"1", "2"}, gold, {"1": "old"}, "text_embedding@4")
+    assert t.stats["inserts"] == 1 and t.stats["upserts"] == 2

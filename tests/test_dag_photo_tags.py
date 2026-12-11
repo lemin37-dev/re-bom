@@ -56,10 +56,11 @@ def _tasks() -> dict[str, list[str]]:
     return tasks
 
 
-def test_manual_only_and_single_run():
+def test_runs_after_silver_publish_and_single_run():
     kw = _dag_kwargs()
     assert ast.literal_eval(kw["dag_id"]) == "photo_tags"
-    assert ast.literal_eval(kw["schedule"]) is None  # Silver 운영 전까지 손으로만
+    sched = kw["schedule"]  # rescue_ingest 의 Silver 발행 Asset 으로 돈다 (12/1 자동 연결)
+    assert isinstance(sched, ast.List) and [e.id for e in sched.elts] == ["SILVER_PUBLISH_ASSET"]
     assert ast.literal_eval(kw["catchup"]) is False
     assert ast.literal_eval(kw["max_active_runs"]) == 1
 
@@ -75,7 +76,8 @@ def test_select_then_run_with_same_run_id():
     assert tasks["select_targets"][0] == "select" and tasks["tag_photos"][0] == "run"
     for args in tasks.values():
         assert args[args.index("--run-id") + 1] == "{{ run_id }}"
-        assert args[args.index("--gold-env") + 1] == "test"
+        assert args[args.index("--gold-env") + 1] == "prod"  # 12/1 prod 전환
+        assert args[args.index("--silver-env") + 1] == "prod"
     run = tasks["tag_photos"]
     assert run[run.index("--max-photos") + 1] == "{{ params.max_photos }}"
     assert run[run.index("--concurrency") + 1] == "{{ params.concurrency }}"
@@ -87,7 +89,7 @@ def test_select_passes_registered_version_for_every_task():
 
     select = _tasks()["select_targets"]
     versions = [select[i + 1] for i, a in enumerate(select) if a == "--version"]
-    assert versions == ["photo_trait@1", "photo_breed@1"]
+    assert versions == ["photo_trait@1", "photo_breed@1", "photo_cat_trait@1"]
     assert {v.split("@")[0] for v in versions} == set(run_photo_tags.VERSIONS)  # 작업마다 하나씩
     assert "--version" not in _tasks()["tag_photos"]  # run 은 대상 목록의 버전을 쓴다
     assert select[select.index("--silver-as-of") + 1] == "{{ params.silver_as_of }}"
@@ -118,3 +120,20 @@ def test_dag_imports_with_airflow():
     assert not bag.import_errors, bag.import_errors
     dag = bag.get_dag("photo_tags")
     assert dag is not None and dag.max_active_runs == 1
+
+
+def test_asset_matches_rescue_ingest_publish_outlet():
+    """이 DAG 의 Asset 은 rescue_ingest 의 silver_gold_publish outlets 와 같은 이름·주소다 (다르면 영영 안 돈다)."""
+    def asset_of(tree, target):
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Assign) and getattr(node.targets[0], "id", None) == target:
+                return {k.arg: ast.literal_eval(k.value) for k in node.value.keywords}
+        raise AssertionError(target)
+
+    rescue = ast.parse((DAG_FILE.parent / "rescue_ingest.py").read_text(encoding="utf-8"))
+    consts = {n.targets[0].id: n.value.value for n in rescue.body
+              if isinstance(n, ast.Assign) and isinstance(n.value, ast.Constant) and hasattr(n.targets[0], "id")}
+    assert asset_of(_tree(), "SILVER_PUBLISH_ASSET") == {
+        "name": consts["SILVER_PUBLISH_ASSET_NAME"], "uri": consts["SILVER_PUBLISH_ASSET_URI"]}
+    src = (DAG_FILE.parent / "rescue_ingest.py").read_text(encoding="utf-8")
+    assert "outlets=[Asset(name=SILVER_PUBLISH_ASSET_NAME, uri=SILVER_PUBLISH_ASSET_URI)]" in src

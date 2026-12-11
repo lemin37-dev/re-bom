@@ -31,6 +31,13 @@ def test_notice_integration_and_original_preserved():
     raw = {"desertionNo": "T-1", "upKindNm": "개", "weight": "2500(Kg)"}
     transformed = transform_notice(raw)
     assert transformed["weight_raw"] == "2500(Kg)"
-    assert transformed["weight_min_kg"] is None
-    assert transformed["weight_max_kg"] is None
+    assert transformed["weight_kg"] is None
     assert transformed["weight_parse_status"] == "over_100kg_unverified"
+
+
+def test_zero_weight_is_invalid():
+    for species in ("개", "고양이", "기타"):
+        for weight in ("0(Kg)", "0.0(Kg)", "0g(Kg)", "0~5(Kg)"):
+            assert parse_weight(weight, species) == (
+                None, None, "non_positive_weight"
+            )

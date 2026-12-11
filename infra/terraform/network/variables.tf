@@ -39,3 +39,14 @@ variable "private_subnets" {
     c = "10.0.12.0/24"
   }
 }
+
+# 운영 EKS 노드 전용. 관리형 노드 그룹은 public 서브넷에서 공인 IP 자동 할당이 켜져 있어야 한다.
+# 다른 리소스가 실수로 공인 IP 를 받지 않도록 위 public 서브넷과 나눠 둔다(docs/eks_migration_task_20261210.md 2절 3번).
+variable "eks_node_subnets" {
+  description = "EKS 노드 전용 퍼블릭 서브넷 (공인 IP 자동 할당 켬, NACL 로 인터넷 인바운드 막음)"
+  type        = map(string)
+  default = {
+    a = "10.0.3.0/24"
+    c = "10.0.4.0/24"
+  }
+}
