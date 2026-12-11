@@ -1,0 +1,9 @@
+# EKS 전용. Argo CD Application airflow(infra/k8s/argocd/apps-eks/airflow.yaml)가 같이 관리한다.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+labels:
+  - pairs:
+      app.kubernetes.io/part-of: rebom
+    includeSelectors: false
+resources:
+  - rbac.yaml
