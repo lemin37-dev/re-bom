@@ -6,6 +6,14 @@
 nodeSelector:
   rebom.io/capacity: on-demand
 
+# 스케줄러 메모리: 공통 값(2Gi)은 k3s(서버 한 대에 다 같이 뜸)용. EKS 온디맨드 노드(t3.large, 파드용 약 7GB)는
+# 2026-12-11 측정 때 약 3.4GB 가 남아 있었다. LocalExecutor 작업 프로세스가 여기 메모리를 쓰므로 여유를 둔다.
+# 작업 프로세스 수는 values.yaml 의 core.parallelism(8)이 제한한다(이것만으로 약 0.8GB 예상, 한도는 여유분)
+scheduler:
+  resources:
+    requests: { cpu: 200m, memory: 1Gi }
+    limits: { memory: 3Gi }
+
 dags:
   gitSync:
     branch: main

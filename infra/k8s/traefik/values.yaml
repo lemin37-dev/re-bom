@@ -1,7 +1,7 @@
 # Traefik 차트 42.4.1 values (EKS 운영 전용. k3s 는 내장 Traefik 을 쓴다).
 # Argo CD Application: infra/k8s/argocd/apps-eks/traefik.yaml
 # 이 Service 하나만 LoadBalancer 다: 내부 NLB, ip 타깃, NodePort 없음 (작업 지시서 2절 1번).
-# CloudFront VPC origin 연결(NLB 보안그룹을 CloudFront 에서만)은 T4 에서 한다.
+# 공개 웹은 CloudFront VPC origin → 이 NLB 로 들어온다(T4, infra/terraform/edge/eks_origin.tf). NLB 80 은 CloudFront 에서만.
 
 deployment:
   replicas: 2
@@ -46,8 +46,13 @@ service:
     service.beta.kubernetes.io/aws-load-balancer-nlb-target-type: ip
     # 프라이빗 서브넷에만. 노드 public 서브넷에는 ELB 태그를 달지 않았다 (2절 3번)
     service.beta.kubernetes.io/aws-load-balancer-subnets: rebom-dev-private-a, rebom-dev-private-c
+    # NLB 앞단 보안그룹은 테라폼이 만든 것(이름 = Name 태그, infra/terraform/edge 의 aws_security_group.eks_nlb).
+    # 인바운드는 CloudFront VPC origin 보안그룹의 80 만. 컨트롤러는 이 그룹을 고치지 않는다.
+    # 이 그룹이 없으면 컨트롤러가 재시도만 하고 NLB 는 그대로라, edge 를 먼저 apply 한다
+    service.beta.kubernetes.io/aws-load-balancer-security-groups: rebom-eks-traefik-nlb
+    # NLB → 파드(8000) 규칙은 컨트롤러가 백엔드 보안그룹으로 만든다
+    service.beta.kubernetes.io/aws-load-balancer-manage-backend-security-group-rules: "true"
   spec:
     loadBalancerClass: service.k8s.aws/nlb # LB Controller 만 맡는다
     allocateLoadBalancerNodePorts: false # 노드 공인 IP 에 NodePort 를 열지 않는다
-    loadBalancerSourceRanges:
-      - 10.0.0.0/16 # VPC 안에서만. T4 에서 CloudFront VPC origin 보안그룹으로 좁힌다
+    # loadBalancerSourceRanges 는 쓰지 않는다: 앞단 보안그룹을 직접 주면 컨트롤러가 무시한다(위 security-groups)

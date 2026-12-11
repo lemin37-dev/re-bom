@@ -1,5 +1,5 @@
-# CloudFront 배포 하나로 웹을 밖에 연다. origin 은 둘이다.
-#   기본, /api/*, /_next/static/*  -> k3s 서버 Traefik 80 (VPC origin, 프라이빗 IP 로만 들어감)
+# CloudFront 배포 하나로 웹을 밖에 연다. origin 은 셋이다.
+#   기본, /api/*, /_next/static/*  -> var.web_origin: k3s 서버 Traefik 80 또는 운영 EKS 내부 NLB(eks_origin.tf). 둘 다 VPC origin
 #   /images/*                      -> 데이터 버킷 images/ (OAC, 버킷은 계속 비공개)
 # Traefik 이 /api 를 떼고 FastAPI 로, 나머지를 Next.js 로 보낸다 (infra/k8s/web/ingress.yaml).
 # 뷰어 쪽은 HTTPS 만(HTTP 는 리다이렉트), CloudFront -> Traefik 구간은 VPC 안의 HTTP 다.
@@ -77,13 +77,15 @@ data "aws_cloudfront_response_headers_policy" "security_headers" {
 
 locals {
   server_origin_id = "k3s-server"
+  eks_origin_id    = "eks-traefik"
+  web_origin_id    = var.web_origin == "eks" ? local.eks_origin_id : local.server_origin_id
   images_origin_id = "s3-images"
   all_methods      = ["GET", "HEAD", "OPTIONS", "PUT", "POST", "PATCH", "DELETE"]
 }
 
 resource "aws_cloudfront_distribution" "web" {
   enabled         = true
-  comment         = "rebom dev web (k3s) + images (S3)"
+  comment         = "rebom web (k3s or EKS, var.web_origin) + images (S3)"
   price_class     = var.price_class
   http_version    = "http2and3"
   is_ipv6_enabled = true
@@ -100,6 +102,17 @@ resource "aws_cloudfront_distribution" "web" {
   }
 
   origin {
+    origin_id   = local.eks_origin_id
+    domain_name = data.aws_lb.eks_traefik.dns_name
+
+    vpc_origin_config {
+      vpc_origin_id            = aws_cloudfront_vpc_origin.eks.id
+      origin_read_timeout      = var.origin_read_timeout
+      origin_keepalive_timeout = 5
+    }
+  }
+
+  origin {
     origin_id                = local.images_origin_id
     domain_name              = local.data_bucket_domain_name
     origin_access_control_id = aws_cloudfront_origin_access_control.images.id
@@ -107,7 +120,7 @@ resource "aws_cloudfront_distribution" "web" {
 
   # 웹 화면(Next.js). 페이지는 캐시하지 않는다.
   default_cache_behavior {
-    target_origin_id           = local.server_origin_id
+    target_origin_id           = local.web_origin_id
     viewer_protocol_policy     = "redirect-to-https"
     allowed_methods            = local.all_methods
     cached_methods             = ["GET", "HEAD"]
@@ -120,7 +133,7 @@ resource "aws_cloudfront_distribution" "web" {
   # 검색 API·챗봇 (FastAPI). 캐시하지 않는다.
   ordered_cache_behavior {
     path_pattern               = "/api/*"
-    target_origin_id           = local.server_origin_id
+    target_origin_id           = local.web_origin_id
     viewer_protocol_policy     = "redirect-to-https"
     allowed_methods            = local.all_methods
     cached_methods             = ["GET", "HEAD"]
@@ -133,7 +146,7 @@ resource "aws_cloudfront_distribution" "web" {
   # Next.js 빌드 파일. 파일 이름에 해시가 붙어 있어 길게 캐시해도 된다.
   ordered_cache_behavior {
     path_pattern               = "/_next/static/*"
-    target_origin_id           = local.server_origin_id
+    target_origin_id           = local.web_origin_id
     viewer_protocol_policy     = "redirect-to-https"
     allowed_methods            = ["GET", "HEAD"]
     cached_methods             = ["GET", "HEAD"]
@@ -168,5 +181,8 @@ resource "aws_cloudfront_distribution" "web" {
   tags = { Name = "rebom-dev-web" }
 
   # 서버 보안그룹 80 이 열리기 전에 배포가 켜지면 첫 요청이 504 로 끝난다.
-  depends_on = [aws_vpc_security_group_ingress_rule.server_http_from_cloudfront]
+  depends_on = [
+    aws_vpc_security_group_ingress_rule.server_http_from_cloudfront,
+    aws_vpc_security_group_ingress_rule.eks_nlb_http_from_cloudfront,
+  ]
 }

@@ -122,6 +122,10 @@ config:
   core:
     default_timezone: Asia/Seoul
     load_examples: "False"
+    # LocalExecutor 는 이 수만큼 작업 프로세스를 띄워 두고 놓지 않는다. 일을 한 번 한 프로세스는 약 55MB 씩 따로 잡아서,
+    # 기본값 32 면 스케줄러 메모리가 한도(2Gi)에 닿아 작업이 OOM 으로 죽는다(2026-12-11 EKS 첫 운영 실행, check_run).
+    # 작업 대부분은 파드를 띄우고 기다리기만 하므로 동시 8개면 충분하다(rescue_ingest 동시 가지 최대 약 5개)
+    parallelism: "8"
   logging:
     remote_logging: "True"
     remote_base_log_folder: s3://rebom-data-559987919299/logs/airflow
