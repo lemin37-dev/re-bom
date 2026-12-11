@@ -1,4 +1,6 @@
-# Argo CD 공식 Helm 차트 (argo/argo-cd) 최소 구성. 개발 k3s(EC2 1대)용.
+# Argo CD 공식 Helm 차트 (argo/argo-cd) 최소 구성. k3s(개발)·EKS(운영) 공통.
+# 노드 배치는 환경 파일에만 둔다: values-k3s.yaml / values-eks.yaml (-f 로 이 파일 뒤에 겹친다).
+# Helm 은 -f 파일끼리 겹칠 때 null 로 키를 지우지 못해서(빈 값으로 남음) 공통 파일에 nodeSelector 를 두지 않는다.
 # 차트 버전은 README 의 helm 명령에서 고정한다: 10.11.1 (Argo CD v3.5.6, 2026-10-23 배포)
 # 설치는 사람이 한다 (AGENTS.md 5번). 바꾼 뒤에는 helm upgrade 로 다시 적용.
 
@@ -6,9 +8,6 @@ global:
   # 화면 주소. SSM 으로 서버 80(Traefik)을 내 PC 8080 에 붙이고 http://argocd.localhost:8080 로 연다 (README "화면 접속").
   # *.localhost 는 브라우저가 127.0.0.1 로 보낸다. CloudFront 는 Host 를 origin 주소로 바꿔 보내므로 밖에서는 이 규칙에 닿지 않는다.
   domain: argocd.localhost
-  # 모든 구성 요소를 k3s 서버 노드에
-  nodeSelector:
-    rebom/pool: main
 
 configs:
   cm:
