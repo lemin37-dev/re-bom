@@ -5,11 +5,11 @@ nodeSelector:
   rebom/pool: main
 
 # 실행 환경 (dags/pipeline_stage.py). 셋 다 없으면 작업 흐름이 import 오류로 등록되지 않는다.
-# k3s 는 EKS 로 운영이 넘어갈 때까지 운영(prod)을 맡는다. 넘어간 뒤 REBOM_STAGE 를 dev 로 바꾼다
-# (docs/eks_migration_task_20261210.md T3a ④). tests/test_pipeline_stage.py 가 테스트 기준값과 같은지 본다.
+# k3s 는 개발이다(2026-12-11 운영 DAG 는 EKS 로 넘어감, T3a ④): Silver·Gold test, DB rebom/dev/rebom-db(rebom_dev),
+# 시간표 없음(손으로 실행). 이미지·DAG 는 develop. tests/test_pipeline_stage.py 가 이 값을 본다.
 extraEnv: |
   - name: REBOM_STAGE
-    value: prod
+    value: dev
   - name: REBOM_IMAGE_TAG
     value: develop
   - name: REBOM_NODE_SELECTOR

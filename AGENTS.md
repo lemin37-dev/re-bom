@@ -61,6 +61,7 @@
    - AI 도구는 아래 1·2번(읽기·`--dry-run`)까지만 실행하고, 결과와 함께 3번 명령문을 채워 사람에게 넘긴다. 새 Gold 버전을 만들었거나 활성 버전을 물으면 1번부터 한다.
      ```powershell
      # RDS 터널(127.0.0.1:15432) 뒤. $env:AWS_PROFILE="rebom"; $env:REBOM_DB_HOST="127.0.0.1"; $env:REBOM_DB_PORT="15432"; $env:REBOM_SILVER_PROD_ENABLED="1"
+     # 운영 DB 시크릿을 꼭 준다: $env:REBOM_DB_SECRET_ID="rebom/prod/rebom-db". 빼면 기본값 rebom/dev/rebom-db(개발 DB rebom_dev)에 붙는다
      python -m rebom.serving.sync versions --gold-env prod   # 1) Gold gold_version_registry 등록 버전 ↔ RDS active_version
      python -m rebom.serving.sync activate --version <task@N> --by <이름> --gold-env prod --silver-env prod --dry-run   # 2) 건수만, 되돌림
      python -m rebom.serving.sync activate --version <task@N> --by <이름> --gold-env prod --silver-env prod             # 3) 사람이 실행

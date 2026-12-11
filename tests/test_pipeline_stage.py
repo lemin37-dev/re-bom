@@ -54,9 +54,10 @@ def _airflow_stage_env(name: str) -> dict:
     return {e["name"]: e["value"] for e in yaml.safe_load(values["extraEnv"])}
 
 
-def test_k3s_airflow_values_match_test_default():
-    """k3s Airflow 의 실행 환경이 테스트 기준값(K3S_PROD)과 같다. 바꾸면 둘 다 바꾼다."""
-    assert _airflow_stage_env("values-k3s.yaml") == K3S_PROD
+def test_k3s_airflow_values_are_dev():
+    """k3s 는 개발이다(T3a ④). 운영 DAG 는 EKS 에서만 돈다."""
+    assert _airflow_stage_env("values-k3s.yaml") == DEV
+    load_stage(DEV)  # 값이 허용 범위 안
 
 
 def test_eks_airflow_values_are_prod_main():
