@@ -20,6 +20,10 @@ spec:
         releaseName: airflow
         valueFiles:
           - $values/infra/k8s/airflow/values.yaml
+          - $values/infra/k8s/airflow/values-k3s.yaml
+        # values-k3s.yaml 이 develop 에 들어오기 전에 이 Application 을 먼저 바꿔 둘 수 있게(없으면 건너뜀).
+        # 이 Application 은 사람이 kubectl apply 로 등록하므로, 레포만 바뀌고 클러스터가 옛 정의로 남는 틈을 없앤다
+        ignoreMissingValueFiles: true
     - repoURL: https://github.com/lemin37-dev/re-bom.git # public 레포라 자격 증명 불필요
       targetRevision: develop
       ref: values

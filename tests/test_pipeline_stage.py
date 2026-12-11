@@ -49,11 +49,26 @@ def test_node_selector_many_labels():
     assert s.NODE_SELECTOR == {"a": "1", "b": "2"}
 
 
+def _airflow_stage_env(name: str) -> dict:
+    values = yaml.safe_load((ROOT / "infra/k8s/airflow" / name).read_text(encoding="utf-8"))
+    return {e["name"]: e["value"] for e in yaml.safe_load(values["extraEnv"])}
+
+
 def test_k3s_airflow_values_match_test_default():
-    """k3s Airflow values 의 env 가 테스트 기준값(K3S_PROD)과 같다. 바꾸면 둘 다 바꾼다."""
+    """k3s Airflow 의 실행 환경이 테스트 기준값(K3S_PROD)과 같다. 바꾸면 둘 다 바꾼다."""
+    assert _airflow_stage_env("values-k3s.yaml") == K3S_PROD
+
+
+def test_eks_airflow_values_are_prod_main():
+    assert _airflow_stage_env("values-eks.yaml") == EKS_PROD
+    load_stage(EKS_PROD)  # 값이 허용 범위 안
+
+
+def test_common_values_has_no_stage_or_node():
+    """공통 values 에 환경별 키가 있으면 Helm 이 다른 파일에서 지우지 못한다(null 이 빈 값으로 남음)."""
     values = yaml.safe_load((ROOT / "infra/k8s/airflow/values.yaml").read_text(encoding="utf-8"))
-    env = {e["name"]: e["value"] for e in values["env"] if e["name"].startswith("REBOM_")}
-    assert env == K3S_PROD
+    assert "nodeSelector" not in values and "extraEnv" not in values
+    assert not [e for e in values["env"] if e["name"].startswith("REBOM_")]
 
 
 def _dag_schedule(name: str, env: dict):

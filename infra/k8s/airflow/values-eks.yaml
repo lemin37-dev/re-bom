@@ -1,0 +1,30 @@
+# EKS(운영) 전용 값. values.yaml 다음에 읽는다 (infra/k8s/argocd/apps-eks/airflow.yaml).
+# 운영 DAG 는 main 의 dags/ 를, 이미지도 main 빌드(:main)를 쓴다. AWS 권한은 노드가 아니라
+# Pod Identity(infra/terraform/eks/pod_roles.tf 의 airflow 역할: 원격 로그만)로 받는다.
+
+# 끊기면 안 되므로 온디맨드 노드에
+nodeSelector:
+  rebom.io/capacity: on-demand
+
+dags:
+  gitSync:
+    branch: main
+    ref: main
+
+config:
+  # 새 DAG 는 멈춘 채로 등록한다(차트 기본값과 같지만 명시). k3s 가 아직 운영을 돌리는 동안 같은 날 두 번 수집하지 않게,
+  # 사람이 k3s 쪽을 멈추는 날 여기서 켠다 (README "EKS(운영)" 전환 순서)
+  core:
+    dags_are_paused_at_creation: "True"
+  # k3s(logs/airflow)와 섞이지 않게. pod_roles.tf 의 airflow_log_prefix 와 같아야 한다
+  logging:
+    remote_base_log_folder: s3://rebom-data-559987919299/logs/airflow-prod
+
+# 실행 환경 (dags/pipeline_stage.py): 운영, main 이미지, 작업 파드도 온디맨드 노드에
+extraEnv: |
+  - name: REBOM_STAGE
+    value: prod
+  - name: REBOM_IMAGE_TAG
+    value: main
+  - name: REBOM_NODE_SELECTOR
+    value: rebom.io/capacity=on-demand
