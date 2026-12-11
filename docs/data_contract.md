@@ -571,7 +571,7 @@ python -m rebom.tagging.run_text_tags select --profile <프로필> --run-id <id>
 - 축종은 v0.1 적재와 같이 개·고양이·기타(`--species 417000,422400,429900`)입니다.
 - `max_texts` 는 요청(서로 다른 글) 상한이고 비용 안전장치입니다(2000 ≈ $0.33, 평소 하루 약 150번). 넘치면 `상한 초과` 를 로그에 남기고 나머지는 다음 실행에서 합니다. 대량 변경이면 사람이 보고 0 으로 돌립니다.
 - 11/24 전체 적재는 요청 14,909번이 65분(동시 8, 분당 약 230번), $2.45 였습니다. `tag_texts` 제한 시간은 3시간입니다.
-- 사람이 할 일: ECR `rebom/tag-jev`(`infra/terraform/registry` 의 `repositories`), Secret `rebom-tag-jev-prod`(원본 Secrets Manager `rebom/tag/prod/jev_api_key`), `infra/k8s/tag-jev` 적용.
+- 사람이 할 일: ECR `rebom/tag-jev`(`infra/terraform/registry` 의 `repositories`), Secret `rebom-tag-jev-prod`(원본 Secrets Manager `rebom/prod/tag/jev_api_key`), `infra/k8s/tag-jev` 적용.
 
 ### 15.7 남은 일
 

@@ -1,6 +1,6 @@
 import { API_BASE_URL } from '@/lib/api'
 import type {
-  OpsAnimal, OpsDay, OpsDays, OpsEnv, OpsErd, OpsFailures, OpsOverview, OpsSchema, OpsTrace, OpsTraceDetail, TraceKind,
+  OpsAnimal, OpsDay, OpsDays, OpsErd, OpsFailures, OpsOverview, OpsSchema, OpsTrace, OpsTraceDetail, TraceKind,
 } from '@/types/ops'
 
 /**
@@ -44,25 +44,25 @@ export const opsApi = {
   login: (password: string) => call<void>('/ops/login', { method: 'POST', body: JSON.stringify({ password }) }),
   logout: () => call<void>('/ops/logout', { method: 'POST' }),
   me: (signal?: AbortSignal) => call<{ ok: boolean }>('/ops/me', { signal }),
-  overview: (env: OpsEnv, signal?: AbortSignal) => call<OpsOverview>(`/ops/overview${query({ env })}`, { signal }),
+  overview: (signal?: AbortSignal) => call<OpsOverview>('/ops/overview', { signal }),
   /** 날짜(KST 수집일) 하나의 현황. date 를 안 주면 기록이 있는 가장 최근 날 */
-  day: (env: OpsEnv, date: string | null, signal?: AbortSignal) => call<OpsDay>(`/ops/day${query({ env, date })}`, { signal }),
-  days: (env: OpsEnv, signal?: AbortSignal) => call<OpsDays>(`/ops/days${query({ env })}`, { signal }),
+  day: (date: string | null, signal?: AbortSignal) => call<OpsDay>(`/ops/day${query({ date })}`, { signal }),
+  days: (signal?: AbortSignal) => call<OpsDays>('/ops/days', { signal }),
   trace: (date: string | null, signal?: AbortSignal) => call<OpsTrace>(`/ops/trace${query({ date })}`, { signal }),
   traceOne: (kind: TraceKind, id: string, signal?: AbortSignal) =>
     call<OpsTraceDetail>(`/ops/trace/${kind}/${encodeURIComponent(id)}`, { signal }),
   failures: (
-    p: { env: OpsEnv; runId: string; stage?: string; reasonCode?: string; blocking?: boolean; limit?: number; offset?: number },
+    p: { runId: string; stage?: string; reasonCode?: string; blocking?: boolean; limit?: number; offset?: number },
     signal?: AbortSignal,
   ) =>
     call<OpsFailures>(
-      `/ops/failures${query({ env: p.env, run_id: p.runId, stage: p.stage, reason_code: p.reasonCode, blocking: p.blocking || undefined, limit: p.limit, offset: p.offset })}`,
+      `/ops/failures${query({ run_id: p.runId, stage: p.stage, reason_code: p.reasonCode, blocking: p.blocking || undefined, limit: p.limit, offset: p.offset })}`,
       { signal },
     ),
-  animal: (env: OpsEnv, desertionNo: string, signal?: AbortSignal) =>
-    call<OpsAnimal>(`/ops/animals/${encodeURIComponent(desertionNo)}${query({ env })}`, { signal }),
+  animal: (desertionNo: string, signal?: AbortSignal) =>
+    call<OpsAnimal>(`/ops/animals/${encodeURIComponent(desertionNo)}`, { signal }),
   erd: (signal?: AbortSignal) => call<OpsErd>('/ops/erd', { signal }),
-  schema: (env: OpsEnv, signal?: AbortSignal) => call<OpsSchema>(`/ops/schema${query({ env })}`, { signal }),
+  schema: (signal?: AbortSignal) => call<OpsSchema>('/ops/schema', { signal }),
 }
 
 let erdPromise: Promise<OpsErd> | null = null

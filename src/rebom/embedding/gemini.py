@@ -82,15 +82,17 @@ def sniff_mime(data: bytes) -> str:
     raise ValueError("JPEG/PNG/WEBP/GIF 가 아닌 파일")
 
 
-# 서버 운영용 임베딩 전용 키 (11-19: 모델 비용 실측을 위해 다른 용도와 키를 나눔). 노드 역할은 rebom/* 만 읽는다
-DEFAULT_SECRET_ID = "rebom/embed/prod/gemini_api_key"
+# 서버용 임베딩 전용 키 (11-19: 모델 비용 실측을 위해 다른 용도와 키를 나눔). rebom/<stage>/embed/gemini_api_key
+SECRET_NAME = "embed/gemini_api_key"
 # 시크릿 값이 JSON 이면 이 이름들 중 처음 있는 필드를 쓴다 (handoff_20261120/tools/photo_embed.py 와 같은 순서)
 SECRET_FIELDS = ("GEMINI_API_KEY", "gemini_api_key", "api_key", "key")
 
 
 def _key_from_secrets_manager() -> str | None:
-    """서버 Pod 용. REBOM_GEMINI_SECRET_ID(기본 rebom/embed/prod/gemini_api_key)를 노드 역할·AWS 프로필로 읽는다."""
-    secret_id = os.environ.get("REBOM_GEMINI_SECRET_ID", DEFAULT_SECRET_ID)
+    """서버 Pod 용. REBOM_GEMINI_SECRET_ID(기본 rebom/<REBOM_STAGE, 없으면 dev>/embed/gemini_api_key)를 읽는다."""
+    from rebom.common.secret_names import secret_id as _secret_id
+
+    secret_id = _secret_id(SECRET_NAME, "REBOM_GEMINI_SECRET_ID")
     try:
         import boto3
     except ImportError:
@@ -126,7 +128,7 @@ def load_api_key() -> str:
             dotenv_values = None
         if dotenv_values is not None:
             key = dotenv_values(REPO_ROOT / ".env").get("GEMINI_API_KEY")
-    if not key and os.environ.get("REBOM_GEMINI_SECRET_ID", DEFAULT_SECRET_ID):
+    if not key and os.environ.get("REBOM_GEMINI_SECRET_ID", SECRET_NAME):  # 빈 값이면 Secrets Manager 를 보지 않는다
         key = _key_from_secrets_manager()
     if not key:
         raise RuntimeError("GEMINI_API_KEY 가 없습니다. .env 또는 Secrets Manager(REBOM_GEMINI_SECRET_ID)를 확인해 주세요.")

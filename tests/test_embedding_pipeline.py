@@ -108,7 +108,7 @@ def test_load_api_key_falls_back_to_secrets_manager(monkeypatch):
     monkeypatch.setitem(__import__("sys").modules, "boto3",
                         SimpleNamespace(client=lambda name, region_name=None: FakeSM()))
     assert gemini.load_api_key() == "test-key"
-    assert seen["id"] == "rebom/embed/prod/gemini_api_key"
+    assert seen["id"] == "rebom/dev/embed/gemini_api_key"  # REBOM_STAGE 없으면 dev
 
 
 @pytest.mark.parametrize("secret, want", [

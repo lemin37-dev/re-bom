@@ -99,8 +99,27 @@ CloudFront 는 전환 단계(T4)에서 origin 을 k3s EC2 → 내부 NLB 로 바
 | ③ | T3: 파드별 권한, EKS Airflow(`prod`·`main`·`rebom.io/capacity=on-demand`, 메타 DB `airflow_prod`), EKS `rebom-web` 등록 → T4: CloudFront → EKS | AI + 사람 | T3 끝(#211, 2026-12-11 운영 DAG EKS 로), T4 진행 중(#213) |
 | ④ | 개발 분리 전환 (한 번에): DB·사용자 `rebom_dev` 생성 + `vector` 확장(`infra/k8s/db-init/rebom-dev-job.yaml`) + 마이그레이션(001~) → `rebom/dev/rebom-db` 를 새 사용자·DB 로 교체 → k3s `REBOM_STAGE=dev`(`values-k3s.yaml`) → 개발 서버 수동 운영(T5 규칙). 명령은 `infra/terraform/database/README.md` "개발 DB rebom_dev". 운영 활성 버전 전환 명령에 `REBOM_DB_SECRET_ID=rebom/prod/rebom-db` 를 넣었다(AGENTS.md 6번) | 사람 (AI 는 `status`·`--dry-run` 까지, 명령문 작성) | T4 뒤 (PR 준비됨) |
 | ⑤ | 개발 데이터 복사 도구(prod → test·`rebom_dev`, 아래 절) | AI (PR) | ④ 뒤 |
-| ⑥ | 시크릿 권한 분리: k3s 노드 역할(`compute/iam.tf` `ReadAppSecrets`)을 `rebom/*` → `rebom/dev/*` + 공용 키만. 운영 키는 EKS 파드 역할(T3)만 | AI (PR) + 사람 apply | ④ 뒤 |
-| ⑦ | 다른 시크릿도 `rebom/<stage>/...` 로(예: `rebom/embed/prod/gemini_api_key` → `rebom/prod/embed/gemini_api_key`). 목록·옮길 순서는 그 PR 에 표로 | AI + 사람 | ⑥ 과 같이 |
+| ⑥ | 시크릿 권한 분리: k3s 노드 역할(`compute/iam.tf` `ReadAppSecrets`)을 `rebom/*` → `rebom/dev/*` + 공용 키(`rebom/api/*`, `rebom/thedogapi`)만(`var.secret_prefixes`). 운영 키는 EKS 파드 역할(T3)만 | AI (PR) + 사람 apply | 준비됨 (아래 순서) |
+| ⑦ | 다른 시크릿도 `rebom/<stage>/<용도>/<이름>` 으로. 코드는 `REBOM_STAGE`(없으면 dev)로 이름을 만든다(`rebom.common.secret_names`), DAG 는 파드마다 `REBOM_STAGE` 를 넣는다. 복사는 `scripts/infra/copy-stage-secrets.ps1` (표는 아래) | AI + 사람 | ⑥ 과 같이 |
+
+**⑥·⑦ 옮기는 순서** (값은 화면에 내지 않는다)
+
+| 옛 이름 | 운영(EKS) | 개발(k3s) |
+|---|---|---|
+| `rebom/embed/prod/gemini_api_key` | `rebom/prod/embed/gemini_api_key` | `rebom/dev/embed/gemini_api_key` |
+| `rebom/embed/prod/haiku-5.5` | `rebom/prod/embed/haiku-5.5` | `rebom/dev/embed/haiku-5.5` |
+| `rebom/ingest/prod/slack_webhook_url` | `rebom/prod/ingest/slack_webhook_url` | `rebom/dev/ingest/slack_webhook_url` (개발 채널 웹훅으로 바꿔도 됨) |
+| `rebom/alert/prod/airflow_api` | `rebom/prod/alert/airflow_api` | 없음 (출근 요약은 운영만) |
+| `rebom/alert/prod/openrouter_mgmt_key` | `rebom/prod/alert/openrouter_mgmt_key` | 없음 |
+| `rebom/tag/prod/jev_api_key` | `rebom/prod/tag/jev_api_key` | `rebom/dev/tag/jev_api_key` |
+| `rebom/dev/data-go-kr` | `rebom/prod/data-go-kr` | 그대로 |
+
+1. `scripts/infra/copy-stage-secrets.ps1 -Action copy` → 다시 인자 없이 돌려 모두 '같음'
+2. `terraform -chdir=infra/terraform/eks apply` (파드 역할에 새 이름 추가, 옛 이름은 남김)
+3. 이 PR 을 develop 에 머지 → k3s(개발) 가 `rebom/dev/...` 를 쓴다
+4. `terraform -chdir=infra/terraform/compute apply` (k3s 노드 역할을 `rebom/dev/` + 공용으로 좁힘)
+5. develop → main 릴리스 → EKS(운영)가 `rebom/prod/...` 를 쓴다. 다음 03:00 실행이 성공하면
+6. 옛 이름 7개를 지우고(`delete-secret`, 복구 기간 7일 이상), `pod_roles.tf` 의 '옛 이름' 세 줄을 빼고 eks apply
 
 - 개발은 수집(`rescue_incremental`)을 하지 않는다. 개발 데이터는 매일 만들지 않고 개발할 때 운영에서 복사해 온다(아래 '개발 데이터 복사').
 - 개발 웹(k3s)은 `rebom_dev` 를 보므로, 처음 전체 복사 전까지 검색 결과가 비어 있다.

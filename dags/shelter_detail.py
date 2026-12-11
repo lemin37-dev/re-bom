@@ -16,7 +16,7 @@ ENVIRONMENT = stage.SILVER_ENV  # Silver·Gold·RDS 환경 (prod | test)
 DB_SECRET_ID = stage.DB_SECRET_ID
 
 ENV = {
-    "REBOM_DB_SECRET_ID": DB_SECRET_ID,
+    "REBOM_DB_SECRET_ID": DB_SECRET_ID, "REBOM_STAGE": stage.STAGE,
     "REBOM_S3_BUCKET": BUCKET,
     "REBOM_S3_PREFIX": "",
     "REBOM_SILVER_PROD_ENABLED": "1" if ENVIRONMENT == "prod" else "0",

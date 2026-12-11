@@ -302,13 +302,13 @@ def build_router(today=_today) -> APIRouter:
     def me(_=Depends(require)) -> dict[str, bool]:
         return {"ok": True}
 
-    def env_of(request: Request, env: str | None) -> str:
-        return env or request.app.state.settings.ops_env
+    def env_of(request: Request) -> str:
+        """이 배포가 쓴 운영 기록의 env. 화면은 고르지 않는다(배포마다 자기 DB·DAG 기록만, 2026-12-11)."""
+        return request.app.state.settings.ops_env
 
     @router.get("/overview")
-    def get_overview(request: Request, env: Literal["test", "prod"] | None = None,
-                     store=Depends(require)) -> dict[str, Any]:
-        e = env_of(request, env)
+    def get_overview(request: Request, store=Depends(require)) -> dict[str, Any]:
+        e = env_of(request)
         latest = run(store.latest_bronze, e)
         last_success = run(store.last_success_bronze, e)
         run_id = (latest or {}).get("bronze_run_id")
@@ -318,9 +318,9 @@ def build_router(today=_today) -> APIRouter:
 
     @router.get("/day")
     def get_day(request: Request, day: str | None = Query(None, alias="date", pattern=ops_day.DATE.pattern),
-                env: Literal["test", "prod"] | None = None, store=Depends(require)) -> dict[str, Any]:
+                store=Depends(require)) -> dict[str, Any]:
         """날짜를 안 주면 기록이 있는 가장 최근 수집일."""
-        e = env_of(request, env)
+        e = env_of(request)
         days = run(store.run_days, e, 1)
         d = day or (f"{days[0][:4]}-{days[0][4:6]}-{days[0][6:]}" if days else today())
         prefix, prev = ops_day.day_prefix(d), ops_day.day_prefix(ops_day.prev_day(d))
@@ -330,9 +330,8 @@ def build_router(today=_today) -> APIRouter:
             run(store.day_stages, e, prev), run(store.day_failure_counts, e, prev), still_running=running)}
 
     @router.get("/days")
-    def get_days(request: Request, env: Literal["test", "prod"] | None = None,
-                 store=Depends(require)) -> dict[str, Any]:
-        e = env_of(request, env)
+    def get_days(request: Request, store=Depends(require)) -> dict[str, Any]:
+        e = env_of(request)
         return {"env": e, "today": today(),
                 "days": [f"{d[:4]}-{d[4:6]}-{d[6:]}" for d in run(store.run_days, e, 90)]}
 
@@ -354,21 +353,19 @@ def build_router(today=_today) -> APIRouter:
 
     @router.get("/failures")
     def get_failures(request: Request, run_id: str = Query(..., pattern=RUN_ID.pattern),
-                     env: Literal["test", "prod"] | None = None,
                      stage: str | None = Query(None, pattern=r"^[a-z_]{2,40}$"),
                      reason_code: str | None = Query(None, pattern=r"^[a-z_]{2,40}$"),
                      blocking: bool = False, limit: int = Query(100, ge=1, le=500), offset: int = Query(0, ge=0),
                      store=Depends(require)) -> dict[str, Any]:
-        e = env_of(request, env)
+        e = env_of(request)
         total, rows = run(store.failures, e, run_id, stage, reason_code, blocking, limit, offset)
         return {"env": e, "runId": run_id, "total": total, "items": [failure_view(r) for r in rows]}
 
     @router.get("/animals/{desertion_no}")
-    def get_animal(request: Request, desertion_no: str, env: Literal["test", "prod"] | None = None,
-                   store=Depends(require)) -> dict[str, Any]:
+    def get_animal(request: Request, desertion_no: str, store=Depends(require)) -> dict[str, Any]:
         if not re.fullmatch(r"\d{6,20}", desertion_no):
             raise HTTPException(status_code=422, detail="공고번호는 숫자입니다")
-        e = env_of(request, env)
+        e = env_of(request)
         service = run(store.animal_service_row, desertion_no)
         return {"env": e, "desertionNo": desertion_no,
                 "service": {k: _iso(v) for k, v in service.items()} if service else None,
@@ -380,9 +377,8 @@ def build_router(today=_today) -> APIRouter:
         return erd_view(request.app.state.ops_catalog)
 
     @router.get("/schema")
-    def get_schema(request: Request, env: Literal["test", "prod"] | None = None,
-                   store=Depends(require)) -> dict[str, Any]:
-        e = env_of(request, env)
+    def get_schema(request: Request, store=Depends(require)) -> dict[str, Any]:
+        e = env_of(request)
         return {"env": e, **schema_view(request.app.state.ops_catalog, run(store.schema_snapshots, e),
                                         run(store.rds_columns), run(store.applied_migrations))}
 

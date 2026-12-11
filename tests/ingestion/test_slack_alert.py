@@ -196,7 +196,7 @@ class Secrets:
         self.value = value
 
     def get_secret_value(self, SecretId):
-        assert SecretId == sa.SECRET_ID
+        assert SecretId == "rebom/dev/ingest/slack_webhook_url"
         return {"SecretString": self.value}
 
 

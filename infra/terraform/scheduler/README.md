@@ -7,13 +7,13 @@ RDS 는 운영(EKS 검색 API·운영 DAG, DB `rebom`)과 개발(k3s, DB `rebom_
 
 | 구간 | 요일 | 켜기 (RDS / EC2) | 끄기 시도 | 확인 실패여도 끄는 시각 |
 |---|---|---|---|---|
-| `night` (03:00 수집 DAG `rescue_ingest`) | 매일 | 02:25 / 02:40 | 04:00, 04:30 … 07:30 | 06:00 |
+| `night` (03:00 운영 수집 DAG `rescue_ingest`, EKS) | 매일 | 02:25 / 켜지 않음(`ec2_start = false`) | 04:00, 04:30 … 07:30 | 06:00 |
 | `day` (근무 시간) | 월~금 | 08:45 / 09:00 | 19:00, 19:30 … 23:30 | 23:00 |
 
 | 리소스 | 내용 |
 |---|---|
 | `aws_scheduler_schedule.db_start["<구간>"]` | RDS `StartDBInstance` 를 바로 호출. EC2 보다 `db_start_lead_minutes`(15분) 먼저 |
-| `aws_scheduler_schedule.ec2_start["<구간>"]` | EC2 `StartInstances` 를 바로 호출 |
+| `aws_scheduler_schedule.ec2_start["<구간>"]` | EC2 `StartInstances` 를 바로 호출. `ec2_start = false` 인 구간(새벽)은 없다 |
 | `aws_scheduler_schedule.stop["<구간>"]` | 끄기 Lambda 호출. `stop` 부터 `stop_retry_minutes`(30분) 간격으로 `retry_until_hour` 시대 끝까지 |
 | `aws_lambda_function.stop` | `lambda/stop_dev.py`. 아래 순서로 판단하고 끈다 |
 | `aws_iam_role.scheduler`, `aws_iam_role.stop_lambda` | 대상 인스턴스·RDS 하나로 좁힌 권한 |

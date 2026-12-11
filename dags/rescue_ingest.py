@@ -49,7 +49,7 @@
     실행마다 gold_run_input 에 publish_id 를 남긴다(새로 만들 사진이 0장이어도). --limit 5000 은 상한(약 $0.6). 평소 하루 수백 장, 1분 안팎.
     --version(image_embedding@N)은 주지 않는다. 지금 Gold 사진 행은 버전 이름 없이 모델·전처리 값으로 저장돼 있어,
     주면 전체(약 3.2만 장)를 다시 보낸다(12-01 dry-run 확인).
-  - Gemini 키(서버 운영 전용 rebom/embed/prod/gemini_api_key)와 DB 접속(rebom/prod/rebom-db, DB_SECRET_ID)은 노드 역할로 Secrets Manager 에서 읽는다.
+  - Gemini 키(rebom/<stage>/embed/gemini_api_key)와 DB 접속(rebom/prod/rebom-db, DB_SECRET_ID)은 노드 역할로 Secrets Manager 에서 읽는다.
     수집 Secret(rebom-ingest)은 붙이지 않는다.
 - RDS 동기화(sync_*, docs/data_contract.md 16절): Variable rebom_rds_sync_enabled 가 "true" 일 때만 돈다(기본 꺼짐, RDS 쓰기).
   - sync_notice_status: Silver 공고 적재(silver_notice_apply)가 끝나면 이 실행의 공고 완료 기록으로 공고를 반영한다. 사진을 기다리지 않는다.
@@ -93,7 +93,7 @@ from kubernetes.client import models as k8s
 import pipeline_stage as stage  # 실행 환경(개발·운영)마다 다른 값 (dags/pipeline_stage.py)
 
 INGEST_IMAGE = stage.image("ingest")
-GEMINI_SECRET_ID = "rebom/embed/prod/gemini_api_key"  # 임베딩 전용 키(비용 실측용으로 분리)
+GEMINI_SECRET_ID = stage.secret("embed/gemini_api_key")  # 임베딩 전용 키(비용 실측용으로 분리)
 EMBED_IMAGE = stage.image("embed")
 DATA_BUCKET = "rebom-data-559987919299"
 # 수집 task 가 XCom 으로 넘긴 Bronze run_id. KubernetesPodOperator 의 arguments 는 템플릿이라 실행할 때 값으로 바뀐다.
@@ -136,7 +136,7 @@ def pod_task(task_id: str, name: str, cmds: list[str] | None = None, arguments: 
         image_pull_policy="Always",  # develop 태그를 덮어쓰므로 매번 새로 받는다
         cmds=cmds,
         arguments=arguments or [],
-        env_vars={"REBOM_DB_SECRET_ID": DB_SECRET_ID, "REBOM_S3_BUCKET": DATA_BUCKET, "AWS_DEFAULT_REGION": "ap-northeast-2"},
+        env_vars={"REBOM_DB_SECRET_ID": DB_SECRET_ID, "REBOM_STAGE": stage.STAGE, "REBOM_S3_BUCKET": DATA_BUCKET, "AWS_DEFAULT_REGION": "ap-northeast-2"},
         env_from=[k8s.V1EnvFromSource(secret_ref=k8s.V1SecretEnvSource(name="rebom-ingest"))],
         node_selector=stage.NODE_SELECTOR,
         container_resources=k8s.V1ResourceRequirements(
@@ -214,7 +214,7 @@ with DAG(
             "--environment", SILVER_ENV,
             "--apply",
         ],
-        env_vars={"REBOM_DB_SECRET_ID": DB_SECRET_ID,
+        env_vars={"REBOM_DB_SECRET_ID": DB_SECRET_ID, "REBOM_STAGE": stage.STAGE,
             "REBOM_SILVER_PROD_ENABLED": SILVER_PROD_ENABLED,
             "REBOM_S3_BUCKET": DATA_BUCKET,
             "AWS_DEFAULT_REGION": "ap-northeast-2",
@@ -243,7 +243,7 @@ with DAG(
             "--environment", SILVER_ENV,
             "--apply",
         ],
-        env_vars={"REBOM_DB_SECRET_ID": DB_SECRET_ID, "REBOM_SILVER_PROD_ENABLED": SILVER_PROD_ENABLED, "REBOM_S3_BUCKET": DATA_BUCKET, "AWS_DEFAULT_REGION": "ap-northeast-2"},
+        env_vars={"REBOM_DB_SECRET_ID": DB_SECRET_ID, "REBOM_STAGE": stage.STAGE, "REBOM_SILVER_PROD_ENABLED": SILVER_PROD_ENABLED, "REBOM_S3_BUCKET": DATA_BUCKET, "AWS_DEFAULT_REGION": "ap-northeast-2"},
         node_selector=stage.NODE_SELECTOR,
         container_resources=k8s.V1ResourceRequirements(
             requests={"cpu": "100m", "memory": "256Mi"},
@@ -275,7 +275,7 @@ with DAG(
             "--scheduled",
             "--apply",
         ],
-        env_vars={"REBOM_DB_SECRET_ID": DB_SECRET_ID,
+        env_vars={"REBOM_DB_SECRET_ID": DB_SECRET_ID, "REBOM_STAGE": stage.STAGE,
             "REBOM_SILVER_PROD_ENABLED": SILVER_PROD_ENABLED,
             "REBOM_S3_BUCKET": DATA_BUCKET,
             "AWS_DEFAULT_REGION": "ap-northeast-2",
@@ -308,7 +308,7 @@ with DAG(
         ],
         do_xcom_push=True,
         outlets=[Asset(name=SILVER_PUBLISH_ASSET_NAME, uri=SILVER_PUBLISH_ASSET_URI)],  # 태깅 DAG 를 깨운다
-        env_vars={"REBOM_DB_SECRET_ID": DB_SECRET_ID,
+        env_vars={"REBOM_DB_SECRET_ID": DB_SECRET_ID, "REBOM_STAGE": stage.STAGE,
             "REBOM_SILVER_PROD_ENABLED": SILVER_PROD_ENABLED,
             "REBOM_S3_BUCKET": DATA_BUCKET,
             "AWS_DEFAULT_REGION": "ap-northeast-2",
@@ -335,7 +335,7 @@ with DAG(
             image=EMBED_IMAGE,
             image_pull_policy="Always",
             arguments=arguments,
-            env_vars={"REBOM_DB_SECRET_ID": DB_SECRET_ID,
+            env_vars={"REBOM_DB_SECRET_ID": DB_SECRET_ID, "REBOM_STAGE": stage.STAGE,
                 "REBOM_SILVER_PROD_ENABLED": SILVER_PROD_ENABLED,
                 "REBOM_S3_BUCKET": DATA_BUCKET,
                 "AWS_DEFAULT_REGION": "ap-northeast-2",
@@ -386,7 +386,7 @@ with DAG(
             image_pull_policy="Always",
             cmds=["python", "-m", "rebom.serving.sync"],
             arguments=[route, *ref, "--silver-env", SILVER_ENV, "--gold-env", GOLD_ENV],  # 시험할 때는 "--dry-run" 추가
-            env_vars={"REBOM_DB_SECRET_ID": DB_SECRET_ID, "REBOM_S3_BUCKET": DATA_BUCKET, "AWS_DEFAULT_REGION": "ap-northeast-2",
+            env_vars={"REBOM_DB_SECRET_ID": DB_SECRET_ID, "REBOM_STAGE": stage.STAGE, "REBOM_S3_BUCKET": DATA_BUCKET, "AWS_DEFAULT_REGION": "ap-northeast-2",
                       "REBOM_SILVER_PROD_ENABLED": SILVER_PROD_ENABLED},
             node_selector=stage.NODE_SELECTOR,
             # 사진 벡터 전체(4만 장 × 768)를 메모리에 읽는다. 실측 뒤 조정
@@ -429,7 +429,7 @@ with DAG(
         cmds=["python", "-m", "rebom.common.ops_summary"],
         arguments=["--run-id", BRONZE_RUN_ID, "--env", SILVER_ENV, "--gold-env", GOLD_ENV,
                    "--bucket", DATA_BUCKET, "--publish-prefix", SILVER_PUBLISH_PREFIX],
-        env_vars={"REBOM_DB_SECRET_ID": DB_SECRET_ID, "REBOM_SILVER_PROD_ENABLED": SILVER_PROD_ENABLED, "REBOM_S3_BUCKET": DATA_BUCKET, "AWS_DEFAULT_REGION": "ap-northeast-2"},
+        env_vars={"REBOM_DB_SECRET_ID": DB_SECRET_ID, "REBOM_STAGE": stage.STAGE, "REBOM_SILVER_PROD_ENABLED": SILVER_PROD_ENABLED, "REBOM_S3_BUCKET": DATA_BUCKET, "AWS_DEFAULT_REGION": "ap-northeast-2"},
         node_selector=stage.NODE_SELECTOR,
         container_resources=k8s.V1ResourceRequirements(
             requests={"cpu": "100m", "memory": "256Mi"},

@@ -19,7 +19,7 @@
   OpenRouter 관리 키 (openrouter_keys)            키별 사용액/한도, 90% 이상이면 확인할 것
 
 알림은 파이프라인에 영향을 주지 않는다: 모으다 한 곳이 실패하면 그 줄에 '읽기 실패'를 적고, 전송이 실패해도 종료 코드는 0.
-웹훅은 수집 알림과 같은 Secrets Manager 값(slack_alert.SECRET_ID)을 파드 안에서 읽는다. 값은 로그에 남기지 않는다.
+웹훅은 수집 알림과 같은 Secrets Manager 값(slack_alert.SECRET_NAME, rebom/<stage>/ingest/slack_webhook_url)을 파드 안에서 읽는다. 값은 로그에 남기지 않는다.
 """
 from __future__ import annotations
 

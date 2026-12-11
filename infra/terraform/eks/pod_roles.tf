@@ -9,7 +9,8 @@
 #   tag-jev : rebom-tag-jev 글 태깅 (OpenRouter 키는 K8s Secret)
 #   api     : rebom-web/rebom-api 검색 API (RDS 접속 정보만)
 #   airflow : airflow 네임스페이스의 스케줄러·DAG 처리기·화면 (원격 로그만)
-# 시크릿은 운영 이름만: rebom/prod/... 와 rebom/<용도>/prod/... (docs/eks_migration_task_20261210.md 시크릿 이름).
+# 시크릿은 운영 이름만: rebom/prod/<용도>/... (docs/eks_migration_task_20261210.md 시크릿 이름, T3a ⑦).
+# 옛 이름 rebom/<용도>/prod/... 는 main 릴리스로 파드가 새 이름을 쓰기 시작할 때까지만 같이 둔다(옮긴 뒤 지운다).
 
 locals {
   prod_db_secret = "rebom/prod/rebom-db"
@@ -21,9 +22,13 @@ locals {
       glue             = true
       secrets = [
         local.prod_db_secret,
-        "rebom/embed/prod/*",  # Gemini·카드 LLM 키
-        "rebom/ingest/prod/*", # 수집 실패 Slack 웹훅
-        "rebom/alert/prod/*",  # 출근 요약: Airflow API 계정, OpenRouter 관리 키
+        "rebom/prod/embed/*",  # Gemini·카드 LLM 키
+        "rebom/prod/ingest/*", # 수집 실패 Slack 웹훅
+        "rebom/prod/alert/*",  # 출근 요약: Airflow API 계정, OpenRouter 관리 키
+        # 옛 이름 (T3a ⑦ 옮기는 동안만)
+        "rebom/embed/prod/*",
+        "rebom/ingest/prod/*",
+        "rebom/alert/prod/*",
       ]
     }
     storage = {

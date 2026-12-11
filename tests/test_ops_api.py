@@ -256,6 +256,8 @@ def test_login_sets_http_only_cookie_and_unlocks_endpoints():
     assert client.get("/ops/me").json() == {"ok": True}
     body = client.get("/ops/overview").json()
     assert body["env"] == "test" and body["runId"] == RUN and body["reasons"][0]["reasonCode"] == "api_http_error"
+    # 화면이 env 를 골라 다른 환경 기록을 볼 수 없다: 배포의 REBOM_OPS_ENV(기본 test)만 쓴다 (2026-12-11)
+    assert client.get("/ops/overview?env=prod").json()["env"] == "test"
     assert client.post("/ops/logout").status_code == 204
     client.cookies.clear()
     assert client.get("/ops/me").status_code == 401

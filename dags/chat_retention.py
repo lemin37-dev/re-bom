@@ -51,7 +51,7 @@ with DAG(
         image_pull_policy="Always",
         cmds=["python", "-m", "rebom.serving.chat.retention"],
         arguments=[],
-        env_vars={"REBOM_DB_SECRET_ID": DB_SECRET_ID, "AWS_DEFAULT_REGION": "ap-northeast-2"},
+        env_vars={"REBOM_DB_SECRET_ID": DB_SECRET_ID, "REBOM_STAGE": stage.STAGE, "AWS_DEFAULT_REGION": "ap-northeast-2"},
         node_selector=stage.NODE_SELECTOR,
         container_resources=k8s.V1ResourceRequirements(
             requests={"cpu": "50m", "memory": "256Mi"},

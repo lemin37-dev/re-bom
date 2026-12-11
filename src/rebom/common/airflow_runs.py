@@ -3,7 +3,7 @@
 출근 시간 요약 DAG(daily_alert)는 밤사이 실패한 순간 그 자리에 없으므로, Airflow 가 이미 가진 실행 기록을
 API 로 읽어 "어느 DAG·task 가 실패/재시도했는지"를 찾는다 (12/2 결정: RDS 기록 대신 Airflow API, 12/3 이민혁 합의).
 
-- 계정: Viewer 역할 `rebom-alert` (읽기만). 비밀번호는 Secrets Manager `rebom/alert/prod/airflow_api`
+- 계정: Viewer 역할 `rebom-alert` (읽기만). 비밀번호는 Secrets Manager `rebom/<stage>/alert/airflow_api` (운영 `rebom/prod/alert/airflow_api`)
   ({"username", "password"}) 에서 파드 노드 역할로 읽는다. 값은 로그에 남기지 않는다.
 - 주소: 클러스터 안 `airflow-api-server` 서비스. 다른 주소는 환경 변수 REBOM_AIRFLOW_API_URL 로 바꾼다(PC 에서 port-forward 등).
 - 로그인: Airflow 3 + FAB 인증의 `POST /auth/token` → access_token, 그 뒤 `/api/v2/...` 에 Bearer 로 붙인다.
@@ -15,14 +15,16 @@ import os
 from datetime import datetime
 from typing import Any, Callable
 
-SECRET_ID = "rebom/alert/prod/airflow_api"
+from rebom.common.secret_names import secret_id
+
+SECRET_NAME = "alert/airflow_api"
 DEFAULT_URL = "http://airflow-api-server.airflow.svc.cluster.local:8080"
 FAILED = {"failed", "upstream_failed"}
 PAGE = 100
 
 
 def credentials(secretsmanager) -> tuple[str, str]:
-    value = json.loads(secretsmanager.get_secret_value(SecretId=SECRET_ID)["SecretString"])
+    value = json.loads(secretsmanager.get_secret_value(SecretId=secret_id(SECRET_NAME, "REBOM_AIRFLOW_API_SECRET_ID"))["SecretString"])
     return value["username"], value["password"]
 
 
