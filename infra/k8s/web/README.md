@@ -21,6 +21,7 @@
 3. Argo CD 가 `deploy/dev` 를 최대 2~3분 안에 확인하고 배포한다 (`infra/k8s/argocd`)
 
 - `develop` 의 이 폴더는 태그가 `develop` 인 채로 둔다. 실제 배포 태그는 `deploy/dev` 에만 있다.
+- **운영 EKS** 는 같은 흐름을 `main` 으로 한다: `main` 머지 → `:main`·`sha-` 이미지 → `deploy/prod` → EKS Argo CD 가 `infra/k8s/web-eks`(이 폴더 + k3s 전용 nodeSelector 제거)를 배포. `deploy/prod` 도 CI 만 쓴다. 되돌리기는 아래와 같은 방법을 `deploy/prod` 에(커밋 모양 `deploy(prod): ...`). EKS 설치: `infra/k8s/argocd/README.md` "EKS (운영)"
 - **`deploy/dev` 는 CI 만 쓰는 브랜치다.** 사람은 커밋하지 않는다 (예외: 아래 되돌리기). 매니페스트를 바꾸려면 develop 으로 PR 을 올린다 → 머지되면 deploy job 이 반영한다.
 - 지금 떠 있는 버전: `deploy/dev` 의 `infra/k8s/web/kustomization.yaml` 또는 Argo CD 화면.
 
