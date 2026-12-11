@@ -1,0 +1,8 @@
+# k3s(개발)용 Argo CD values. values.yaml(공통) 위에 겹쳐 쓴다.
+#   helm upgrade --install argocd argo/argo-cd --version 10.11.1 -n argocd --create-namespace \
+#     -f infra/k8s/argocd/values.yaml -f infra/k8s/argocd/values-k3s.yaml
+
+global:
+  # 모든 구성 요소를 k3s 서버 노드에
+  nodeSelector:
+    rebom/pool: main
