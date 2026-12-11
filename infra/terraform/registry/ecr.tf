@@ -1,5 +1,5 @@
 # 수집 등 우리 이미지 저장소. 비공개이고, k3s 노드는 EC2 역할로 받는다(compute 의 ecr-credential-provider).
-# 태그: develop(최신, 덮어씀) + sha-<커밋>(기록용). develop 을 덮어써야 해서 MUTABLE 이다.
+# 태그: develop·main(최신, 덮어씀) + sha-<커밋>(기록용). develop·main 을 덮어써야 해서 MUTABLE 이다.
 resource "aws_ecr_repository" "this" {
   for_each = toset(var.repositories)
 
@@ -24,7 +24,7 @@ resource "aws_ecr_lifecycle_policy" "this" {
     rules = [
       {
         rulePriority = 1
-        description  = "태그 없는 이미지(develop 을 덮어써서 떨어진 것)는 7일 뒤 삭제"
+        description  = "태그 없는 이미지(develop 을 덮어써서 떨어진 것)는 7일 뒤 삭제" # 설명을 바꾸면 정책이 교체된다(main 도 같음)
         selection = {
           tagStatus   = "untagged"
           countType   = "sinceImagePushed"

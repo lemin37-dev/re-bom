@@ -1,0 +1,36 @@
+# EKS(운영)용 overlay. 매니페스트·이미지 태그는 infra/k8s/web 그대로 쓰고,
+# 1) k3s 서버 전용 nodeSelector(rebom/pool: main)를 뺀다. EKS 노드 어디에 떠도 된다.
+# 2) 검색 API 가 운영 DB 시크릿·운영 기록 env 를 명시적으로 쓴다. 기본값(rebom/dev/rebom-db)은 개발 DB 로 바뀐다
+#    (docs/eks_migration_task_20261210.md T3a). 시크릿 rebom/prod/rebom-db 는 사람이 만든다(T3a 1번).
+# (kustomize 는 base 폴더 안의 overlay 를 순환으로 막아서 옆 폴더에 둔다)
+# Argo CD 가 deploy/prod 브랜치의 이 폴더를 본다 (infra/k8s/argocd/apps-eks/rebom-web.yaml).
+# deploy/prod 의 이미지 태그는 CI 가 infra/k8s/web/kustomization.yaml 에 쓴다 (.github/scripts/update_deploy_branch.sh).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../web
+patches:
+  - target:
+      kind: Deployment
+      name: (api|web)
+    patch: |-
+      - op: remove
+        path: /spec/template/spec/nodeSelector
+  - target:
+      kind: Deployment
+      name: api
+    patch: |-
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: api
+      spec:
+        template:
+          spec:
+            containers:
+              - name: api
+                env:
+                  - name: REBOM_DB_SECRET_ID
+                    value: rebom/prod/rebom-db
+                  - name: REBOM_OPS_ENV
+                    value: prod

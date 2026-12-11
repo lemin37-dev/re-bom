@@ -1,0 +1,53 @@
+# Traefik 차트 42.4.1 values (EKS 운영 전용. k3s 는 내장 Traefik 을 쓴다).
+# Argo CD Application: infra/k8s/argocd/apps-eks/traefik.yaml
+# 이 Service 하나만 LoadBalancer 다: 내부 NLB, ip 타깃, NodePort 없음 (작업 지시서 2절 1번).
+# CloudFront VPC origin 연결(NLB 보안그룹을 CloudFront 에서만)은 T4 에서 한다.
+
+deployment:
+  replicas: 2
+
+# 두 파드를 다른 노드에 (스팟 회수 때 한쪽이 남게)
+topologySpreadConstraints:
+  - maxSkew: 1
+    topologyKey: kubernetes.io/hostname
+    whenUnsatisfiable: ScheduleAnyway
+    labelSelector:
+      matchLabels:
+        app.kubernetes.io/name: traefik
+        app.kubernetes.io/instance: traefik-traefik
+
+resources:
+  requests: { cpu: 50m, memory: 64Mi }
+  limits: { memory: 256Mi }
+
+# k3s 와 같은 이름 traefik. Ingress(web, argocd, airflow)가 ingressClassName: traefik 을 쓴다
+ingressClass:
+  enabled: true
+  isDefaultClass: true
+  name: traefik
+
+# Gateway API 는 쓰지 않는다 (CRD 도 없음)
+gateway:
+  enabled: false
+gatewayClass:
+  enabled: false
+
+ports:
+  web:
+    exposedPort: 80 # CloudFront VPC origin 은 HTTP 80
+  websecure:
+    expose:
+      default: false # TLS 는 CloudFront 에서 끝난다. NLB 에 443 리스너를 만들지 않는다
+
+service:
+  annotations:
+    service.beta.kubernetes.io/aws-load-balancer-name: rebom-eks-traefik
+    service.beta.kubernetes.io/aws-load-balancer-scheme: internal
+    service.beta.kubernetes.io/aws-load-balancer-nlb-target-type: ip
+    # 프라이빗 서브넷에만. 노드 public 서브넷에는 ELB 태그를 달지 않았다 (2절 3번)
+    service.beta.kubernetes.io/aws-load-balancer-subnets: rebom-dev-private-a, rebom-dev-private-c
+  spec:
+    loadBalancerClass: service.k8s.aws/nlb # LB Controller 만 맡는다
+    allocateLoadBalancerNodePorts: false # 노드 공인 IP 에 NodePort 를 열지 않는다
+    loadBalancerSourceRanges:
+      - 10.0.0.0/16 # VPC 안에서만. T4 에서 CloudFront VPC origin 보안그룹으로 좁힌다

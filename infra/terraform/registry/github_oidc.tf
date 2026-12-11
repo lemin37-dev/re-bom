@@ -46,7 +46,7 @@ data "aws_iam_policy_document" "github_trust" {
 
 resource "aws_iam_role" "github_push" {
   name                 = "rebom-github-ecr-push"
-  description          = "GitHub Actions (re-bom develop) pushes images to ECR"
+  description          = "GitHub Actions (re-bom develop, main) pushes images to ECR"
   assume_role_policy   = data.aws_iam_policy_document.github_trust.json
   max_session_duration = 3600
 }
