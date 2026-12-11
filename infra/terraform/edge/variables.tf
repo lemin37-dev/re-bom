@@ -31,3 +31,23 @@ variable "origin_read_timeout" {
   type        = number
   default     = 30
 }
+
+variable "web_origin" {
+  description = <<-EOT
+    웹·API 를 어디로 보낼지. k3s = 개발 서버(EC2) Traefik, eks = 운영 EKS 의 내부 NLB(Traefik).
+    두 origin 은 늘 같이 있고 동작(behavior)만 이 값을 따른다. 되돌리기는 k3s 로 다시 apply (docs/eks_migration_task_20261210.md T4).
+  EOT
+  type        = string
+  default     = "k3s"
+
+  validation {
+    condition     = contains(["k3s", "eks"], var.web_origin)
+    error_message = "web_origin 은 k3s 또는 eks 다."
+  }
+}
+
+variable "eks_nlb_name" {
+  description = "운영 EKS Traefik 의 내부 NLB 이름 (infra/k8s/traefik/values.yaml 의 aws-load-balancer-name)"
+  type        = string
+  default     = "rebom-eks-traefik"
+}

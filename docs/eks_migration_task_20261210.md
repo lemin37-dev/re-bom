@@ -144,8 +144,11 @@ CloudFront 는 전환 단계(T4)에서 origin 을 k3s EC2 → 내부 NLB 로 바
 
 ### T4 `infra/common-eks-edge` — CloudFront origin 전환
 
-- `infra/terraform/edge`: VPC origin 을 EC2 → 내부 NLB 로. NLB 보안그룹 80 은 `CloudFront-VPCOrigins-Service-SG` 에서만.
-- 전환 전까지 k3s 가 계속 서비스한다. 되돌리기는 변수 하나로 EC2 origin 으로.
+- `infra/terraform/edge`: VPC origin 을 하나 더(EKS 내부 NLB, `eks_origin.tf`). 웹·API 경로 3개가 어느 origin 으로 갈지는 변수 `web_origin`(`k3s`|`eks`). 두 origin 은 늘 같이 있다.
+- NLB 앞단 보안그룹 `rebom-eks-traefik-nlb` 은 테라폼이 만들고(80 은 `CloudFront-VPCOrigins-Service-SG` 에서만), Traefik Service 주석 `aws-load-balancer-security-groups` 로 붙인다. NLB → 파드 규칙은 LB Controller 가 만든다. `loadBalancerSourceRanges`(10.0.0.0/16)는 뺐다.
+- 순서: edge apply(`k3s` 그대로) → Traefik 주석이 main 에 반영 → `web_origin=eks` apply. 되돌리기는 `web_origin=k3s` apply. 명령은 `infra/terraform/edge/README.md` "웹 origin 전환".
+- 전환 전까지 k3s 가 계속 서비스한다. 전환 뒤 k3s 웹은 터널로만 연다(개발용 공개 주소는 두지 않는다, 개발 서버는 필요할 때만 켬).
+- 운영 DAG 는 2026-12-11 에 EKS 로 넘어갔다(k3s 운영 DAG 7개 멈춤, EKS 7개 켬).
 
 ### T5 `infra/common-eks-power` — 켜고 끄기
 

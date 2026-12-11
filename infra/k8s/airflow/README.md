@@ -195,11 +195,12 @@ limits 를 다 써도 16GB 안이다. 임베딩 배치가 들어오면 그때 `k
 | 원격 로그 | `logs/airflow/` | `logs/airflow-prod/` |
 | 새 DAG | 바로 켜짐 | 멈춘 채로 등록(전환 날 켠다) |
 
-모든 명령은 사람이 실행한다(AGENTS.md 5번). PowerShell, 레포 루트에서. 아래에서 `$k3s` 는 k3s(6443 터널), `$eks` 는 EKS context 다.
+모든 명령은 사람이 실행한다(AGENTS.md 5번). **PowerShell** 창, 레포 루트에서(Claude Code 의 `!` 는 bash 라 안 된다). 아래에서 `$k3s` 는 k3s(6443 터널), `$eks` 는 EKS context 다.
 
 ```powershell
 $k3s = @("--kubeconfig", "$HOME\.kube\rebom-dev.yaml")
-$eks = @("--context", "rebom-eks")
+$eks = @("--kubeconfig", "$HOME\.kube\config", "--context", "rebom-eks")   # $env:KUBECONFIG 가 k3s 를 가리켜도 EKS 로
+$openssl = "C:\Program Files\Git\usr\bin\openssl.exe"   # PowerShell PATH 에 openssl 이 없다(Git 에 들어 있는 것)
 ```
 
 ### 1. 파드별 역할 (terraform)
@@ -215,7 +216,8 @@ terraform -chdir=infra/terraform/eks apply
 $ep  = terraform -chdir=infra/terraform/database output -raw endpoint
 $arn = terraform -chdir=infra/terraform/database output -raw master_user_secret_arn
 $m   = aws secretsmanager get-secret-value --secret-id $arn --profile rebom --query SecretString --output text | ConvertFrom-Json
-$af  = openssl rand -hex 24
+$af  = & $openssl rand -hex 24
+if ($af.Length -ne 48) { throw "비밀번호 생성 실패" }   # 빈 값으로 진행하지 않게
 
 kubectl @eks create namespace airflow --dry-run=client -o yaml | kubectl @eks apply -f -
 kubectl @eks -n airflow create secret generic db-init `
@@ -244,20 +246,21 @@ Airflow 키 3개는 새로 만든다(메타 DB 가 새것이라 k3s 와 같을 �
 ```powershell
 function Copy-K3sSecret($ns, $name) {
   kubectl @eks create namespace $ns --dry-run=client -o yaml | kubectl @eks apply -f -
-  kubectl @k3s -n $ns get secret $name -o json |
-    python -c "import json,sys; d=json.load(sys.stdin); print(json.dumps({'apiVersion':'v1','kind':'Secret','type':d.get('type','Opaque'),'metadata':{'name':d['metadata']['name'],'namespace':d['metadata']['namespace']},'data':d['data']}))" |
-    kubectl @eks apply -f -
+  $s = kubectl @k3s -n $ns get secret $name -o json | ConvertFrom-Json
+  if (-not $s) { Write-Error "k3s 에서 $ns/$name 을 못 읽음"; return }
+  @{ apiVersion = "v1"; kind = "Secret"; type = $s.type
+     metadata = @{ name = $name; namespace = $ns }; data = $s.data } |
+    ConvertTo-Json -Depth 5 | kubectl @eks apply -f -
+  Remove-Variable s
 }
 Copy-K3sSecret rebom-ingest  rebom-ingest        # DATA_GO_KR_SERVICE_KEY
 Copy-K3sSecret rebom-tag-img rebom-tag-img       # 사진 태깅 OpenRouter 키
 Copy-K3sSecret rebom-tag-jev rebom-tag-jev-prod  # 글 태깅 OpenRouter 키
 Copy-K3sSecret rebom-web     rebom-ops           # 검색 API: 운영 화면 로그인
 Copy-K3sSecret rebom-web     rebom-search        # 검색 API: 질의 임베딩·LLM 키
-# 키 이름만 확인
-foreach ($p in @("rebom-ingest/rebom-ingest","rebom-tag-img/rebom-tag-img","rebom-tag-jev/rebom-tag-jev-prod","rebom-web/rebom-ops","rebom-web/rebom-search")) {
-  $ns, $n = $p -split "/"; "$p : " + ((kubectl @eks -n $ns get secret $n -o json | ConvertFrom-Json).data.PSObject.Properties.Name -join ",")
-}
 ```
+
+각 줄에 `namespace/... created`, `secret/... created` 가 나오면 된다. (python 으로 걸러 파이프에 넘기는 방식은 PowerShell 에서 아무것도 만들지 못한 적이 있어 PowerShell 만 쓴다, 2026-12-11)
 
 ### 4. Argo CD 에 등록
 
@@ -283,14 +286,12 @@ Airflow Variable(`rebom_*`, DAG 스위치)을 k3s 와 같게 옮긴다(파일로
 
 ```powershell
 kubectl @k3s -n airflow exec deploy/airflow-scheduler -c scheduler -- airflow variables export /tmp/vars.json
-$src = (kubectl @k3s -n airflow get pod -l component=scheduler -o name) -replace 'pod/',''
-kubectl @k3s -n airflow cp -c scheduler "${src}:/tmp/vars.json" "$env:TEMP\rebom-vars.json"
-$dst = (kubectl @eks -n airflow get pod -l component=scheduler -o name) -replace 'pod/',''
-kubectl @eks -n airflow cp -c scheduler "$env:TEMP\rebom-vars.json" "${dst}:/tmp/vars.json"
+# kubectl cp 는 Windows 경로(C:\...)를 "파드:경로"로 읽어 실패한다. exec cat 을 파이프로 이어 PC 에 파일을 남기지 않는다
+kubectl @k3s -n airflow exec deploy/airflow-scheduler -c scheduler -- cat /tmp/vars.json |
+  kubectl @eks -n airflow exec -i deploy/airflow-scheduler -c scheduler -- sh -c "cat > /tmp/vars.json"
 kubectl @eks -n airflow exec deploy/airflow-scheduler -c scheduler -- airflow variables import /tmp/vars.json
 kubectl @eks -n airflow exec deploy/airflow-scheduler -c scheduler -- rm /tmp/vars.json
 kubectl @k3s -n airflow exec deploy/airflow-scheduler -c scheduler -- rm /tmp/vars.json
-Remove-Item "$env:TEMP\rebom-vars.json"
 kubectl @eks -n airflow exec deploy/airflow-scheduler -c scheduler -- airflow variables list    # 키 7개
 ```
 
