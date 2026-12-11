@@ -5,13 +5,14 @@ import ast
 from pathlib import Path
 
 import pytest
+from dag_stage import stage_parse
 
 DAG_FILE = Path(__file__).resolve().parents[1] / "dags" / "daily_alert.py"
 SRC = DAG_FILE.read_text(encoding="utf-8")
 
 
 def _dag_kwargs() -> dict:
-    for node in ast.walk(ast.parse(SRC)):
+    for node in ast.walk(stage_parse(SRC)):
         if isinstance(node, ast.Call) and getattr(node.func, "id", None) == "DAG":
             return {k.arg: k.value for k in node.keywords}
     raise AssertionError("DAG(...) 를 찾지 못했습니다")
@@ -42,7 +43,7 @@ def test_summary_args_parse(monkeypatch):
 
 
 def test_dag_only_calls_no_rebom_logic():
-    for node in ast.walk(ast.parse(SRC)):
+    for node in ast.walk(stage_parse(SRC)):
         if isinstance(node, ast.ImportFrom):
             assert not (node.module or "").startswith("rebom")
 

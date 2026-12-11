@@ -3,7 +3,7 @@
   daily_summary → python -m rebom.common.daily_summary   하루 파이프라인(수집 → Silver → 태깅 → 벡터)을 읽기만 하고 Slack 한 번
 
 - 출근 시간에 보는 이유: 밤 3시 실패도 출근해서 보므로, 실패·하루 숫자·비용을 한 장으로 본다.
-- 평일 09:20 인 이유: dev 서버는 평일 09:00 에 켜진다(infra/terraform/scheduler, RDS 08:45). 주말 낮에는 꺼져 있어 못 돈다.
+- 평일 09:20 (운영만. 개발은 시간표 없음, dags/pipeline_stage.py). 처음엔 dev 서버가 평일 09:00 에 켜져서 정한 시각이다.
   수집은 주말에도 새벽 구간에 돈다. 그래서 월요일 요약은 토·일 실행의 '확인할 것'을 날짜를 붙여 같이 보인다.
 - 읽는 곳: S3 수집·발행 기록과 Gold 표(ops_summary 숫자 함수, targets.json, 벡터 비교). 읽기만 한다.
   task 실패·재시도는 Airflow API(Viewer 계정 rebom-alert, Secrets Manager rebom/alert/prod/airflow_api)로 읽는다(12/3).
@@ -22,11 +22,16 @@ from airflow.providers.cncf.kubernetes.operators.pod import KubernetesPodOperato
 from airflow.sdk import DAG
 from kubernetes.client import models as k8s
 
-EMBED_IMAGE = "559987919299.dkr.ecr.ap-northeast-2.amazonaws.com/rebom/embed:develop"
+import pipeline_stage as stage  # 실행 환경(개발·운영)마다 다른 값 (dags/pipeline_stage.py)
+
+EMBED_IMAGE = stage.image("embed")
 DATA_BUCKET = "rebom-data-559987919299"
 # rescue_ingest·after_tagging 의 SILVER_ENV·GOLD_ENV 와 같게
-SILVER_ENV = "prod"
-GOLD_ENV = "prod"
+SILVER_ENV = stage.SILVER_ENV
+GOLD_ENV = stage.GOLD_ENV
+# DB 시크릿을 명시한다(운영 rebom/prod/rebom-db, 개발 rebom/dev/rebom-db. dags/pipeline_stage.py).
+# 모든 파드에 넣어 DB 를 쓰는 task 를 빠뜨리지 않는다(tests/test_dag_db_secret.py)
+DB_SECRET_ID = stage.DB_SECRET_ID
 SILVER_PROD_ENABLED = "1" if SILVER_ENV == "prod" else "0"
 
 try:
@@ -45,7 +50,7 @@ except Exception:  # noqa: BLE001 - 알림을 못 만들어도 DAG 는 읽혀야
 with DAG(
     dag_id="daily_alert",
     description="평일 09:20 KST 하루 요약 Slack 한 장 (월요일은 주말 포함)",
-    schedule="20 9 * * 1-5",
+    schedule=stage.schedule("20 9 * * 1-5"),
     start_date=pendulum.datetime(2026, 12, 3, tz="Asia/Seoul"),
     catchup=False,
     max_active_runs=1,
@@ -65,12 +70,12 @@ with DAG(
         image_pull_policy="Always",
         cmds=["python", "-m", "rebom.common.daily_summary"],
         arguments=["--env", SILVER_ENV, "--gold-env", GOLD_ENV, "--airflow-run-id", "{{ run_id }}"],
-        env_vars={
+        env_vars={"REBOM_DB_SECRET_ID": DB_SECRET_ID,
             "REBOM_SILVER_PROD_ENABLED": SILVER_PROD_ENABLED,
             "REBOM_S3_BUCKET": DATA_BUCKET,
             "AWS_DEFAULT_REGION": "ap-northeast-2",
         },
-        node_selector={"rebom/pool": "main"},
+        node_selector=stage.NODE_SELECTOR,
         container_resources=k8s.V1ResourceRequirements(
             requests={"cpu": "100m", "memory": "512Mi"},
             limits={"memory": "2Gi"},

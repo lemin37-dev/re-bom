@@ -1,0 +1,55 @@
+# EKS(운영) Airflow 메타 DB 를 같은 RDS 안에 만드는 일회성 Job. k3s Airflow 의 airflow DB 와 따로 둔다(T3).
+#   airflow_prod DB + airflow_prod 사용자. 다시 돌려도 안전하다(이미 있으면 건너뜀).
+# 내 PC 에서 RDS 로 직접 갈 수 없어서 EKS 안에서 돈다(클러스터 보안그룹 → RDS 5432 허용, infra/terraform/eks/network.tf).
+# Argo CD 가 관리하지 않는다. 사람이 EKS context 에서: kubectl apply -f infra/k8s/db-init/airflow-prod-job.yaml
+#   순서·Secret 은 infra/k8s/airflow/README.md "EKS(운영)". 값은 Secret db-init 에서만 받고, 로그에 비밀번호를 남기지 않는다.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: db-init-airflow-prod
+  namespace: airflow
+spec:
+  backoffLimit: 0
+  ttlSecondsAfterFinished: 3600
+  template:
+    spec:
+      restartPolicy: Never
+      nodeSelector:
+        rebom.io/capacity: on-demand
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 70 # postgres:alpine 이미지의 postgres 사용자
+      containers:
+        - name: psql
+          image: public.ecr.aws/docker/library/postgres:18-alpine # psql 클라이언트만 쓴다. Docker Hub 받기 제한을 피해 ECR Public 사본
+          envFrom:
+            - secretRef:
+                name: db-init # PGHOST, PGUSER, PGPASSWORD(관리자), AIRFLOW_DB_PASSWORD
+          env:
+            - name: PGDATABASE
+              value: postgres
+            - name: PGSSLMODE
+              value: require
+          resources:
+            requests: { cpu: 10m, memory: 32Mi }
+            limits: { memory: 128Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          command: ["sh", "-c"]
+          args:
+            - |
+              set -eu
+              psql -v ON_ERROR_STOP=1 -q -v airflow_pw="$AIRFLOW_DB_PASSWORD" -v admin="$PGUSER" <<'SQL'
+              SELECT format('CREATE ROLE airflow_prod LOGIN PASSWORD %L', :'airflow_pw')
+                WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'airflow_prod') \gexec
+              -- PostgreSQL 16 이상: 다른 사용자 소유로 DB 를 만들려면 관리자가 그 역할의 구성원이어야 한다
+              GRANT airflow_prod TO :"admin";
+              SELECT 'CREATE DATABASE airflow_prod OWNER airflow_prod'
+                WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = 'airflow_prod') \gexec
+              -- 다른 사용자(k3s 의 airflow·rebom 포함)는 이 DB 에 붙지 못하게
+              REVOKE CONNECT ON DATABASE airflow_prod FROM PUBLIC;
+              SQL
+              echo "done: airflow_prod (database and user)"

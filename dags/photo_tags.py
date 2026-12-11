@@ -39,15 +39,20 @@ from airflow.providers.cncf.kubernetes.operators.pod import KubernetesPodOperato
 from airflow.sdk import DAG, Asset, Param
 from kubernetes.client import models as k8s
 
-TAG_IMAGE = "559987919299.dkr.ecr.ap-northeast-2.amazonaws.com/rebom/tag-img:develop"
+import pipeline_stage as stage  # 실행 환경(개발·운영)마다 다른 값 (dags/pipeline_stage.py)
+
+TAG_IMAGE = stage.image("tag-img")
 DATA_BUCKET = "rebom-data-559987919299"
 RUN_ID = "{{ run_id }}"
 # 등록된 작업 버전(개 2026-11-24 등록). photo_cat_trait@1 은 레지스트리에 등록한 뒤 develop 에 머지한다(등록 전이면 select 가 멈춘다).
 # 버전을 올릴 때는 등록 먼저, 그다음 이 값을 바꾼다.
 VERSION_ARGS = ["--version", "photo_trait@1", "--version", "photo_breed@1", "--version", "photo_cat_trait@1"]
-# Silver·Gold 환경 (12/1 prod 전환, rescue_ingest 의 SILVER_ENV·GOLD_ENV 와 같게). 되돌릴 때는 둘 다 "test"
-SILVER_ENV = "prod"
-GOLD_ENV = "prod"
+# Silver·Gold 환경. 실행 환경이 정한다: 운영 prod, 개발 test (dags/pipeline_stage.py, rescue_ingest 와 같음)
+SILVER_ENV = stage.SILVER_ENV
+GOLD_ENV = stage.GOLD_ENV
+# DB 시크릿을 명시한다(운영 rebom/prod/rebom-db, 개발 rebom/dev/rebom-db. dags/pipeline_stage.py).
+# 모든 파드에 넣어 DB 를 쓰는 task 를 빠뜨리지 않는다(tests/test_dag_db_secret.py)
+DB_SECRET_ID = stage.DB_SECRET_ID
 # rescue_ingest 의 silver_gold_publish 가 성공하면(매일 03:00 실행, 손으로 돌린 실행 포함) 이 DAG 가 돈다(12/1 연결).
 SILVER_PUBLISH_ASSET = Asset(name="rebom_silver_publish", uri="s3://rebom-data-559987919299/silver/rescue/publish")
 # tag_photos 가 성공하면 갱신. after_tagging DAG 가 이것으로 돈다(12/2, 이름·주소는 그 DAG 와 같게)
@@ -66,9 +71,9 @@ def tag_task(task_id: str, name: str, arguments: list[str], **kwargs):
         image_pull_policy="Always",  # develop 태그를 덮어쓰므로 매번 새로 받는다
         arguments=arguments,
         # Silver prod 는 이 값이 "1" 인 파드에서만 열린다(storage.silver.environment_config)
-        env_vars={"REBOM_SILVER_PROD_ENABLED": "1" if SILVER_ENV == "prod" else "0"},
+        env_vars={"REBOM_DB_SECRET_ID": DB_SECRET_ID, "REBOM_SILVER_PROD_ENABLED": "1" if SILVER_ENV == "prod" else "0", "AWS_DEFAULT_REGION": "ap-northeast-2"},
         env_from=[k8s.V1EnvFromSource(secret_ref=k8s.V1SecretEnvSource(name="rebom-tag-img"))],
-        node_selector={"rebom/pool": "main"},
+        node_selector=stage.NODE_SELECTOR,
         container_resources=k8s.V1ResourceRequirements(
             requests={"cpu": "100m", "memory": "256Mi"},
             limits={"memory": "1Gi"},

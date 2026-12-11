@@ -1,0 +1,16 @@
+# k3s(개발 서버, EC2 1대) 전용 값. values.yaml 다음에 읽는다 (infra/k8s/argocd/apps/airflow.yaml).
+
+# 모든 구성 요소를 k3s 서버 노드에
+nodeSelector:
+  rebom/pool: main
+
+# 실행 환경 (dags/pipeline_stage.py). 셋 다 없으면 작업 흐름이 import 오류로 등록되지 않는다.
+# k3s 는 EKS 로 운영이 넘어갈 때까지 운영(prod)을 맡는다. 넘어간 뒤 REBOM_STAGE 를 dev 로 바꾼다
+# (docs/eks_migration_task_20261210.md T3a ④). tests/test_pipeline_stage.py 가 테스트 기준값과 같은지 본다.
+extraEnv: |
+  - name: REBOM_STAGE
+    value: prod
+  - name: REBOM_IMAGE_TAG
+    value: develop
+  - name: REBOM_NODE_SELECTOR
+    value: rebom/pool=main

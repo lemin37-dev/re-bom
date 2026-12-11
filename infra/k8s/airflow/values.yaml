@@ -1,4 +1,6 @@
-# Apache Airflow 공식 Helm 차트 (apache-airflow/airflow) 개발용 구성. k3s(EC2 1대).
+# Apache Airflow 공식 Helm 차트 (apache-airflow/airflow) 공통 구성. k3s·EKS 가 같이 쓴다.
+# 환경마다 다른 값(노드, 실행 환경, DAG 브랜치, 로그 위치)은 values-k3s.yaml·values-eks.yaml 에 둔다.
+# Helm 은 여러 -f 파일의 키를 지우지 못하므로(null 이 빈 값으로 남음) 환경마다 다른 키는 여기 두지 않는다.
 # 차트 버전은 Argo CD Application(infra/k8s/argocd/apps/airflow.yaml)에서 고정한다: 1.22.0 (Airflow 3.2.2, 2026-06-01 배포)
 # 비밀값은 여기 쓰지 않는다. 미리 만든 K8s Secret 이름만 적는다 (README.md "Secret 만들기").
 
@@ -11,9 +13,7 @@ airflowVersion: "3.2.2"
 # 노드 1대·DAG 1개. 무거운 수집은 KubernetesPodOperator 가 rebom-ingest 네임스페이스에 따로 파드를 띄우므로 실행기는 가볍게.
 executor: LocalExecutor
 
-# 모든 구성 요소를 k3s 서버 노드에
-nodeSelector:
-  rebom/pool: main
+# 노드: values-k3s.yaml·values-eks.yaml 의 nodeSelector
 
 # 스케줄러(LocalExecutor 라 태스크도 여기서 돈다)가 수집 파드를 띄울 권한.
 # 차트가 만드는 권한은 airflow 네임스페이스 안뿐이다. rebom-ingest 네임스페이스 권한은 infra/k8s/ingest/rbac.yaml.
@@ -98,7 +98,7 @@ data:
 postgresql:
   enabled: false
 
-# ── DAG: git-sync 로 develop 의 dags/ 를 받는다 ──
+# ── DAG: git-sync 로 dags/ 를 받는다 (브랜치: k3s develop, EKS main — 환경별 파일) ──
 dags:
   gitSync:
     enabled: true
@@ -128,8 +128,9 @@ config:
     remote_log_conn_id: aws_default
     encrypt_s3_logs: "False" # 버킷 기본 암호화(SSE)를 쓴다
 
-# aws_default 연결: 키 없이 기본 자격 증명(노드 역할, IMDSv2 hop 2)을 쓴다
+# aws_default 연결: 키 없이 기본 자격 증명을 쓴다(k3s 노드 역할 IMDSv2 hop 2, EKS 는 Pod Identity)
 env:
+  # 실행 환경(REBOM_STAGE 등, dags/pipeline_stage.py)은 환경별 파일의 extraEnv 에 둔다(목록은 파일끼리 합쳐지지 않음)
   - name: AIRFLOW_CONN_AWS_DEFAULT
     value: "aws://?region_name=ap-northeast-2"
   # kubernetes_default 연결: KubernetesPodOperator 의 XCom 사이드카 이미지를 Docker Hub 대신 ECR Public 으로, 다이제스트까지 고정한다.

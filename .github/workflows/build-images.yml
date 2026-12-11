@@ -66,6 +66,9 @@ jobs:
       - uses: dorny/paths-filter@v3
         id: filter
         with:
+          # 이번 push 전 같은 브랜치 커밋(github.event.before)과 비교한다. 비워 두면 기본 브랜치(develop)가 아닌 main 에서는
+          # develop 과 비교해서, develop → main 머지 때 바뀐 파일이 0개로 나와 아무것도 빌드하지 않는다(2026-12-11 #207)
+          base: ${{ github.ref_name }}
           filters: |
             api:
               - "src/rebom/serving/**"

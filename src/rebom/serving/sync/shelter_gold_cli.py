@@ -17,6 +17,8 @@ from rebom.serving.sync.shelter_gold import (
 )
 from rebom.serving.sync import db
 
+PROD_DB_SECRET_ID = "rebom/prod/rebom-db"
+
 
 def main():
     parser = argparse.ArgumentParser()
@@ -48,9 +50,9 @@ def main():
         if os.environ.get("REBOM_SHELTER_RDS_PROD_ENABLED") != "1":
             raise RuntimeError("SHELTER_RDS_PROD_DISABLED")
 
-        if os.environ.get(
-            "REBOM_DB_SECRET_ID", "rebom/dev/rebom-db"
-        ) != "rebom/dev/rebom-db":
+        # 운영 DB 시크릿을 명시해야 한다. 기본값 rebom/dev/rebom-db 는 개발 DB(rebom_dev)를 가리킨다
+        # (docs/eks_migration_task_20261210.md T3a)
+        if os.environ.get("REBOM_DB_SECRET_ID") != PROD_DB_SECRET_ID:
             raise RuntimeError("UNEXPECTED_DATABASE_SECRET")
 
         from rebom.common.migrate import db_params

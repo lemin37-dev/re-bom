@@ -4,7 +4,8 @@
 
 | 파일 | 내용 |
 |---|---|
-| `values.yaml` | 공식 Helm 차트 `argo/argo-cd` 최소 구성. HA·SSO(dex)·알림 끔, ApplicationSet 0대, 서버는 ClusterIP, 노드 `rebom/pool=main` |
+| `values.yaml` | 공식 Helm 차트 `argo/argo-cd` 최소 구성(k3s·EKS 공통). HA·SSO(dex)·알림 끔, ApplicationSet 0대, 서버는 ClusterIP |
+| `values-k3s.yaml` | k3s 용: 노드 `rebom/pool=main`. 공통 파일에 두면 EKS 에서 지울 수 없어서(Helm 은 `-f` 끼리 null 로 키를 못 지움) 따로 둔다 |
 | `apps/rebom-web.yaml` | Application `rebom-web`: `lemin37-dev/re-bom` 의 `deploy/dev` 브랜치 `infra/k8s/web` → 네임스페이스 `rebom-web`. 자동 동기화(prune, selfHeal), 네임스페이스 자동 생성 |
 | `apps/airflow.yaml` | Application `airflow`: Airflow Helm 차트 1.22.0 + develop 의 `infra/k8s/airflow/values.yaml` + `infra/k8s/ingest`. 설치·Secret 은 `infra/k8s/airflow/README.md` |
 | `values-eks.yaml`, `apps-eks/` | 운영 EKS 용. 아래 "EKS (운영)" |
@@ -32,14 +33,14 @@
 ```bash
 helm repo add argo https://argoproj.github.io/argo-helm
 helm repo update argo
-helm template argocd argo/argo-cd --version 10.11.1 -n argocd -f infra/k8s/argocd/values.yaml > /dev/null   # 값 확인만
+helm template argocd argo/argo-cd --version 10.11.1 -n argocd -f infra/k8s/argocd/values.yaml -f infra/k8s/argocd/values-k3s.yaml > /dev/null   # 값 확인만
 
 helm upgrade --install argocd argo/argo-cd --version 10.11.1 \
-  -n argocd --create-namespace -f infra/k8s/argocd/values.yaml
+  -n argocd --create-namespace -f infra/k8s/argocd/values.yaml -f infra/k8s/argocd/values-k3s.yaml
 kubectl -n argocd get pods -w     # application-controller, repo-server, server, redis 가 Running
 ```
 
-`values.yaml` 을 바꾼 뒤에도 같은 `helm upgrade --install` 명령을 쓴다.
+`values.yaml`·`values-k3s.yaml` 을 바꾼 뒤에도 같은 `helm upgrade --install` 명령을 쓴다. `values-k3s.yaml` 을 빼먹으면 Argo CD 가 k3s 서버가 아닌 노드로 옮겨 갈 수 있다.
 
 ## 화면 접속
 
@@ -127,10 +128,11 @@ CRD(`applications.argoproj.io` 등)는 helm 이 남겨 둔다. 완전히 지우�
 
 | 파일 | 내용 |
 |---|---|
-| `values-eks.yaml` | `values.yaml` 위에 겹쳐 쓴다. k3s 노드 라벨을 빼고 온디맨드 노드(`rebom.io/capacity=on-demand`)에 |
+| `values-eks.yaml` | `values.yaml` 위에 겹쳐 쓴다. 온디맨드 노드(`rebom.io/capacity=on-demand`)에 |
 | `apps-eks/aws-load-balancer-controller.yaml` | 차트 3.6.3 + `main` 의 `infra/k8s/aws-load-balancer-controller/values.yaml`. Pod Identity(`infra/terraform/eks`), 서비스 웹훅·ALB IngressClass 끔 |
 | `apps-eks/traefik.yaml` | 차트 42.4.1 + `main` 의 `infra/k8s/traefik/values.yaml`. Service 하나만 내부 NLB(ip 타깃, NodePort 없음, VPC 안에서만). 네임스페이스 PSA `baseline` |
-| `apps-eks/rebom-web.yaml` | `deploy/prod` 의 `infra/k8s/web-eks` (k3s 전용 nodeSelector 를 빼고, API 에 `REBOM_DB_SECRET_ID=rebom/prod/rebom-db` 를 넣은 overlay). 등록은 T3 뒤 |
+| `apps-eks/rebom-web.yaml` | `deploy/prod` 의 `infra/k8s/web-eks` (k3s 전용 nodeSelector 를 빼고, API 에 `REBOM_DB_SECRET_ID=rebom/prod/rebom-db`·서비스 계정 `rebom-api`(Pod Identity) 를 넣은 overlay). 등록은 T3 뒤 |
+| `apps-eks/airflow.yaml` | Airflow 차트 1.22.0 + `main` 의 `infra/k8s/airflow/values.yaml`·`values-eks.yaml` + 작업 파드 네임스페이스 4개(`ingest`·`storage`·`tag-img`·`tag-jev`). 메타 DB `airflow_prod`. 순서는 `infra/k8s/airflow/README.md` "EKS(운영)" |
 
 ### 먼저 할 것
 
@@ -154,11 +156,16 @@ kubectl apply -f infra/k8s/argocd/apps-eks/traefik.yaml
 kubectl -n traefik get svc traefik -w     # EXTERNAL-IP 에 internal-rebom-eks-traefik-....elb.amazonaws.com
 ```
 
-`rebom-web` 은 **T3 뒤에** 등록한다. 검색 API 가 Secrets Manager(`rebom/prod/rebom-db`)를 읽으려면 파드 역할(T3)과 그 시크릿(T3a 1번)이 있어야 한다. 노드 역할에는 앱 권한이 없어서 지금 올리면 API 가 Ready 가 되지 않는다.
+`rebom-web` 은 **T3 뒤에** 등록한다. 검색 API 가 Secrets Manager(`rebom/prod/rebom-db`)를 읽으려면 파드 역할(`infra/terraform/eks/pod_roles.tf` 의 `api`, 서비스 계정 `rebom-web/rebom-api`)과 그 시크릿(T3a ①)이 있어야 한다. 노드 역할에는 앱 권한이 없다.
+서비스 계정은 `web-eks` overlay 에 있어서 `deploy/prod` 에 들어가야(= develop → main 머지 뒤 main 빌드) EKS 에 생긴다. 등록 전에 `git show origin/deploy/prod:infra/k8s/web-eks/serviceaccount.yaml` 로 확인한다.
 
 ```bash
 kubectl apply -f infra/k8s/argocd/apps-eks/rebom-web.yaml
+kubectl -n rebom-web get pods -o wide        # api, web Running/Ready
+kubectl -n rebom-web logs deploy/api --tail=50   # AccessDenied·NoCredentials·NoRegion 이 없어야 함
 ```
+
+Airflow(운영)는 `infra/k8s/airflow/README.md` "EKS(운영)" 순서대로 등록한다.
 
 - LB Controller 를 먼저 띄운다. Traefik 을 먼저 올려도 Service 는 `<pending>` 으로 기다렸다가 컨트롤러가 뜨면 NLB 가 생긴다.
 - `rebom-web` 은 Secret `rebom-ops`·`rebom-search` 가 있어야 운영 화면·문장 검색이 된다(`infra/k8s/web/README.md`, EKS 에도 사람이 만든다).
