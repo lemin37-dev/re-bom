@@ -43,6 +43,8 @@ def _module_dicts(tree: ast.Module) -> dict[str, ast.Dict]:
 def _ok(key: str, v: ast.expr) -> bool:
     if key == KEY:
         return isinstance(v, ast.Name) and v.id == "DB_SECRET_ID"
+    if key == "REBOM_STAGE":  # stage.STAGE 는 AST 에서 운영 값으로 바뀐다(dag_stage.stage_parse)
+        return isinstance(v, ast.Constant) and v.value == "prod"
     return isinstance(v, ast.Constant) and v.value == "ap-northeast-2"
 
 
@@ -68,7 +70,8 @@ def test_prod_db_secret_constant(name):
     assert values == ["rebom/prod/rebom-db"]
 
 
-@pytest.mark.parametrize("key", [KEY, "AWS_DEFAULT_REGION"])
+# REBOM_STAGE: 파드 안 코드가 다른 시크릿 이름(rebom/<stage>/embed/... 등)을 고른다(rebom.common.secret_names). 빠뜨리면 dev
+@pytest.mark.parametrize("key", [KEY, "AWS_DEFAULT_REGION", "REBOM_STAGE"])
 @pytest.mark.parametrize("name", PROD_DAGS)
 def test_every_pod_env_has_db_secret(name, key):
     tree = _tree(name)

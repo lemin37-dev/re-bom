@@ -290,8 +290,8 @@ def load_outputs(catalog, env, version: str) -> dict[tuple[str, str], dict]:
 
 
 KEY_ENV = "OPENROUTER_KEY_TEXT_CARD"  # 역할별 키(.env.example)
-# 서버(파드·운영 PC)는 Secrets Manager 에서 읽는다. Gemini 임베딩 키(rebom/embed/prod/gemini_api_key)와 같은 자리·규칙
-DEFAULT_SECRET_ID = "rebom/embed/prod/haiku-5.5"
+# 서버(파드·운영 PC)는 Secrets Manager 에서 읽는다. Gemini 임베딩 키(rebom/<stage>/embed/gemini_api_key)와 같은 자리·규칙
+SECRET_NAME = "embed/haiku-5.5"
 SECRET_FIELDS = (KEY_ENV, "OPENROUTER_API_KEY", "api_key", "key")
 
 
@@ -312,7 +312,7 @@ def _secret_value(raw: str) -> str | None:
 
 
 def ensure_key(key_env: str = KEY_ENV) -> None:
-    """환경 변수 → 레포 .env → Secrets Manager(REBOM_TEXT_CARD_SECRET_ID, 기본 rebom/embed/prod/haiku-5.5) 순서.
+    """환경 변수 → 레포 .env → Secrets Manager(REBOM_TEXT_CARD_SECRET_ID, 기본 rebom/<stage>/embed/haiku-5.5) 순서.
     찾은 키는 이 프로세스의 환경 변수에만 둔다(출력·저장하지 않음)."""
     import os
 
@@ -329,7 +329,9 @@ def ensure_key(key_env: str = KEY_ENV) -> None:
     if not found:
         import boto3
 
-        secret_id = os.environ.get("REBOM_TEXT_CARD_SECRET_ID", DEFAULT_SECRET_ID)
+        from rebom.common.secret_names import secret_id as _secret_id
+
+        secret_id = _secret_id(SECRET_NAME, "REBOM_TEXT_CARD_SECRET_ID")
         region = os.environ.get("AWS_DEFAULT_REGION", "ap-northeast-2")
         try:
             raw = boto3.client("secretsmanager", region_name=region).get_secret_value(SecretId=secret_id)["SecretString"]

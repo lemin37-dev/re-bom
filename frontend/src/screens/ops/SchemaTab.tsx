@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from 'react'
 import { loadErd, opsApi } from '@/lib/ops-api'
-import type { ErdRef, ErdTable, OpsEnv, OpsSchema, OpsSchemaTable } from '@/types/ops'
+import type { ErdRef, ErdTable, OpsSchema, OpsSchemaTable } from '@/types/ops'
 import { ErdCanvas, refColor } from './ErdCanvas'
 import { fmtTime, shortHash } from './format'
 import { ErrorCard } from './OverviewTab'
@@ -10,9 +10,9 @@ import { useOpsData } from './useOps'
 
 const LAYER_TITLE: Record<string, string> = { bronze: 'Bronze', silver: 'Silver', gold: 'Gold', rds: 'RDS' }
 
-export function SchemaTab({ env, onUnauthorized }: { env: OpsEnv; onUnauthorized: () => void }) {
+export function SchemaTab({ onUnauthorized }: { onUnauthorized: () => void }) {
   const erd = useOpsData(() => loadErd(), [], onUnauthorized)
-  const schema = useOpsData(s => opsApi.schema(env, s), [env], onUnauthorized)
+  const schema = useOpsData(s => opsApi.schema(s), [], onUnauthorized)
   const [focus, setFocus] = useState<string | null>(null)
   const [keyFilter, setKeyFilter] = useState<string | null>(null)
 

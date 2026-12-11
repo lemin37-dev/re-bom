@@ -4,11 +4,11 @@ import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { ErdRef, ErdTable, OpsErd, OpsSchemaTable } from '@/types/ops'
 
 const LAYER_TITLE: Record<string, string> = { bronze: 'Bronze · S3 파일', silver: 'Silver · Iceberg', gold: 'Gold · Iceberg', rds: 'RDS · PostgreSQL' }
-const FK_COLOR = '#e6edf3' // 다크 배경에서 보이는 밝은 선 (12-09)
+const FK_COLOR = '#1f2328' // 밝은 모눈 바탕에서 보이는 짙은 선 (12-11 라이트 시안 C)
 const MAX_PLAIN = 3 // 연결 키가 아닌 칼럼은 몇 개까지 보일지
 
 export function refColor(r: ErdRef) {
-  return r.kind === 'fk' ? FK_COLOR : r.color ?? '#8b949e'
+  return r.kind === 'fk' ? FK_COLOR : r.color ?? '#58635b'
 }
 
 type Box = { left: number; right: number; top: number; bottom: number; cx: number; cy: number }

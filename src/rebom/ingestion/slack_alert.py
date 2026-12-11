@@ -31,9 +31,11 @@ from typing import Any
 
 import requests
 
+from rebom.common.secret_names import secret_id
+
 REGION = "ap-northeast-2"
 KST = timezone(timedelta(hours=9))
-SECRET_ID = "rebom/ingest/prod/slack_webhook_url"  # 이름만. 값은 파드 안에서 읽는다
+SECRET_NAME = "ingest/slack_webhook_url"  # rebom/<stage>/ 뒤. 이름만, 값은 파드 안에서 읽는다 (rebom.common.secret_names)
 WEBHOOK_PREFIX = "https://hooks.slack.com/services/"
 RAW_PREFIX = "bronze/rescue/raw"
 EVENTS_PREFIX = "silver/rescue/events"
@@ -181,7 +183,7 @@ def check(s3, bucket: str, run_id: str, photo_limit: int = DEFAULT_PHOTO_LIMIT, 
 # ---------- 보내기 ----------
 
 def load_webhook(secrets) -> str:
-    url = str(secrets.get_secret_value(SecretId=os.getenv("REBOM_SLACK_SECRET_ID") or SECRET_ID)["SecretString"]).strip()
+    url = str(secrets.get_secret_value(SecretId=secret_id(SECRET_NAME, "REBOM_SLACK_SECRET_ID"))["SecretString"]).strip()
     if not url.startswith(WEBHOOK_PREFIX):
         raise ValueError("웹훅 값의 모양이 맞지 않음")  # 값은 적지 않는다
     return url

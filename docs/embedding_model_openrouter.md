@@ -16,7 +16,7 @@
 | 차원 | 768 (`dimensions: 768`). 받은 벡터는 길이 1로 정규화(L2) |
 | 대상 | 사진(지금 운영 중), 글(Silver 태그 칼럼이 정해진 뒤) — 같은 모델, 같은 벡터 공간 |
 | 호출 경로 | 서버 운영 키가 OpenRouter 키(`sk-or-…`)라서 OpenRouter `POST /api/v1/embeddings` |
-| 키 위치 | AWS Secrets Manager `rebom/embed/prod/gemini_api_key` (임베딩 전용 키). 코드·이미지·DAG에는 시크릿 **이름만** 있음 |
+| 키 위치 | AWS Secrets Manager `rebom/<stage>/embed/gemini_api_key`(운영 `rebom/prod/...`, 개발 `rebom/dev/...`) (임베딩 전용 키). 코드·이미지·DAG에는 시크릿 **이름만** 있음 |
 | 가격 | 글 100만 토큰당 $0.20, 사진 100만 토큰당 $0.45. 사진 1장 = 258토큰 = **$0.000116** |
 | 결정일 | 모델 하나로 단순화 11-18 멘토링, OpenRouter 전환 11-19 |
 
@@ -106,7 +106,7 @@ OpenRouter 계정 하나에 여러 사용이 함께 찍힙니다. 기록의 제�
 | 담당 | 내용 |
 |---|---|
 | 검색 API | 질의(글·사진)도 OpenRouter를 부릅니다. **5초** 기다리고 실패하면 **2번** 다시, 모두 실패하면 필터 검색(SQL) 결과만 보여 줍니다 (`GeminiEmbedder(timeout=5, max_retries=2)`). 실측 사진 1장 p50 1.3초, 가끔 10초 이상 |
-| 인프라 | 키는 Secrets Manager `rebom/embed/prod/gemini_api_key`만 씁니다. 용도별 키를 만들면 시크릿도 따로 만들어 주세요(값 변경은 사람이) |
+| 인프라 | 키는 Secrets Manager `rebom/<stage>/embed/gemini_api_key`(운영 `rebom/prod/...`, 개발 `rebom/dev/...`)만 씁니다. 용도별 키를 만들면 시크릿도 따로 만들어 주세요(값 변경은 사람이) |
 | 정제(Silver) | 글 벡터도 같은 모델로 만듭니다. 태그 칼럼·특징 문장 칼럼 이름이 정해지면 알려 주세요 |
 | 수집·DAG | DAG에 `check_embedding_drift`가 추가되었습니다. 실패하면 위 4절의 대응을 따릅니다 |
 | 모두 | 키를 대화·코드·문서에 붙여 넣지 않습니다. `.env` 또는 Secrets Manager에서만 읽습니다 |

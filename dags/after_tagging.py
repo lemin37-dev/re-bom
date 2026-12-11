@@ -25,7 +25,7 @@ photo_tags(tag_photos)·text_tags(tag_texts) 가 **둘 다** 성공하면(각 As
 - write_ops_summary: rescue_ingest 끝의 운영 기록 요약은 글 임베딩·태깅보다 먼저 돌아 그 단계들이 빠진다. 여기서 같은 발행
   (가장 큰 순번)의 Gold 단계만 다시 모아 덮어쓴다(12/8). 기록이 실패해도 종료 코드 0.
 - 실제 처리는 임베딩 이미지(rebom/embed)가 한다. 이 파일에는 순서와 호출만 둔다 (AGENTS.md 3번).
-- Gemini 키(rebom/embed/prod/gemini_api_key)와 DB 접속(rebom/prod/rebom-db, DB_SECRET_ID)은 노드 역할로 Secrets Manager 에서 읽는다.
+- Gemini 키(rebom/<stage>/embed/gemini_api_key)와 DB 접속(rebom/prod/rebom-db, DB_SECRET_ID)은 노드 역할로 Secrets Manager 에서 읽는다.
 """
 from __future__ import annotations
 
@@ -40,7 +40,7 @@ from kubernetes.client import models as k8s
 import pipeline_stage as stage  # 실행 환경(개발·운영)마다 다른 값 (dags/pipeline_stage.py)
 
 EMBED_IMAGE = stage.image("embed")
-GEMINI_SECRET_ID = "rebom/embed/prod/gemini_api_key"
+GEMINI_SECRET_ID = stage.secret("embed/gemini_api_key")
 DATA_BUCKET = "rebom-data-559987919299"
 # rescue_ingest 의 SILVER_ENV·GOLD_ENV·SILVER_PUBLISH_PREFIX 와 같게 (12/1 prod 전환)
 SILVER_ENV = stage.SILVER_ENV
@@ -76,7 +76,7 @@ def embed_pod(task_id: str, name: str, arguments: list[str], cmds: list[str] | N
         image_pull_policy="Always",
         cmds=cmds,
         arguments=arguments,
-        env_vars={"REBOM_DB_SECRET_ID": DB_SECRET_ID,
+        env_vars={"REBOM_DB_SECRET_ID": DB_SECRET_ID, "REBOM_STAGE": stage.STAGE,
             "REBOM_SILVER_PROD_ENABLED": SILVER_PROD_ENABLED,
             "REBOM_S3_BUCKET": DATA_BUCKET,
             "AWS_DEFAULT_REGION": "ap-northeast-2",

@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from 'react'
 import { loadErd } from '@/lib/ops-api'
-import type { OpsDay, OpsDayCard, OpsDayReason, OpsEnv, OpsModelRow, SilverBadge } from '@/types/ops'
+import type { OpsDay, OpsDayCard, OpsDayReason, OpsModelRow, SilverBadge } from '@/types/ops'
 import { AnimalTrace } from './AnimalTrace'
 import { FailureDrill, type DrillGroup } from './FailureDrill'
 import { cardName, techName, goldGroups, diff, enumNotes, fmtNum, fmtSec, fmtDay, fmtMs, fmtTime, fmtUsd, stageLabel, stageLayer } from './format'
@@ -43,7 +43,7 @@ function groupOf(stage: string): DrillGroup {
   return layer === 'bronze' ? 'collect' : layer === 'silver' ? 'clean' : layer === 'gold' ? 'model' : 'sync'
 }
 
-export function OverviewTab({ env, day, onUnauthorized }: { env: OpsEnv; day: Loaded<OpsDay>; onUnauthorized: () => void }) {
+export function OverviewTab({ day, onUnauthorized }: { day: Loaded<OpsDay>; onUnauthorized: () => void }) {
   const [drill, setDrill] = useState<{ group: DrillGroup; stage: string | null } | null>(null)
   const [trace, setTrace] = useState<string | null>(null)
   const erd = useOpsData(() => loadErd(), [], onUnauthorized)
@@ -66,7 +66,7 @@ export function OverviewTab({ env, day, onUnauthorized }: { env: OpsEnv; day: Lo
     <div className={`ops-stack${loading ? ' is-loading' : ''}`}>
       <Kpis data={data} />
 
-      <section className="ops-card">
+      <section className="ops-card ops-grid-paper">
         <p className="ops-muted ops-small ops-mb">
           {fmtDay(data.date)} 하루 합계{runCount > 1 ? ` (실행 ${runCount}회)` : ''} · Bronze → Silver → Gold → RDS
           {runCount === 0 && ' · 이날 기록이 없어요'}
@@ -88,7 +88,6 @@ export function OverviewTab({ env, day, onUnauthorized }: { env: OpsEnv; day: Lo
         <div id="ops-drill">
           <FailureDrill
             key={`${drill.group}:${drill.stage ?? ''}:${data.date}`}
-            env={env}
             runId={drillRun}
             group={drill.group}
             title={GROUPS[drill.group].title}
@@ -108,7 +107,7 @@ export function OverviewTab({ env, day, onUnauthorized }: { env: OpsEnv; day: Lo
       <ModelTable rows={data.models} />
 
       <div id="ops-trace">
-        <AnimalTrace key={trace ?? ''} env={env} initial={trace} onUnauthorized={onUnauthorized} reasonNotes={reasonNotes} />
+        <AnimalTrace key={trace ?? ''} initial={trace} onUnauthorized={onUnauthorized} reasonNotes={reasonNotes} />
       </div>
     </div>
   )
