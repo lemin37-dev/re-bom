@@ -92,6 +92,12 @@ variable "airflow_scheduler_deployment" {
   default     = "airflow-scheduler"
 }
 
+variable "eks_cluster_name" {
+  description = "운영 Airflow 가 도는 EKS 클러스터. 끄기 전에 여기서도 돌고 있는 DAG 를 센다(RDS 를 운영과 같이 쓴다)"
+  type        = string
+  default     = "rebom-eks"
+}
+
 variable "log_retention_days" {
   description = "끄기 Lambda 로그 보관 일수"
   type        = number

@@ -11,7 +11,7 @@ resource "aws_cloudwatch_log_group" "stop" {
 
 resource "aws_lambda_function" "stop" {
   function_name = "rebom-dev-power-stop"
-  description   = "돌고 있는 Airflow DAG 확인 후 dev EC2·RDS 끄기"
+  description   = "돌고 있는 Airflow DAG(EKS 운영, k3s 개발) 확인 후 k3s EC2·RDS 끄기"
   role          = aws_iam_role.stop_lambda.arn
 
   runtime          = "python3.13"
@@ -19,7 +19,7 @@ resource "aws_lambda_function" "stop" {
   filename         = data.archive_file.stop.output_path
   source_code_hash = data.archive_file.stop.output_base64sha256
 
-  timeout     = 180 # SSM 명령 결과를 최대 2분 기다린다
+  timeout     = 300 # EKS exec 최대 1분 반 + SSM 명령 결과 최대 2분
   memory_size = 128
 
   environment {
@@ -30,6 +30,7 @@ resource "aws_lambda_function" "stop" {
       TIMEZONE                     = var.timezone
       AIRFLOW_NAMESPACE            = var.airflow_namespace
       AIRFLOW_SCHEDULER_DEPLOYMENT = var.airflow_scheduler_deployment
+      EKS_CLUSTER                  = var.eks_cluster_name
     }
   }
 

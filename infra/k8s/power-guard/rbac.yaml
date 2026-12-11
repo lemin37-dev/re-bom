@@ -1,0 +1,29 @@
+# 전원 끄기 Lambda(infra/terraform/scheduler, 역할 rebom-dev-power-stop)가 끄기 전에 운영 DAG 가 도는지 센다.
+# Lambda 역할은 EKS access entry 로 그룹 rebom:power-guard 에 들어간다(클러스터 정책 없음). 권한은 여기 것뿐이다:
+# airflow 네임스페이스에서 스케줄러 파드 찾기(get·list)와 exec. 다른 네임스페이스·Secret 은 못 본다.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: power-guard
+  namespace: airflow
+rules:
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["get", "list"]
+  - apiGroups: [""]
+    resources: ["pods/exec"]
+    verbs: ["create", "get"] # 웹소켓 exec 은 GET 으로 시작한다
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: power-guard
+  namespace: airflow
+subjects:
+  - kind: Group
+    name: rebom:power-guard
+    apiGroup: rbac.authorization.k8s.io
+roleRef:
+  kind: Role
+  name: power-guard
+  apiGroup: rbac.authorization.k8s.io

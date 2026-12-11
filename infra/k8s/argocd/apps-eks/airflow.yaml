@@ -1,4 +1,4 @@
-# Airflow (EKS 운영). 공식 Helm 차트 + 작업 파드 네임스페이스·권한(infra/k8s/{ingest,storage,tag-img,tag-jev}).
+# Airflow (EKS 운영). 공식 Helm 차트 + 작업 파드 네임스페이스·권한(infra/k8s/{ingest,storage,tag-img,tag-jev}) + 전원 Lambda 확인 권한(infra/k8s/power-guard).
 # 차트 버전은 k3s(infra/k8s/argocd/apps/airflow.yaml)와 같다. values·매니페스트·DAG 는 모두 main 에서 읽는다.
 # 작업 파드의 AWS 권한은 Pod Identity(infra/terraform/eks/pod_roles.tf), 메타 DB 는 airflow_prod(k3s 와 따로).
 # 등록은 사람이 (EKS context): kubectl apply -f infra/k8s/argocd/apps-eks/airflow.yaml
@@ -36,6 +36,9 @@ spec:
     - repoURL: https://github.com/lemin37-dev/re-bom.git
       targetRevision: main
       path: infra/k8s/tag-jev
+    - repoURL: https://github.com/lemin37-dev/re-bom.git
+      targetRevision: main
+      path: infra/k8s/power-guard # 전원 끄기 Lambda 의 DAG 확인 권한(infra/terraform/scheduler)
   destination:
     server: https://kubernetes.default.svc
     namespace: airflow

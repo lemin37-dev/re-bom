@@ -152,6 +152,11 @@ CloudFront 는 전환 단계(T4)에서 origin 을 k3s EC2 → 내부 NLB 로 바
 
 ### T5 `infra/common-eks-power` — 켜고 끄기
 
+> **2026-12-11 변경 (lemin): 운영도 개발처럼 지금 스케줄러 시간표로 켜고 끈다.** 아래 'RDS 24시간'·'개발 수동 운영'은 하지 않는다.
+> - RDS(운영 `rebom` + 개발 `rebom_dev`)는 지금처럼 스케줄러가 켜고 끈다(새벽 02:25~04:00 이후, 평일 08:45~19:00 이후). 꺼진 동안 공개 웹은 DB 오류
+> - 끄기 Lambda 는 EKS 운영 Airflow 의 DAG 를 먼저 센다(`infra/common-power-eks-guard`): EKS API exec, access entry 그룹 `rebom:power-guard` + `infra/k8s/power-guard` Role. 그다음 k3s
+> - EKS 노드는 끄지 않는다(아래 노드 그룹 0↔N 은 아직 안 함)
+
 - `infra/terraform/scheduler`: EKS 노드 그룹 `desired_size` 0↔N (`eks:UpdateNodegroupConfig`). 실행 중 DAG 확인은 SSM 대신 EKS API 로.
 - **RDS 는 24시간 켜 둔다** (6절 답). 스케줄러의 RDS 시작·중지를 뺀다. db.t4g.micro 상시 약 $15/월.
 - EKS 온디맨드 노드는 운영 DAG 때문에 늘 1대 이상 켜 둔다. 끄고 켜는 것은 스팟 노드와 k3s(개발)만. (2026-12-11, Airflow 대기 전환은 없앰)
@@ -193,5 +198,5 @@ CloudFront 는 전환 단계(T4)에서 origin 을 k3s EC2 → 내부 NLB 로 바
 2. Kubernetes 버전: 기본 `1.36`. apply 전에 `aws eks describe-cluster-versions --profile rebom --region ap-northeast-2 --query "clusterVersions[?versionStatus=='STANDARD_SUPPORT'].clusterVersion"` 로 표준 지원인지 확인. > 1.36
 3. kubectl 을 쓸 사람의 IAM 역할: 기본 `rebom-admin` 만 클러스터 관리자. `rebom-developer` 에 읽기 권한을 줄지. > 둘다 쓰기 권한
 4. 운영 전환 뒤 k3s 개발 Airflow 의 DAG 를 멈출지(같은 S3·RDS 에 쓰므로 둘 다 돌면 수집이 두 번 된다). T3 전에 정한다. > ~~airflow dag는 k3s에서 (꺼져있을 때만 eks에서)~~ → 2026-12-11 변경: 운영 DAG 는 EKS, k3s 는 개발 데이터로 (6번)
-5. RDS 전원 스케줄(T5): 운영 서비스 시간에 맞춰 바꿀지, 운영 RDS 를 따로 둘지. > 운영 서비스 시간에 맞추기(24시간)
+5. RDS 전원 스케줄(T5): 운영 서비스 시간에 맞춰 바꿀지, 운영 RDS 를 따로 둘지. > 운영 서비스 시간에 맞추기(24시간) → 2026-12-11 변경: 운영도 지금 스케줄러 시간표대로 켜고 끈다(T5 첫 단락)
 6. (2026-12-11 추가, T3 전) 운영이 `main` 인데 DAG 는 k3s(`develop`) 우선이다. (가) k3s Airflow 도 운영 DAG 만큼은 `main` 을 받는다 (나) 운영 DAG 는 EKS 가 늘 돌리고 k3s 는 prod 에 쓰지 않는다 (다) 지금대로 둔다(운영 데이터는 `develop` 코드가 만든다). > 개발·운영 데이터를 완전히 나눈다. 운영 DAG 는 EKS(`main`), k3s 는 개발 데이터. RDS 는 인스턴스 하나에 데이터베이스 `rebom`/`rebom_dev` 로 나누고, 시크릿 이름을 `rebom/<stage>/...` 로 맞춘다 (T3a)
