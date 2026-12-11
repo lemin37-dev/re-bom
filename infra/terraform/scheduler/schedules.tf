@@ -44,8 +44,9 @@ resource "aws_scheduler_schedule" "db_start" {
   }
 }
 
+# ec2_start = false 인 구간은 RDS 만 켠다(새벽: 운영 수집은 EKS 에서 돌아 k3s 가 필요 없다)
 resource "aws_scheduler_schedule" "ec2_start" {
-  for_each = local.win
+  for_each = { for k, w in local.win : k => w if w.ec2_start }
 
   name        = "rebom-dev-${each.key}-ec2-start"
   group_name  = aws_scheduler_schedule_group.this.name

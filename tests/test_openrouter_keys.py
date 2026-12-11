@@ -15,7 +15,7 @@ class Resp:
 
 class Secrets:
     def get_secret_value(self, SecretId):
-        assert SecretId == ok.SECRET_ID
+        assert SecretId == "rebom/dev/alert/openrouter_mgmt_key"
         return {"SecretString": "sk-mgmt\n"}
 
 

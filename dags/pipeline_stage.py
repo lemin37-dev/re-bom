@@ -50,6 +50,11 @@ GOLD_ENV = SILVER_ENV
 DB_SECRET_ID = f"rebom/{STAGE}/rebom-db"
 
 
+def secret(name: str) -> str:
+    """시크릿 이름 rebom/<stage>/<name>. 파드 안 코드는 REBOM_STAGE 로 같은 이름을 만든다(rebom.common.secret_names)."""
+    return f"rebom/{STAGE}/{name}"
+
+
 def image(name: str) -> str:
     """우리 ECR 이미지 주소. name 은 ingest, storage, embed, tag-img, tag-jev, api."""
     return f"{REGISTRY}/rebom/{name}:{IMAGE_TAG}"

@@ -18,7 +18,7 @@ class Resp:
 
 class Secrets:
     def get_secret_value(self, SecretId):
-        assert SecretId == ar.SECRET_ID
+        assert SecretId == "rebom/dev/alert/airflow_api"
         return {"SecretString": json.dumps({"username": "u", "password": "p"})}
 
 

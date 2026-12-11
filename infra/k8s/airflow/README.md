@@ -273,10 +273,10 @@ kubectl @eks -n airflow exec deploy/airflow-dag-processor -c dag-processor -- ai
 
 관리자는 위 '3. 관리자 만들기' 를 `kubectl @eks` 로. 화면은 `scripts/infra/eks-tunnel.ps1` 를 켜고 http://airflow.localhost:8080.
 
-출근 요약(`daily_alert`)이 Airflow API 로 밤사이 실행 기록을 읽는 Viewer 계정도 만든다. 계정·비밀번호는 Secrets Manager `rebom/alert/prod/airflow_api` 의 값을 그대로 쓴다(`src/rebom/common/airflow_runs.py`, 주소는 클러스터 안 `airflow-api-server`):
+출근 요약(`daily_alert`)이 Airflow API 로 밤사이 실행 기록을 읽는 Viewer 계정도 만든다. 계정·비밀번호는 Secrets Manager `rebom/prod/alert/airflow_api` 의 값을 그대로 쓴다(`src/rebom/common/airflow_runs.py`, 주소는 클러스터 안 `airflow-api-server`):
 
 ```powershell
-$a = aws secretsmanager get-secret-value --secret-id rebom/alert/prod/airflow_api --profile rebom --region ap-northeast-2 --query SecretString --output text | ConvertFrom-Json
+$a = aws secretsmanager get-secret-value --secret-id rebom/prod/alert/airflow_api --profile rebom --region ap-northeast-2 --query SecretString --output text | ConvertFrom-Json
 kubectl @eks -n airflow exec deploy/airflow-api-server -- airflow users create --role Viewer --username $($a.username) `
   --email alert@rebom.invalid --firstname rebom --lastname alert --password $($a.password)
 Remove-Variable a
@@ -286,9 +286,15 @@ Airflow Variable(`rebom_*`, DAG 스위치)을 k3s 와 같게 옮긴다(파일로
 
 ```powershell
 kubectl @k3s -n airflow exec deploy/airflow-scheduler -c scheduler -- airflow variables export /tmp/vars.json
-# kubectl cp 는 Windows 경로(C:\...)를 "파드:경로"로 읽어 실패한다. exec cat 을 파이프로 이어 PC 에 파일을 남기지 않는다
-kubectl @k3s -n airflow exec deploy/airflow-scheduler -c scheduler -- cat /tmp/vars.json |
-  kubectl @eks -n airflow exec -i deploy/airflow-scheduler -c scheduler -- sh -c "cat > /tmp/vars.json"
+# kubectl cp 는 파드 이름(deploy/ 아님)이 필요하고, Windows 절대 경로(C:\...)를 "파드:경로"로 읽어 실패한다.
+# 그래서 임시 폴더로 옮겨 상대 경로로 쓴다. PowerShell 파이프(exec cat | exec -i)는 빈 파일이 되므로 쓰지 않는다
+$src = (kubectl @k3s -n airflow get pod -l component=scheduler -o name | Select-Object -First 1) -replace '^pod/', ''
+$dst = (kubectl @eks -n airflow get pod -l component=scheduler -o name | Select-Object -First 1) -replace '^pod/', ''
+Push-Location $env:TEMP
+kubectl @k3s -n airflow cp -c scheduler "${src}:/tmp/vars.json" rebom-vars.json
+kubectl @eks -n airflow cp -c scheduler rebom-vars.json "${dst}:/tmp/vars.json"
+Remove-Item rebom-vars.json
+Pop-Location
 kubectl @eks -n airflow exec deploy/airflow-scheduler -c scheduler -- airflow variables import /tmp/vars.json
 kubectl @eks -n airflow exec deploy/airflow-scheduler -c scheduler -- rm /tmp/vars.json
 kubectl @k3s -n airflow exec deploy/airflow-scheduler -c scheduler -- rm /tmp/vars.json

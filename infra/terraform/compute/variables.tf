@@ -90,10 +90,14 @@ variable "data_bucket" {
   default     = "rebom-data-559987919299"
 }
 
-variable "secret_prefix" {
-  description = "노드가 읽을 수 있는 Secrets Manager 이름 접두사. API 키는 rebom/... 이름으로 만든다"
-  type        = string
-  default     = "rebom/"
+variable "secret_prefixes" {
+  description = <<-EOT
+    k3s(개발) 노드가 읽을 수 있는 Secrets Manager 이름 접두사. 모든 파드가 노드 역할을 같이 쓴다.
+    개발 것(rebom/dev/)과 환경 구분 없는 공용 키만. 운영 키·운영 DB(rebom/prod/, rebom/<용도>/prod/)는 EKS 파드 역할만 읽는다
+    (docs/eks_migration_task_20261210.md T3a ⑥).
+  EOT
+  type        = list(string)
+  default     = ["rebom/dev/", "rebom/api/", "rebom/thedogapi"]
 }
 
 variable "ecr_repo_prefix" {

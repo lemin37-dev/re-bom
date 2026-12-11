@@ -35,6 +35,7 @@ variable "windows" {
     stop: 끄기를 처음 시도하는 시각. 돌고 있는 DAG 이 있으면 stop_retry_minutes 간격으로 retry_until_hour 시대 끝까지 다시 시도한다
     retry_until_hour: 다음 구간의 RDS 켜기보다 충분히 앞이어야 한다 (RDS 가 멈추는 중이면 켜기가 실패한다)
     force_after: 이 시각 이후 회차에는 DAG 상태를 확인하지 못해도 끈다. 돌고 있는 DAG 이 확인되면 끄지 않는다
+    ec2_start: false 면 k3s EC2 를 켜지 않고 RDS 만 켠다(기본 true). 끄기는 같다(켜져 있으면 끈다)
   EOT
   type = map(object({
     days             = string
@@ -42,10 +43,11 @@ variable "windows" {
     stop             = string
     retry_until_hour = number
     force_after      = string
+    ec2_start        = optional(bool, true)
   }))
   default = {
-    # 03:00 수집 DAG(rescue_ingest, 매일) 용
-    night = { days = "*", start = "02:40", stop = "04:00", retry_until_hour = 7, force_after = "06:00" }
+    # 03:00 운영 수집 DAG(rescue_ingest, 매일, EKS) 용. RDS 만 켠다: 2026-12-11 부터 운영 DAG 는 EKS 에서 돌아 k3s 는 필요 없다
+    night = { days = "*", start = "02:40", stop = "04:00", retry_until_hour = 7, force_after = "06:00", ec2_start = false }
     # 근무 시간
     day = { days = "MON-FRI", start = "09:00", stop = "19:00", retry_until_hour = 23, force_after = "23:00" }
   }
@@ -90,6 +92,12 @@ variable "airflow_scheduler_deployment" {
   description = "Airflow 스케줄러 Deployment 이름 (Helm 릴리스 airflow)"
   type        = string
   default     = "airflow-scheduler"
+}
+
+variable "eks_cluster_name" {
+  description = "운영 Airflow 가 도는 EKS 클러스터. 끄기 전에 여기서도 돌고 있는 DAG 를 센다(RDS 를 운영과 같이 쓴다)"
+  type        = string
+  default     = "rebom-eks"
 }
 
 variable "log_retention_days" {

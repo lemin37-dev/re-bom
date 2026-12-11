@@ -1,33 +1,36 @@
 /* 운영 모니터링 (/ops). 서비스 화면과 섞이지 않게 .ops-shell / .ops 범위 안에서만 쓴다 */
 .ops-shell {
-  /* 2026-12-09 재설계: 세 탭 같은 다크 카드 디자인 */
-  color-scheme: dark;
-  --ops-bg: #0e1116;
-  --ops-card: #161b22;
-  --ops-ink: #e6edf3;
-  --ops-ink-2: #c3ccd6;
-  --ops-muted: #9aa4b0;
-  --ops-line: #2a323d;
-  --ops-line-2: #232a34;
-  --ops-soft: #0e1116;
-  --ops-accent: #1f6feb;
-  --ops-link: #58a6ff;
-  --ops-ok: #56d364;
-  --ops-ok-bg: #12301c;
-  --ops-warn: #f2b84b;
-  --ops-warn-bg: #3a2c10;
-  --ops-warn-line: #4a3a1a;
-  --ops-bad: #ff8a8a;
-  --ops-bad-bg: #3a1a1d;
-  --ops-bad-line: #6b2a30;
-  --ops-bad-soft: #1d1214;
-  --ops-info: #8cc4ff;
-  --ops-info-bg: #112a4a;
-  --ops-none-bg: #232a34;
-  --ops-bronze: #b8793f;
-  --ops-silver: #9aa4b0;
-  --ops-gold: #e0569b;
-  --ops-rds: #3fb950;
+  /* 2026-12-11 라이트 '모눈종이 레일'(시안 C, GitHub 결): 흰 바탕·얇은 선·모노 숫자. 색 이름은 다크 때와 같다 */
+  color-scheme: light;
+  --ops-bg: #ffffff;
+  --ops-card: #ffffff;
+  --ops-ink: #000000;
+  --ops-ink-2: #1f2328;
+  --ops-muted: #58635b;
+  --ops-line: #e4ebe6;
+  --ops-line-2: #d2d9d4;
+  --ops-soft: #f6f8f7;
+  --ops-paper: #f2f5f3;
+  --ops-paper-line: #e7ebe9;
+  --ops-accent: #08872b;
+  --ops-link: #1a56c4;
+  --ops-ok: #137333;
+  --ops-ok-bg: #ebf9f4;
+  --ops-warn: #8a5a00;
+  --ops-warn-bg: #fff6e0;
+  --ops-warn-line: #ecd59a;
+  --ops-bad: #c5221f;
+  --ops-bad-bg: #fdecea;
+  --ops-bad-line: #f1c4c0;
+  --ops-bad-soft: #fff7f6;
+  --ops-info: #1a56c4;
+  --ops-info-bg: #eaf1fc;
+  --ops-none-bg: #f0f0f0;
+  --ops-bronze: #a0622d;
+  --ops-silver: #6b7280;
+  --ops-gold: #c2417e;
+  --ops-rds: #1a7f37;
+  --ops-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   min-height: 100dvh;
   background: var(--ops-bg);
   color: var(--ops-ink);
@@ -66,7 +69,7 @@
 .ops-btn:hover:not(:disabled) { border-color: var(--ops-accent); }
 .ops-btn:disabled { opacity: .5; cursor: not-allowed; }
 .ops-btn-primary { background: var(--ops-accent); border-color: var(--ops-accent); color: #fff; }
-.ops-btn-primary:hover:not(:disabled) { background: #388bfd; }
+.ops-btn-primary:hover:not(:disabled) { background: #067024; }
 .ops-btn-ghost { background: transparent; }
 .ops-link { background: none; border: 0; padding: 0; color: var(--ops-link); text-decoration: underline; font: inherit; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: .92em; cursor: pointer; }
 .ops-field { display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 600; }
@@ -125,11 +128,11 @@
 .ops-kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
 .ops-kpis-5 { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 .ops-kpi2 { background: var(--ops-card); border: 1px solid var(--ops-line-2); border-top: 3px solid var(--ops-muted); border-radius: 12px; padding: 14px 16px; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
-.ops-kpi2.is-bad { border-color: var(--ops-bad-line); border-top-color: #ff6b6b; }
+.ops-kpi2.is-bad { border-color: var(--ops-bad-line); border-top-color: var(--ops-bad); }
 .ops-kpi2-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 13px; color: var(--ops-muted); }
 .ops-kpi2 > strong { font-size: 30px; font-weight: 700; line-height: 1.1; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .ops-accent-ok { border-top-color: var(--ops-rds); }
-.ops-accent-bad { border-top-color: #ff6b6b; }
+.ops-accent-bad { border-top-color: var(--ops-bad); }
 .ops-accent-warn { border-top-color: var(--ops-warn); }
 .ops-accent-info { border-top-color: var(--ops-link); }
 
@@ -156,13 +159,13 @@
 .ops-split { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 4fr); gap: 12px; align-items: start; }
 .ops-split-trace { grid-template-columns: minmax(0, 4fr) minmax(0, 5fr); }
 .ops-card-bad { border-color: var(--ops-bad-line); }
-.ops-card-focus { border-color: #2f4a73; }
+.ops-card-focus { border-color: var(--ops-link); }
 .ops-panel-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
 .ops-panel-head .ops-h2 { margin: 0; }
 .ops-fail-list, .ops-todos, .ops-trace-list, .ops-steps { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 8px; }
 .ops-fail, .ops-trow { width: 100%; display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; border-radius: 8px; border: 1px solid var(--ops-line-2); border-left: 4px solid var(--ops-muted); background: var(--ops-soft); color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .ops-fail:hover, .ops-trow:hover { border-color: var(--ops-link); }
-.ops-fail-bad, .ops-trow-bad { border-left-color: #ff6b6b; }
+.ops-fail-bad, .ops-trow-bad { border-left-color: var(--ops-bad); }
 .ops-fail-warn, .ops-trow-warn { border-left-color: var(--ops-warn); }
 .ops-fail-info, .ops-trow-info { border-left-color: var(--ops-link); }
 .ops-trow-bad { background: var(--ops-bad-soft); }
@@ -187,7 +190,7 @@
 .ops-todos { margin-top: 10px; }
 .ops-todo { display: grid; grid-template-columns: 56px minmax(0, 1fr) auto; gap: 12px; align-items: center; background: var(--ops-soft); border: 1px solid var(--ops-line-2); border-left: 4px solid var(--ops-muted); border-radius: 8px; padding: 10px 12px; }
 .ops-todo .ops-pill { justify-content: center; }
-.ops-todo-bad { border-left-color: #ff6b6b; }
+.ops-todo-bad { border-left-color: var(--ops-bad); }
 .ops-todo-warn { border-left-color: var(--ops-warn); }
 .ops-todo-info { border-left-color: var(--ops-link); }
 
@@ -198,7 +201,7 @@
 .ops-stepline-dot { width: 12px; height: 12px; border-radius: 50%; margin: 4px 0 0 6px; background: var(--ops-muted); position: relative; z-index: 1; }
 .ops-stepline-ok .ops-stepline-dot { background: var(--ops-rds); }
 .ops-stepline-warn .ops-stepline-dot { background: var(--ops-warn); }
-.ops-stepline-bad .ops-stepline-dot { background: #ff6b6b; }
+.ops-stepline-bad .ops-stepline-dot { background: var(--ops-bad); }
 .ops-stepline-bad b { color: var(--ops-bad); }
 .ops-stepline-none .ops-stepline-dot { background: var(--ops-line); }
 .ops-stepline-head { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-bottom: 4px; }
@@ -356,11 +359,97 @@
 .ops .ops-scard-pending { border-style: dashed; opacity: .8; }
 
 /* Gold 묶음 색 (12-09 lemin: 묶음이 구분되게). 묶음 제목 글자·왼쪽 선·표 묶음 줄에만 쓴다 */
-.ops .ops-grp-vector { --ops-grp: #39c5cf; }
-.ops .ops-grp-photo { --ops-grp: #bc8cff; }
-.ops .ops-grp-text { --ops-grp: #ffa657; }
+.ops .ops-grp-vector { --ops-grp: #0f7b83; }
+.ops .ops-grp-photo { --ops-grp: #7a4fd1; }
+.ops .ops-grp-text { --ops-grp: #b25a00; }
 .ops .ops-grp-etc { --ops-grp: var(--ops-muted); }
 .ops .ops-subgroup { border-left: 3px solid var(--ops-grp); padding-left: 8px; }
 .ops .ops-subgroup-head > span:first-child { color: var(--ops-grp); }
 .ops .ops-subgroup + .ops-subgroup { margin-top: 10px; }
 .ops tbody[class*='ops-grp-'] .ops-group-row th { color: var(--ops-grp); box-shadow: inset 3px 0 0 var(--ops-grp); }
+
+/* ───────── 2026-12-11 라이트 '모눈종이 레일'(시안 C) ───────── */
+/* 틀: 왼쪽 레일(232px) + 본문. 양옆 얇은 선 */
+.ops.ops-frame { max-width: 1344px; padding: 0; display: flex; flex-wrap: wrap; min-height: 100dvh; border-left: 1px solid var(--ops-line); border-right: 1px solid var(--ops-line); }
+.ops-rail { flex: 0 0 232px; display: flex; flex-direction: column; border-right: 1px solid var(--ops-line); background: var(--ops-card); }
+.ops-brand { padding: 24px 20px; font-family: var(--ops-mono); font-size: 13px; letter-spacing: .02em; color: var(--ops-ink-2); }
+.ops-nav { display: flex; flex-direction: column; }
+.ops-nav button { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 48px; padding: 0 20px; border: 0; border-top: 1px solid var(--ops-line); background: transparent; color: var(--ops-muted); font: inherit; font-size: 14px; text-align: left; cursor: pointer; }
+.ops-nav button:hover { color: var(--ops-ink); background: var(--ops-soft); }
+.ops-nav button.is-on { color: var(--ops-ink); font-weight: 500; }
+.ops-mark { width: 8px; height: 14px; flex: none; display: inline-block; background: transparent; }
+.ops-nav button.is-on .ops-mark { background: var(--ops-accent); }
+.ops-rail-foot { margin-top: auto; border-top: 1px solid var(--ops-line); padding: 20px; display: flex; flex-direction: column; gap: 10px; }
+.ops-label { font-family: var(--ops-mono); font-size: 12px; color: var(--ops-muted); }
+.ops-rail-foot .ops-datepick { justify-content: space-between; border-color: var(--ops-line-2); border-radius: 6px; }
+.ops-rail-foot .ops-btn { width: 100%; min-height: 36px; border-radius: 6px; }
+.ops-main { flex: 1 1 560px; min-width: 0; display: flex; flex-direction: column; }
+.ops-head { padding: 28px 32px 20px; border-bottom: 1px solid var(--ops-line); }
+.ops-eyebrow { display: flex; align-items: center; gap: 6px; font-family: var(--ops-mono); font-size: 14px; color: var(--ops-ink-2); letter-spacing: 0; }
+.ops-cursor { width: 9px; height: 14px; display: inline-block; background: var(--ops-accent); }
+.ops-head h1 { margin: 10px 0 0; font-size: 32px; font-weight: 500; line-height: 1.25; color: var(--ops-ink); }
+.ops-body { padding: 24px 32px 64px; min-width: 0; }
+.ops-gate { max-width: 560px; padding: 32px 16px; }
+.ops-gate .ops-brand { padding: 0 0 16px; }
+@media (max-width: 760px) {
+  .ops-rail { flex-basis: 100%; border-right: 0; border-bottom: 1px solid var(--ops-line); }
+  .ops-nav { flex-direction: row; overflow-x: auto; }
+  .ops-nav button { white-space: nowrap; border-top: 0; border-right: 1px solid var(--ops-line); }
+  .ops-head, .ops-body { padding-left: 16px; padding-right: 16px; }
+  .ops-head h1 { font-size: 24px; }
+}
+
+/* 기본 요소: 둥근 다크 카드 → 얇은 선의 납작한 칸 */
+.ops-card { border-radius: 0; border-color: var(--ops-line); }
+.ops-btn { border-color: var(--ops-line-2); background: #f0f0f0; font-weight: 500; }
+.ops-btn-primary { background: var(--ops-accent); border-color: var(--ops-accent); color: #fff; }
+.ops-btn-ghost { background: transparent; }
+.ops-h2 { font-family: var(--ops-mono); font-size: 12px; font-weight: 500; color: var(--ops-muted); text-transform: uppercase; letter-spacing: .04em; }
+.ops-pill, .ops-chip, .ops-tag { font-family: var(--ops-mono); font-weight: 500; }
+.ops-table-wrap { border-radius: 0; }
+.ops-table thead th { background: var(--ops-card); font-weight: 500; }
+.ops-model-table td:first-child { font-family: var(--ops-mono); }
+.ops-field input, .ops-field-inline select, .ops-field-inline input { background: var(--ops-card); border-color: var(--ops-line-2); border-radius: 6px; color: var(--ops-ink); }
+
+/* KPI: 칸을 세로선으로만 나눈 한 줄, 숫자는 모노 */
+.ops-kpis { gap: 0; border: 1px solid var(--ops-line); }
+.ops-kpi2 { border: 0; border-left: 1px solid var(--ops-line); border-radius: 0; padding: 20px 24px; background: transparent; }
+.ops-kpi2:first-child { border-left: 0; }
+.ops-kpi2.is-bad { border-color: var(--ops-line); }
+.ops-kpi2.is-bad > strong { color: var(--ops-bad); }
+.ops-kpi2-head { font-family: var(--ops-mono); font-size: 12px; }
+.ops-kpi2 > strong { font-family: var(--ops-mono); font-size: 34px; font-weight: 400; line-height: 1.2; color: var(--ops-accent); }
+
+/* 층 레일: 모눈종이 바탕, 층 이름 아래 2px 색 선, 흰 칸 */
+.ops-grid-paper { background-color: var(--ops-paper); background-image: linear-gradient(var(--ops-paper-line) 1px, transparent 1px), linear-gradient(90deg, var(--ops-paper-line) 1px, transparent 1px); background-size: 24px 24px; padding: 24px; }
+.ops-layers { gap: 16px; }
+.ops-layer { background: transparent; border: 0; border-radius: 0; padding: 0; gap: 10px; }
+.ops-layer-head { font-family: var(--ops-mono); font-weight: 500; letter-spacing: .04em; color: var(--ops-ink-2); padding-bottom: 6px; border-bottom: 2px solid var(--ops-muted); }
+.ops-layer.ops-layer-bronze .ops-layer-head { border-bottom-color: var(--ops-bronze); }
+.ops-layer.ops-layer-silver .ops-layer-head { border-bottom-color: var(--ops-silver); }
+.ops-layer.ops-layer-gold .ops-layer-head { border-bottom-color: var(--ops-gold); }
+.ops-layer.ops-layer-rds .ops-layer-head { border-bottom-color: var(--ops-rds); }
+.ops-scard { background: var(--ops-card); border: 1px solid var(--ops-line-2); border-radius: 0; padding: 12px 14px; gap: 4px; }
+.ops-scard-head { color: var(--ops-muted); }
+.ops-scard-num { font-family: var(--ops-mono); font-size: 24px; font-weight: 400; color: var(--ops-ink); }
+.ops-scard-end { font-family: var(--ops-mono); border-top: 0; padding-top: 0; }
+.ops-scard-failed { background: var(--ops-card); border-color: var(--ops-bad-line); }
+
+/* 목록: 왼쪽 굵은 선 대신 위아래 얇은 선 */
+.ops-fail, .ops-trow, .ops-todo { border-radius: 0; border: 0; border-top: 1px solid var(--ops-line); border-left: 0; background: transparent; padding: 14px 0; }
+.ops-fail:hover, .ops-trow:hover { background: var(--ops-soft); }
+.ops-fail-n { font-family: var(--ops-mono); font-size: 22px; font-weight: 400; color: var(--ops-bad); }
+.ops-trow-bad { background: var(--ops-bad-soft); }
+.ops-fail-list, .ops-trace-list, .ops-todos { gap: 0; }
+.ops-notice-total strong, .ops-notice-grid b { font-family: var(--ops-mono); font-weight: 400; }
+.ops-notice-grid > div { background: var(--ops-card); border-color: var(--ops-line); border-radius: 0; }
+.ops-pick button { border-radius: 0; }
+.ops-seg-group .ops-seg, .ops-seg { border-radius: 6px; background: var(--ops-card); }
+.ops-seg.is-on { background: var(--ops-accent); border-color: var(--ops-accent); }
+
+/* ERD */
+.ops-erd-scroll { border-radius: 0; background-color: var(--ops-paper); background-image: linear-gradient(var(--ops-paper-line) 1px, transparent 1px), linear-gradient(90deg, var(--ops-paper-line) 1px, transparent 1px); background-size: 24px 24px; }
+.ops-erd-table { border-radius: 0; border-color: var(--ops-line-2); }
+.ops-erd-table-head { background: var(--ops-card); border-bottom: 1px solid var(--ops-line); }
+.ops-erd-group { border-radius: 0; }
+.ops-key { border-radius: 6px; }

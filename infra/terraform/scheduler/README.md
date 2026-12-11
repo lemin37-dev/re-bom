@@ -1,17 +1,19 @@
-# infra/terraform/scheduler — dev 환경 자동 켜기·끄기
+# infra/terraform/scheduler — 전원 자동 켜기·끄기 (개발 k3s + 공용 RDS)
 
-k3s EC2(서버 + 추가 노드)와 RDS 를 정해진 시각에 켜고 끈다. CloudFront·S3·ECR 은 건드리지 않는다(켜 둔 채).
+k3s EC2(서버 + 추가 노드)와 RDS 를 정해진 시각에 켜고 끈다. CloudFront·S3·ECR·EKS 노드는 건드리지 않는다(켜 둔 채).
+RDS 는 운영(EKS 검색 API·운영 DAG, DB `rebom`)과 개발(k3s, DB `rebom_dev`)이 같이 쓴다.
+운영도 이 시간표를 따른다(2026-12-11 결정): 꺼진 동안 공개 웹은 DB 오류를 낸다.
 기본 구간 (Asia/Seoul), `windows` 변수로 바꾼다:
 
 | 구간 | 요일 | 켜기 (RDS / EC2) | 끄기 시도 | 확인 실패여도 끄는 시각 |
 |---|---|---|---|---|
-| `night` (03:00 수집 DAG `rescue_ingest`) | 매일 | 02:25 / 02:40 | 04:00, 04:30 … 07:30 | 06:00 |
+| `night` (03:00 운영 수집 DAG `rescue_ingest`, EKS) | 매일 | 02:25 / 켜지 않음(`ec2_start = false`) | 04:00, 04:30 … 07:30 | 06:00 |
 | `day` (근무 시간) | 월~금 | 08:45 / 09:00 | 19:00, 19:30 … 23:30 | 23:00 |
 
 | 리소스 | 내용 |
 |---|---|
 | `aws_scheduler_schedule.db_start["<구간>"]` | RDS `StartDBInstance` 를 바로 호출. EC2 보다 `db_start_lead_minutes`(15분) 먼저 |
-| `aws_scheduler_schedule.ec2_start["<구간>"]` | EC2 `StartInstances` 를 바로 호출 |
+| `aws_scheduler_schedule.ec2_start["<구간>"]` | EC2 `StartInstances` 를 바로 호출. `ec2_start = false` 인 구간(새벽)은 없다 |
 | `aws_scheduler_schedule.stop["<구간>"]` | 끄기 Lambda 호출. `stop` 부터 `stop_retry_minutes`(30분) 간격으로 `retry_until_hour` 시대 끝까지 |
 | `aws_lambda_function.stop` | `lambda/stop_dev.py`. 아래 순서로 판단하고 끈다 |
 | `aws_iam_role.scheduler`, `aws_iam_role.stop_lambda` | 대상 인스턴스·RDS 하나로 좁힌 권한 |
@@ -21,11 +23,16 @@ k3s EC2(서버 + 추가 노드)와 RDS 를 정해진 시각에 켜고 끈다. Cl
 
 ## 끄기 Lambda 판단 순서
 
+0. **운영(EKS) Airflow 먼저:** EKS API 로 `airflow` 네임스페이스의 스케줄러 파드(`component=scheduler`)에 exec 해서 같은 방법으로 센다.
+   k3s 서버가 꺼져 있어도 본다. 운영 DAG(03:00 수집 연쇄)는 여기서 돈다.
+   - Lambda 역할은 EKS access entry 로 그룹 `rebom:power-guard` 에 들어간다(`iam.tf`, 클러스터 정책 없음).
+   - 클러스터 안 권한은 `infra/k8s/power-guard` Role 뿐이다(airflow 네임스페이스 파드 조회·exec). Argo CD `airflow`(EKS)가 관리한다.
+   - 권한이 없거나 스케줄러가 재시작 중이면 확인 실패로 보고 2번을 따른다. `eks_cluster_name = ""` 이면 건너뛴다.
 1. 서버가 켜져 있으면 SSM Run Command 로 서버에서 스케줄러(Deployment 또는 StatefulSet `airflow-scheduler`)에
    `kubectl exec` 로 들어가 메타 DB 의 `running`·`queued` DAG run 수를 센다. 1개 이상이면 **끄지 않고** 다음 회차(30분 뒤)에 다시 본다.
    그래서 03:00 수집이 04:00 넘어 길어져도 끝난 뒤 회차에 꺼진다.
    Deployment 와 StatefulSet 둘 다 없을 때만 Airflow 가 없다고 보고 바로 끈다. 조회가 실패하면 없다고 보지 않고 3번으로 간다.
-2. 확인 자체가 실패하면(SSM 오프라인, k8s API 응답 없음, 스케줄러 파드 이상) 구간의 `force_after` 전에는 끄지 않고, 그 뒤 회차에는 끈다.
+2. 어느 쪽이든 확인 자체가 실패하면(EKS 권한·API 오류, SSM 오프라인, k8s API 응답 없음, 스케줄러 파드 이상) 구간의 `force_after` 전에는 끄지 않고, 그 뒤 회차에는 끈다.
    DAG 이 돌고 있다고 확인되면 마지막 회차(07:30 / 23:30)까지 끄지 않는다 → 켜진 채로 다음 구간의 끄기에서 다시 시도한다.
 3. 켜져 있는 EC2 를 모두 끄고, RDS 가 `available` 이면 끈다. 이미 꺼져 있으면 아무것도 안 한다.
 

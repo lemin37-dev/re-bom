@@ -55,7 +55,7 @@ src/
 │  ├─ adoption-guide/    # AdoptionGuide
 │  ├─ shelter-directory/ # ShelterDirectory
 │  ├─ about/             # AboutPage
-│  ├─ ops/               # OpsScreen: 로그인, 탭1 수집·처리 현황(날짜 기준), 탭2 자연어·챗봇 추적, 탭3 흐름 ERD·스키마 비교 (ops.css 는 .ops 범위만, 다크)
+│  ├─ ops/               # OpsScreen: 로그인, 탭1 수집·처리 현황(날짜 기준), 탭2 자연어·챗봇 추적, 탭3 흐름 ERD·스키마 비교 (ops.css 는 .ops 범위만, 라이트 '모눈종이 레일': 왼쪽 레일에 탭·날짜·나가기)
 │  └─ common/            # Checklist, SupportCards (여러 화면에서 사용)
 ├─ components/           # 공통 UI
 │  ├─ layout/            # ExperienceShell(웹/앱 틀 조립), SiteFooter
@@ -114,7 +114,7 @@ src/
 
 - 목록 불러오기: 첫 화면 `FIRST_PAGE_SIZE`(20건, 문장 검색의 기본 노출 최소 20건과 맞춤), 그 뒤 '더 만나기'는 `offset` 으로 `PAGE_SIZE`(20건, 첫 화면과 같은 수)씩 불러옵니다(12-08, 8 → 20).
 
-- 운영 모니터링(`/ops`): 서버 데이터는 `src/lib/ops-api.ts`(쿠키를 보내려고 `credentials: 'include'`)로만 부르고 응답 모양은 `src/types/ops.ts`. API 가 db 모드이고 `REBOM_OPS_PASSWORD_HASH`·`REBOM_OPS_SESSION_SECRET` 가 있어야 열린다(없으면 화면이 안내 문구를 보임). 로컬 http 에서는 루트 `.env` 에 `REBOM_OPS_COOKIE_SECURE=false`. `ExperienceShell` 은 `/ops` 에서 서비스 헤더·탭·푸터를 그리지 않는다.
+- 운영 모니터링(`/ops`): 서버 데이터는 `src/lib/ops-api.ts`(쿠키를 보내려고 `credentials: 'include'`)로만 부르고 응답 모양은 `src/types/ops.ts`. API 가 db 모드이고 `REBOM_OPS_PASSWORD_HASH`·`REBOM_OPS_SESSION_SECRET` 가 있어야 열린다(없으면 화면이 안내 문구를 보임). 로컬 http 에서는 루트 `.env` 에 `REBOM_OPS_COOKIE_SECURE=false`. `ExperienceShell` 은 `/ops` 에서 서비스 헤더·탭·푸터를 그리지 않는다. 어느 환경의 기록을 볼지는 화면이 고르지 않는다: API 배포의 `REBOM_OPS_ENV`(k3s 개발 `test`, EKS 운영 `prod`)만 쓴다.
 
 ## 휴대폰에서 테스트 (같은 Wi-Fi)
 

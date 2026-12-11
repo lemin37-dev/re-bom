@@ -1,0 +1,64 @@
+# 개발 서비스 DB 를 같은 RDS 안에 만드는 일회성 Job (T3a ④). 운영 rebom 과 데이터베이스·사용자를 모두 나눈다.
+#   rebom_dev DB + rebom_dev 사용자 + vector 확장. 다시 돌려도 안전하다(이미 있으면 건너뜀).
+#   사용자를 따로 두는 이유: 같은 사용자면 개발 파드가 DB 이름만 바꿔 운영 DB 에 붙을 수 있다.
+# k3s(개발)에서 돈다. Argo CD 가 관리하지 않는다. 사람이 k3s context 에서:
+#   kubectl apply -f infra/k8s/db-init/rebom-dev-job.yaml
+#   순서·Secret 은 infra/terraform/database/README.md "개발 DB rebom_dev". 값은 Secret db-init 에서만 받고, 로그에 비밀번호를 남기지 않는다.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: db-init-rebom-dev
+  namespace: airflow
+spec:
+  backoffLimit: 0
+  ttlSecondsAfterFinished: 3600
+  template:
+    spec:
+      restartPolicy: Never
+      nodeSelector:
+        rebom/pool: main
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 70 # postgres:alpine 이미지의 postgres 사용자
+      containers:
+        - name: psql
+          image: public.ecr.aws/docker/library/postgres:18-alpine # psql 클라이언트만 쓴다
+          envFrom:
+            - secretRef:
+                name: db-init # PGHOST, PGUSER, PGPASSWORD(관리자), REBOM_DEV_DB_PASSWORD
+          env:
+            - name: PGDATABASE
+              value: postgres
+            - name: PGSSLMODE
+              value: require
+          resources:
+            requests: { cpu: 10m, memory: 32Mi }
+            limits: { memory: 128Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          command: ["sh", "-c"]
+          args:
+            - |
+              set -eu
+              psql -v ON_ERROR_STOP=1 -q -v dev_pw="$REBOM_DEV_DB_PASSWORD" -v admin="$PGUSER" <<'SQL'
+              SELECT format('CREATE ROLE rebom_dev LOGIN PASSWORD %L', :'dev_pw')
+                WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'rebom_dev') \gexec
+              -- PostgreSQL 16 이상: 다른 사용자 소유로 DB 를 만들려면 관리자가 그 역할의 구성원이어야 한다
+              GRANT rebom_dev TO :"admin";
+              SELECT 'CREATE DATABASE rebom_dev OWNER rebom_dev'
+                WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = 'rebom_dev') \gexec
+              -- 다른 사용자(운영 rebom 포함)는 이 DB 에 붙지 못하게. 운영 DB rebom 은 처음부터 PUBLIC 접속을 막아 두었다(job.yaml)
+              REVOKE CONNECT ON DATABASE rebom_dev FROM PUBLIC;
+              \c rebom_dev
+              -- 001_init.sql 과 같은 확장. 관리자로 먼저 만들어 둔다
+              CREATE EXTENSION IF NOT EXISTS vector;
+              SQL
+              # 운영 DB 에 못 붙는지 확인 (붙으면 실패로 끝낸다)
+              if PGPASSWORD="$REBOM_DEV_DB_PASSWORD" psql -U rebom_dev -d rebom -c 'select 1' >/dev/null 2>&1; then
+                echo "FAIL: rebom_dev 가 운영 DB rebom 에 붙을 수 있다"; exit 1
+              fi
+              PGPASSWORD="$REBOM_DEV_DB_PASSWORD" psql -U rebom_dev -d rebom_dev -tAc "select 'login ok, vector ' || extversion from pg_extension where extname = 'vector'"
+              echo "done: rebom_dev (database, user, vector)"

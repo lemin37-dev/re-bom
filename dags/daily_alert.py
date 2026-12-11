@@ -6,7 +6,7 @@
 - 평일 09:20 (운영만. 개발은 시간표 없음, dags/pipeline_stage.py). 처음엔 dev 서버가 평일 09:00 에 켜져서 정한 시각이다.
   수집은 주말에도 새벽 구간에 돈다. 그래서 월요일 요약은 토·일 실행의 '확인할 것'을 날짜를 붙여 같이 보인다.
 - 읽는 곳: S3 수집·발행 기록과 Gold 표(ops_summary 숫자 함수, targets.json, 벡터 비교). 읽기만 한다.
-  task 실패·재시도는 Airflow API(Viewer 계정 rebom-alert, Secrets Manager rebom/alert/prod/airflow_api)로 읽는다(12/3).
+  task 실패·재시도는 Airflow API(Viewer 계정 rebom-alert, Secrets Manager rebom/prod/alert/airflow_api)로 읽는다(12/3).
   지난 요약 이후(월요일은 금요일부터) 시작한 task 를 본다. 안 돈 날은 S3 수집 기록으로 본다('오늘 수집 실행 없음').
 - 파드는 rebom-ingest(임베딩 이미지). 키·웹훅은 노드 역할로 Secrets Manager 에서 읽는다(전용 네임스페이스 없음, 12/2).
 - 이 DAG 자체가 실패하면 9시 알림이 안 오므로, 이 DAG 에만 실패 즉시 알림(on_failure_callback)을 남긴다.
@@ -70,7 +70,7 @@ with DAG(
         image_pull_policy="Always",
         cmds=["python", "-m", "rebom.common.daily_summary"],
         arguments=["--env", SILVER_ENV, "--gold-env", GOLD_ENV, "--airflow-run-id", "{{ run_id }}"],
-        env_vars={"REBOM_DB_SECRET_ID": DB_SECRET_ID,
+        env_vars={"REBOM_DB_SECRET_ID": DB_SECRET_ID, "REBOM_STAGE": stage.STAGE,
             "REBOM_SILVER_PROD_ENABLED": SILVER_PROD_ENABLED,
             "REBOM_S3_BUCKET": DATA_BUCKET,
             "AWS_DEFAULT_REGION": "ap-northeast-2",

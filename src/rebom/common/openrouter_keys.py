@@ -3,7 +3,7 @@
 태깅·임베딩·검색이 키를 나눠 쓰고 키마다 한도가 있다(12/2: tag-img 혼자 한도의 8%). 한도에 가까워지면 그 기능이 멈추므로
 출근 요약에 키별 사용액/한도를 한 줄로 보이고, 90% 이상이면 확인할 것에 올린다.
 
-- 관리 키: Secrets Manager `rebom/alert/prod/openrouter_mgmt_key` (값 = 키 문자열 그대로). 파드 노드 역할로 읽는다.
+- 관리 키: Secrets Manager `rebom/<stage>/alert/openrouter_mgmt_key` (운영 `rebom/prod/alert/openrouter_mgmt_key`) (값 = 키 문자열 그대로). 파드 노드 역할로 읽는다.
 - `GET /api/v1/keys` (관리 키 전용) → 키 목록. 운영(-prod) 키만, name·limit·limit_remaining·usage·disabled 만 쓴다.
 - 키 값과 API 가 주는 label(키 앞부분)은 어디에도 남기지 않는다. 이름에서 앞 "rebom-" 과 뒤 "-prod" 를 떼어 보인다.
 """
@@ -11,13 +11,15 @@ from __future__ import annotations
 
 from typing import Any, Callable
 
-SECRET_ID = "rebom/alert/prod/openrouter_mgmt_key"
+from rebom.common.secret_names import secret_id
+
+SECRET_NAME = "alert/openrouter_mgmt_key"
 API = "https://openrouter.ai/api/v1/keys"
 WARN_RATIO = 0.9
 
 
 def mgmt_key(secretsmanager) -> str:
-    return str(secretsmanager.get_secret_value(SecretId=SECRET_ID)["SecretString"]).strip()
+    return str(secretsmanager.get_secret_value(SecretId=secret_id(SECRET_NAME, "REBOM_OPENROUTER_MGMT_SECRET_ID"))["SecretString"]).strip()
 
 
 def summarize(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:

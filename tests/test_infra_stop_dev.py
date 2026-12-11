@@ -51,13 +51,14 @@ def mod(monkeypatch):
     return m
 
 
-def _setup(monkeypatch, mod, *, now, states=None, db="available", check=("idle", "0")):
+def _setup(monkeypatch, mod, *, now, states=None, db="available", check=("idle", "0"), eks=("idle", "0")):
     ec2 = FakeEc2(states or {"i-server": "running", "i-agent": "running"})
     rds = FakeRds(db)
     monkeypatch.setattr(mod, "ec2", ec2)
     monkeypatch.setattr(mod, "rds", rds)
     monkeypatch.setattr(mod, "_now", lambda: now)
     monkeypatch.setattr(mod, "_check_dags", lambda: check)
+    monkeypatch.setattr(mod, "_check_eks", lambda: eks)
     return ec2, rds
 
 
@@ -74,8 +75,66 @@ def test_running_dag_skips(monkeypatch, mod):
         monkeypatch, mod, now=dt.datetime(2026, 11, 13, 19, 0, tzinfo=KST), check=("busy", "running/queued dag runs = 1")
     )
     r = mod.handler({}, None)
-    assert r["decision"] == "skip: DAG running"
+    assert r["decision"] == "skip: DAG running (k3s)"
     assert ec2.stopped == [] and not rds.stopped
+
+
+def test_running_prod_dag_skips_even_when_dev_server_is_off(monkeypatch, mod):
+    # 운영 DAG 는 EKS 에서 돈다. k3s 서버가 꺼져 있어도 RDS 를 끄지 않는다
+    ec2, rds = _setup(
+        monkeypatch,
+        mod,
+        now=dt.datetime(2026, 12, 12, 4, 0, tzinfo=KST),
+        states={"i-server": "stopped", "i-agent": "stopped"},
+        eks=("busy", "eks running/queued dag runs = 2"),
+    )
+    r = mod.handler({"window": "night", "force_after": "06:00"}, None)
+    assert r["decision"] == "skip: DAG running (eks)"
+    assert not rds.stopped
+
+
+def test_prod_check_error_skips_before_force_time(monkeypatch, mod):
+    ec2, rds = _setup(
+        monkeypatch, mod, now=dt.datetime(2026, 12, 12, 4, 30, tzinfo=KST), eks=("unknown", "eks check failed")
+    )
+    assert mod.handler({"force_after": "06:00"}, None)["decision"].startswith("skip: could not check DAGs (eks")
+    assert ec2.stopped == [] and not rds.stopped
+    monkeypatch.setattr(mod, "_now", lambda: dt.datetime(2026, 12, 12, 6, 0, tzinfo=KST))
+    assert mod.handler({"force_after": "06:00"}, None)["decision"] == "stopped"
+
+
+@pytest.mark.parametrize(
+    "out, verdict",
+    [
+        ("RUNNING_DAG_RUNS=0", "idle"),
+        ("[info] setup plugin\nRUNNING_DAG_RUNS=1\n", "busy"),
+        ("RUNNING_DAG_RUNS=0\n2026-12-11 [info] shutdown", "idle"),
+        ("Traceback ...", "unknown"),
+        ("", "unknown"),
+    ],
+)
+def test_count_verdict_finds_line_among_logs(mod, out, verdict):
+    assert mod._count_verdict(out)[0] == verdict
+
+
+def test_eks_check_disabled_without_cluster(mod):
+    assert mod._check_eks() == ("idle", "EKS check disabled")
+
+
+def test_eks_check_error_is_unknown(monkeypatch, mod):
+    class Boom:
+        def describe_cluster(self, name):
+            raise RuntimeError("AccessDenied")
+
+    monkeypatch.setattr(mod, "EKS_CLUSTER", "rebom-eks")
+    monkeypatch.setattr(mod, "eks", Boom())
+    v, d = mod._check_eks()
+    assert v == "unknown" and "AccessDenied" in d
+
+
+def test_check_script_and_eks_run_same_count(mod):
+    assert mod.COUNT_PY in mod.CHECK_SCRIPT
+    assert 'print(f"RUNNING_DAG_RUNS={n}")' in mod.COUNT_PY
 
 
 def test_check_error_skips_before_force_time(monkeypatch, mod):

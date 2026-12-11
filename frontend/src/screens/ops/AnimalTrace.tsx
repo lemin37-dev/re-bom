@@ -2,7 +2,7 @@
 
 import { type FormEvent, useState } from 'react'
 import { opsApi } from '@/lib/ops-api'
-import type { OpsEnv, OpsFailure } from '@/types/ops'
+import type { OpsFailure } from '@/types/ops'
 import { Evidence } from './FailureDrill'
 import { fmtTime, stageLabel, stageLayer } from './format'
 import { useOpsData } from './useOps'
@@ -28,8 +28,7 @@ const LAYERS = [
  * 공고 하나 추적: 단계별 실패 기록 + RDS 서비스 표 상태. 보호자 정보는 API 가 애초에 주지 않는다.
  * 실패 목록에서 '공고 추적'을 누르면 부모가 key 를 그 번호로 바꿔 새로 시작한다.
  */
-export function AnimalTrace({ env, initial, onUnauthorized, reasonNotes }: {
-  env: OpsEnv
+export function AnimalTrace({ initial, onUnauthorized, reasonNotes }: {
   initial: string | null
   onUnauthorized: () => void
   reasonNotes: Record<string, { label: string; action: string | null }>
@@ -38,7 +37,7 @@ export function AnimalTrace({ env, initial, onUnauthorized, reasonNotes }: {
   const [no, setNo] = useState<string | null>(initial)
   const [open, setOpen] = useState<OpsFailure | null>(null)
 
-  const res = useOpsData(no ? s => opsApi.animal(env, no, s) : null, [no, env], onUnauthorized)
+  const res = useOpsData(no ? s => opsApi.animal(no, s) : null, [no], onUnauthorized)
   const valid = /^\d{6,20}$/.test(input.trim())
   const submit = (e: FormEvent) => {
     e.preventDefault()

@@ -39,11 +39,11 @@ data "aws_iam_policy_document" "node" {
     resources = ["arn:aws:s3:::${var.data_bucket}/*"]
   }
 
-  # API 키 등 비밀값. rebom/ 으로 시작하는 이름만 읽는다.
+  # API 키 등 비밀값. 개발(rebom/dev/)과 공용 키만 읽는다(var.secret_prefixes). 운영 것은 EKS 파드 역할만.
   statement {
     sid       = "ReadAppSecrets"
     actions   = ["secretsmanager:GetSecretValue", "secretsmanager:DescribeSecret"]
-    resources = ["arn:aws:secretsmanager:${var.region}:${var.account_id}:secret:${var.secret_prefix}*"]
+    resources = [for p in var.secret_prefixes : "arn:aws:secretsmanager:${var.region}:${var.account_id}:secret:${p}*"]
   }
 
   # 우리 ECR 저장소(rebom/...)에서 이미지 받기. 토큰 발급은 리소스를 좁힐 수 없다.

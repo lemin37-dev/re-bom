@@ -2,7 +2,7 @@
 
 import { useState } from 'react'
 import { opsApi } from '@/lib/ops-api'
-import type { OpsEnv, OpsFailure, OpsReasonCount } from '@/types/ops'
+import type { OpsFailure, OpsReasonCount } from '@/types/ops'
 import { fmtNum, fmtTime, stageLabel } from './format'
 import { useOpsData } from './useOps'
 
@@ -10,7 +10,6 @@ export type DrillGroup = 'collect' | 'clean' | 'model' | 'sync'
 const PAGE = 50
 
 type Props = {
-  env: OpsEnv
   runId: string | null
   group: DrillGroup
   title: string
@@ -36,9 +35,9 @@ export function FailureDrill(p: Props) {
 
   const list = useOpsData(
     picked && p.runId
-      ? s => opsApi.failures({ env: p.env, runId: p.runId as string, stage: picked.stage, reasonCode: picked.reasonCode, blocking: p.blockingOnly, limit: PAGE, offset }, s)
+      ? s => opsApi.failures({ runId: p.runId as string, stage: picked.stage, reasonCode: picked.reasonCode, blocking: p.blockingOnly, limit: PAGE, offset }, s)
       : null,
-    [picked?.stage, picked?.reasonCode, offset, p.env, p.runId, p.blockingOnly],
+    [picked?.stage, picked?.reasonCode, offset, p.runId, p.blockingOnly],
     p.onUnauthorized,
   )
   const visible = p.blockingOnly ? p.reasons.filter(r => r.blocking > 0) : p.reasons

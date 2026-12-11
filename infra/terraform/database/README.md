@@ -104,6 +104,60 @@ sudo k3s kubectl -n airflow create secret generic airflow-metadata-connection --
 unset CONN
 ```
 
+## 개발 DB `rebom_dev` (T3a ④, 한 번)
+
+같은 인스턴스에 개발 서비스 DB 와 사용자 `rebom_dev` 를 만들고, 시크릿 `rebom/dev/rebom-db` 를 운영 DB(`rebom`)에서 개발 DB 로 바꾼다.
+운영(EKS 검색 API, 운영 DAG)은 `rebom/prod/rebom-db` 를 명시하므로 영향이 없다.
+
+**먼저 확인할 것**
+- 공개 웹이 EKS 로 넘어갔다(T4, `infra/terraform/edge` 의 `web_origin = "eks"`)
+  - 그 전에 바꾸면 공개 웹(k3s API)이 빈 개발 DB 를 본다
+- k3s 운영 DAG 7개가 멈춰 있다(2026-12-11 EKS 로 넘어감)
+
+PowerShell 창, 레포 루트에서. k3s 6443 터널이 켜져 있어야 한다. 비밀번호는 화면에 내지 않는다.
+
+```powershell
+$k3s = @("--kubeconfig", "$HOME\.kube\rebom-dev.yaml")
+$openssl = "C:\Program Files\Git\usr\bin\openssl.exe"
+
+# 1) DB·사용자·vector 확장 (k3s 에서 Job)
+$ep  = terraform -chdir=infra/terraform/database output -raw endpoint
+$arn = terraform -chdir=infra/terraform/database output -raw master_user_secret_arn
+$m   = aws secretsmanager get-secret-value --secret-id $arn --profile rebom --query SecretString --output text | ConvertFrom-Json
+$rd  = & $openssl rand -hex 24
+if ($rd.Length -ne 48) { throw "비밀번호 생성 실패" }
+kubectl @k3s -n airflow create secret generic db-init `
+  --from-literal=PGHOST=$ep --from-literal=PGUSER=$($m.username) --from-literal=PGPASSWORD=$($m.password) --from-literal=REBOM_DEV_DB_PASSWORD=$rd
+kubectl @k3s apply -f infra/k8s/db-init/rebom-dev-job.yaml
+kubectl @k3s -n airflow wait --for=condition=complete job/db-init-rebom-dev --timeout=180s
+kubectl @k3s -n airflow logs job/db-init-rebom-dev     # "login ok, vector ..." 와 "done: rebom_dev ..." 이면 성공
+kubectl @k3s -n airflow delete job db-init-rebom-dev
+kubectl @k3s -n airflow delete secret db-init
+
+# 2) 시크릿 rebom/dev/rebom-db 를 개발 DB 로 바꾼다 (이전 값은 AWSPREVIOUS 로 남는다)
+$tmp = New-TemporaryFile
+[IO.File]::WriteAllText($tmp, (@{ username = "rebom_dev"; password = $rd; host = $ep; port = 5432; dbname = "rebom_dev" } | ConvertTo-Json -Compress))
+aws secretsmanager put-secret-value --secret-id rebom/dev/rebom-db --secret-string "file://$tmp" --profile rebom --region ap-northeast-2 --query VersionId --output text
+Remove-Item $tmp; Remove-Variable m, rd, tmp
+```
+
+3) 마이그레이션. RDS 터널(127.0.0.1:15432)을 켠 뒤, 같은 창에서:
+
+```powershell
+$env:AWS_PROFILE = "rebom"; $env:REBOM_DB_HOST = "127.0.0.1"; $env:REBOM_DB_PORT = "15432"
+$env:REBOM_DB_SECRET_ID = "rebom/dev/rebom-db"        # 개발 DB. 운영에 적용할 때는 rebom/prod/rebom-db
+python -m rebom.common.migrate status                 # 0 applied, 남은 파일 001~ 전부
+python -m rebom.common.migrate apply --dry-run
+python -m rebom.common.migrate apply --by <이름>
+```
+
+4) k3s 를 개발로 바꾸는 PR(`values-k3s.yaml` 의 `REBOM_STAGE=dev`)을 머지한다. 그다음 k3s 검색 API 가 새 시크릿을 읽게 재시작한다:
+   `kubectl @k3s -n rebom-web rollout restart deploy/api`
+
+- 개발 DB 는 비어 있다. 데이터는 '개발 데이터 복사'(T3a ⑤)로 운영에서 가져온다.
+- 되돌리기(시크릿을 운영 DB 로): `aws secretsmanager list-secret-version-ids --secret-id rebom/dev/rebom-db --profile rebom` 로 AWSPREVIOUS 버전 ID 를 찾는다. 그다음 `aws secretsmanager update-secret-version-stage --secret-id rebom/dev/rebom-db --version-stage AWSCURRENT --move-to-version-id <이전> --remove-from-version-id <지금> --profile rebom` 로 되돌린다.
+- 개발 DB 사용자는 운영 DB 에 붙지 못한다(`REVOKE CONNECT ... FROM PUBLIC`, Job 이 확인하고 붙으면 실패로 끝남).
+
 ## 다음 단계
 
 - pgvector: `rebom` DB 에서 `CREATE EXTENSION vector;` 는 `db/migrations/` 의 첫 마이그레이션(예: `001_init.sql`)에서 한다 (`rebom` 사용자가 DB 소유자라 만들 수 있다).
