@@ -5,13 +5,14 @@ import ast
 from pathlib import Path
 
 import pytest
+from dag_stage import stage_parse
 
 DAG_FILE = Path(__file__).resolve().parents[1] / "dags" / "chat_retention.py"
 SRC = DAG_FILE.read_text(encoding="utf-8")
 
 
 def _dag_kwargs() -> dict:
-    for node in ast.walk(ast.parse(SRC)):
+    for node in ast.walk(stage_parse(SRC)):
         if isinstance(node, ast.Call) and getattr(node.func, "id", None) == "DAG":
             return {k.arg: k.value for k in node.keywords}
     raise AssertionError("DAG(...) 를 찾지 못했습니다")
@@ -27,7 +28,7 @@ def test_runs_daily_in_night_window_kst():
 
 def test_pod_runs_retention_with_api_image():
     assert 'namespace="rebom-ingest"' in SRC
-    assert "/rebom/api:develop" in SRC  # 접속 코드가 serve 의존성(pydantic-settings)을 씀
+    assert 'stage.image("api")' in SRC  # 접속 코드가 serve 의존성(pydantic-settings)을 씀
     assert 'cmds=["python", "-m", "rebom.serving.chat.retention"]' in SRC
     assert '"--dry-run"' not in SRC.split("with DAG(")[1]
 
@@ -50,7 +51,7 @@ def test_retention_cli_dry_run_parses():
 
 
 def test_dag_only_calls_no_rebom_logic():
-    for node in ast.walk(ast.parse(SRC)):
+    for node in ast.walk(stage_parse(SRC)):
         if isinstance(node, (ast.Import, ast.ImportFrom)):
             names = [node.module or ""] if isinstance(node, ast.ImportFrom) else [a.name for a in node.names]
             assert not any(n.startswith("rebom") for n in names)

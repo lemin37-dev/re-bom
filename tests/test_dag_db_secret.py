@@ -9,6 +9,7 @@ import ast
 from pathlib import Path
 
 import pytest
+from dag_stage import stage_parse
 
 DAGS = Path(__file__).resolve().parents[1] / "dags"
 PROD_DAGS = [
@@ -24,7 +25,7 @@ KEY = "REBOM_DB_SECRET_ID"
 
 
 def _tree(name: str) -> ast.Module:
-    return ast.parse((DAGS / name).read_text(encoding="utf-8-sig"))
+    return stage_parse((DAGS / name).read_text(encoding="utf-8-sig"))
 
 
 def _module_dicts(tree: ast.Module) -> dict[str, ast.Dict]:

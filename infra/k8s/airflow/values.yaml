@@ -130,6 +130,15 @@ config:
 
 # aws_default 연결: 키 없이 기본 자격 증명(노드 역할, IMDSv2 hop 2)을 쓴다
 env:
+  # 실행 환경 (dags/pipeline_stage.py). 셋 다 없으면 작업 흐름이 import 오류로 등록되지 않는다.
+  # k3s 는 EKS 로 운영이 넘어갈 때까지 운영(prod)을 맡는다. 넘어간 뒤 REBOM_STAGE 를 dev 로 바꾼다
+  # (docs/eks_migration_task_20261210.md T3a ④). EKS overlay 는 이 목록 전체를 다시 적어야 한다(Helm 은 목록을 합치지 않고 바꿈)
+  - name: REBOM_STAGE
+    value: prod
+  - name: REBOM_IMAGE_TAG
+    value: develop
+  - name: REBOM_NODE_SELECTOR
+    value: rebom/pool=main
   - name: AIRFLOW_CONN_AWS_DEFAULT
     value: "aws://?region_name=ap-northeast-2"
   # kubernetes_default 연결: KubernetesPodOperator 의 XCom 사이드카 이미지를 Docker Hub 대신 ECR Public 으로, 다이제스트까지 고정한다.

@@ -136,6 +136,7 @@ kubectl -n airflow exec -it deploy/airflow-api-server -- airflow users create --
 ## DAG 반영 방식
 
 - `dags/` 를 고쳐 develop 에 머지하면 git-sync 가 60초마다 받아 간다. 이미지 재빌드는 필요 없다.
+- 실행 환경은 values 의 `env` 세 개(`REBOM_STAGE`·`REBOM_IMAGE_TAG`·`REBOM_NODE_SELECTOR`)가 정한다(`dags/pipeline_stage.py`). 하나라도 없으면 작업 흐름이 import 오류로 등록되지 않는다. k3s 는 EKS 로 운영이 넘어갈 때까지 `prod`·`develop`·`rebom/pool=main`.
 - 수집 코드(`src/rebom/ingestion`)를 고치면 develop 머지 때 빌드 워크플로가 `rebom/ingest:develop` 을 새로 올리고, 다음 실행부터 새 이미지를 받는다(`image_pull_policy=Always`).
 - `values.yaml`·`infra/k8s/ingest` 를 고치면 Argo CD 가 develop 을 보고 반영한다. 손으로 helm upgrade 하지 않는다.
 

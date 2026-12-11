@@ -5,13 +5,14 @@ import ast
 from pathlib import Path
 
 import pytest
+from dag_stage import stage_parse
 
 DAGS = Path(__file__).resolve().parents[1] / "dags"
 DAG_FILE = DAGS / "after_tagging.py"
 
 
 def _tree(path: Path = DAG_FILE) -> ast.Module:
-    return ast.parse(path.read_text(encoding="utf-8"))
+    return stage_parse(path.read_text(encoding="utf-8"))
 
 
 def _dag_kwargs() -> dict[str, ast.expr]:
