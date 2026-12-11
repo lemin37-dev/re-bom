@@ -6,19 +6,20 @@ from airflow.providers.standard.operators.python import ShortCircuitOperator
 from airflow.sdk import DAG, Variable
 from kubernetes.client import models as k8s
 
+import pipeline_stage as stage  # 실행 환경(개발·운영)마다 다른 값 (dags/pipeline_stage.py)
 
-REGISTRY = "559987919299.dkr.ecr.ap-northeast-2.amazonaws.com"
+
 BUCKET = "rebom-data-559987919299"
-ENVIRONMENT = "prod"
-# 운영 DB 시크릿을 명시한다. 코드 기본값 rebom/dev/rebom-db 는 개발 DB(rebom_dev)로 바뀐다
-# (docs/eks_migration_task_20261210.md T3a). 모든 파드에 넣어 DB 를 쓰는 task 를 빠뜨리지 않는다
-DB_SECRET_ID = "rebom/prod/rebom-db"
+ENVIRONMENT = stage.SILVER_ENV  # Silver·Gold·RDS 환경 (prod | test)
+# DB 시크릿을 명시한다(운영 rebom/prod/rebom-db, 개발 rebom/dev/rebom-db. dags/pipeline_stage.py).
+# 모든 파드에 넣어 DB 를 쓰는 task 를 빠뜨리지 않는다(tests/test_dag_db_secret.py)
+DB_SECRET_ID = stage.DB_SECRET_ID
 
 ENV = {
     "REBOM_DB_SECRET_ID": DB_SECRET_ID,
     "REBOM_S3_BUCKET": BUCKET,
     "REBOM_S3_PREFIX": "",
-    "REBOM_SILVER_PROD_ENABLED": "1",
+    "REBOM_SILVER_PROD_ENABLED": "1" if ENVIRONMENT == "prod" else "0",
     "AWS_DEFAULT_REGION": "ap-northeast-2",
 }
 
@@ -63,12 +64,12 @@ def shelter_pod(
         name=task_id.replace("_", "-"),
         namespace=namespace,
         service_account_name=namespace,
-        image=f"{REGISTRY}/rebom/{image}:develop",
+        image=stage.image(image),
         image_pull_policy="Always",
         cmds=cmds,
         arguments=arguments,
         env_vars=ENV if env_vars is None else env_vars,
-        node_selector={"rebom/pool": "main"},
+        node_selector=stage.NODE_SELECTOR,
         container_resources=k8s.V1ResourceRequirements(
             requests={"cpu": "100m", "memory": "256Mi"},
             limits={"memory": "1Gi"},
@@ -183,7 +184,7 @@ with DAG(
         ],
         env_vars={
             **ENV,
-            "REBOM_SHELTER_RDS_PROD_ENABLED": "1",
+            "REBOM_SHELTER_RDS_PROD_ENABLED": "1" if ENVIRONMENT == "prod" else "0",
         },
     )
 

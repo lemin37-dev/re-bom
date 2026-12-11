@@ -5,12 +5,13 @@ import ast
 from pathlib import Path
 
 import pytest
+from dag_stage import stage_parse
 
 DAG_FILE = Path(__file__).resolve().parents[1] / "dags" / "rescue_ingest.py"
 
 
 def _tree() -> ast.Module:
-    return ast.parse(DAG_FILE.read_text(encoding="utf-8"))
+    return stage_parse(DAG_FILE.read_text(encoding="utf-8"))
 
 
 def _dag_kwargs() -> dict[str, ast.expr]:

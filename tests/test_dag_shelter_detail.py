@@ -2,6 +2,7 @@
 from pathlib import Path
 
 import pytest
+from dag_stage import stage_parse
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -13,7 +14,7 @@ def source():
 
 
 def dag_kwargs():
-    for node in ast.walk(ast.parse(source())):
+    for node in ast.walk(stage_parse(source())):
         if isinstance(node, ast.Call):
             if getattr(node.func, "id", None) == "DAG":
                 return {k.arg: k.value for k in node.keywords}
@@ -63,10 +64,24 @@ def test_rds_has_two_write_switches():
     assert text.count('default="false"') == 2
 
 
+def _resolved_env(env=None) -> dict:
+    """stage 를 값으로 바꾼 뒤 ENVIRONMENT 와 Silver·RDS prod 스위치 값을 읽는다."""
+    tree = stage_parse(source(), env)
+    consts = {}
+    for node in tree.body:
+        if isinstance(node, ast.Assign) and isinstance(node.targets[0], ast.Name) and isinstance(node.value, ast.Constant):
+            consts[node.targets[0].id] = node.value.value
+    env_ = consts["ENVIRONMENT"]
+    return {"ENVIRONMENT": env_, "prod_switch": "1" if env_ == "prod" else "0"}
+
+
 def test_production_environment():
-    assert 'ENVIRONMENT = "prod"' in source()
-    assert '"REBOM_SILVER_PROD_ENABLED": "1"' in source()
-    assert '"REBOM_SHELTER_RDS_PROD_ENABLED": "1"' in source()
+    # 운영(k3s 지금 값)이면 prod, 개발이면 test. 두 스위치는 ENVIRONMENT 를 따른다
+    assert _resolved_env() == {"ENVIRONMENT": "prod", "prod_switch": "1"}
+    dev = {"REBOM_STAGE": "dev", "REBOM_IMAGE_TAG": "develop", "REBOM_NODE_SELECTOR": "rebom/pool=main"}
+    assert _resolved_env(dev) == {"ENVIRONMENT": "test", "prod_switch": "0"}
+    assert '"REBOM_SILVER_PROD_ENABLED": "1" if ENVIRONMENT == "prod" else "0"' in source()
+    assert '"REBOM_SHELTER_RDS_PROD_ENABLED": "1" if ENVIRONMENT == "prod" else "0"' in source()
 
 
 def test_xcom_enabled():

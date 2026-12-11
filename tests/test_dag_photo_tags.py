@@ -5,12 +5,13 @@ import ast
 from pathlib import Path
 
 import pytest
+from dag_stage import stage_parse
 
 DAG_FILE = Path(__file__).resolve().parents[1] / "dags" / "photo_tags.py"
 
 
 def _tree() -> ast.Module:
-    return ast.parse(DAG_FILE.read_text(encoding="utf-8"))
+    return stage_parse(DAG_FILE.read_text(encoding="utf-8"))
 
 
 def _dag_kwargs() -> dict[str, ast.expr]:
@@ -130,7 +131,7 @@ def test_asset_matches_rescue_ingest_publish_outlet():
                 return {k.arg: ast.literal_eval(k.value) for k in node.value.keywords}
         raise AssertionError(target)
 
-    rescue = ast.parse((DAG_FILE.parent / "rescue_ingest.py").read_text(encoding="utf-8"))
+    rescue = stage_parse((DAG_FILE.parent / "rescue_ingest.py").read_text(encoding="utf-8"))
     consts = {n.targets[0].id: n.value.value for n in rescue.body
               if isinstance(n, ast.Assign) and isinstance(n.value, ast.Constant) and hasattr(n.targets[0], "id")}
     assert asset_of(_tree(), "SILVER_PUBLISH_ASSET") == {

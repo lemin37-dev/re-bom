@@ -90,9 +90,11 @@ from airflow.providers.standard.operators.trigger_dagrun import TriggerDagRunOpe
 from airflow.sdk import DAG, Asset, Variable
 from kubernetes.client import models as k8s
 
-INGEST_IMAGE = "559987919299.dkr.ecr.ap-northeast-2.amazonaws.com/rebom/ingest:develop"
+import pipeline_stage as stage  # 실행 환경(개발·운영)마다 다른 값 (dags/pipeline_stage.py)
+
+INGEST_IMAGE = stage.image("ingest")
 GEMINI_SECRET_ID = "rebom/embed/prod/gemini_api_key"  # 임베딩 전용 키(비용 실측용으로 분리)
-EMBED_IMAGE = "559987919299.dkr.ecr.ap-northeast-2.amazonaws.com/rebom/embed:develop"
+EMBED_IMAGE = stage.image("embed")
 DATA_BUCKET = "rebom-data-559987919299"
 # 수집 task 가 XCom 으로 넘긴 Bronze run_id. KubernetesPodOperator 의 arguments 는 템플릿이라 실행할 때 값으로 바뀐다.
 BRONZE_RUN_ID = "{{ ti.xcom_pull(task_ids='rescue_incremental')['run_id'] }}"
@@ -104,12 +106,12 @@ SILVER_PUBLISH_ID = "{{ ti.xcom_pull(task_ids='silver_gold_publish')['publish_id
 # silver_gold_publish 가 쓰는 발행 id (rebom_publish_silver_gold.py 기본값 silver_<bronze_run_id>)
 PUBLISH_ID = "silver_{{ ti.xcom_pull(task_ids='rescue_incremental')['run_id'] }}"
 # 임베딩이 쓰고 RDS 동기화·운영 기록이 읽는 Gold 환경. Silver 발행본과 같은 환경이어야 한다(12/1 prod 전환).
-# 되돌릴 때는 둘 다 "test" 로 (docs/data_contract.md 13.4).
-SILVER_ENV = "prod"
-GOLD_ENV = "prod"
-# 운영 DB 시크릿을 명시한다. 코드 기본값 rebom/dev/rebom-db 는 개발 DB(rebom_dev)로 바뀐다
-# (docs/eks_migration_task_20261210.md T3a). 모든 파드에 넣어 DB 를 쓰는 task 를 빠뜨리지 않는다
-DB_SECRET_ID = "rebom/prod/rebom-db"
+# 실행 환경이 정한다: 운영 prod, 개발 test (dags/pipeline_stage.py, docs/data_contract.md 13.4).
+SILVER_ENV = stage.SILVER_ENV
+GOLD_ENV = stage.GOLD_ENV
+# DB 시크릿을 명시한다(운영 rebom/prod/rebom-db, 개발 rebom/dev/rebom-db. dags/pipeline_stage.py).
+# 모든 파드에 넣어 DB 를 쓰는 task 를 빠뜨리지 않는다(tests/test_dag_db_secret.py)
+DB_SECRET_ID = stage.DB_SECRET_ID
 # Silver prod 는 이 값이 "1" 인 파드에서만 열린다(storage.silver.environment_config.get_silver_environment)
 SILVER_PROD_ENABLED = "1" if SILVER_ENV == "prod" else "0"
 # silver_gold_publish 가 성공하면 갱신되는 Asset. 사진·글 태깅 DAG(photo_tags·text_tags)가 이것으로 돈다(12/1).
@@ -136,7 +138,7 @@ def pod_task(task_id: str, name: str, cmds: list[str] | None = None, arguments: 
         arguments=arguments or [],
         env_vars={"REBOM_DB_SECRET_ID": DB_SECRET_ID, "REBOM_S3_BUCKET": DATA_BUCKET},
         env_from=[k8s.V1EnvFromSource(secret_ref=k8s.V1SecretEnvSource(name="rebom-ingest"))],
-        node_selector={"rebom/pool": "main"},
+        node_selector=stage.NODE_SELECTOR,
         container_resources=k8s.V1ResourceRequirements(
             requests={"cpu": "100m", "memory": "256Mi"},
             limits={"memory": "1Gi"},
@@ -166,7 +168,7 @@ def is_silver_photo_apply_enabled():
 with DAG(
     dag_id="rescue_ingest",
     description="구조동물 공고 증분 수집 → S3 bronze, 사라짐·복귀 이벤트, 새 사진",
-    schedule="0 3 * * *",
+    schedule=stage.schedule("0 3 * * *"),
     start_date=pendulum.datetime(2026, 11, 1, tz="Asia/Seoul"),
     catchup=False,
     max_active_runs=1,
@@ -204,7 +206,7 @@ with DAG(
         name="silver-shelter-apply",
         namespace="rebom-storage",
         service_account_name="rebom-storage",
-        image="559987919299.dkr.ecr.ap-northeast-2.amazonaws.com/rebom/storage:develop",
+        image=stage.image("storage"),
         image_pull_policy="Always",
         cmds=["python", "scripts/storage/rebom_run_silver_shelter.py"],
         arguments=[
@@ -212,12 +214,12 @@ with DAG(
             "--environment", SILVER_ENV,
             "--apply",
         ],
-        env_vars={"REBOM_DB_SECRET_ID": DB_SECRET_ID, 
+        env_vars={"REBOM_DB_SECRET_ID": DB_SECRET_ID,
             "REBOM_SILVER_PROD_ENABLED": SILVER_PROD_ENABLED,
             "REBOM_S3_BUCKET": DATA_BUCKET,
             "AWS_DEFAULT_REGION": "ap-northeast-2",
         },
-        node_selector={"rebom/pool": "main"},
+        node_selector=stage.NODE_SELECTOR,
         container_resources=k8s.V1ResourceRequirements(
             requests={"cpu": "100m", "memory": "256Mi"},
             limits={"memory": "1Gi"},
@@ -232,7 +234,7 @@ with DAG(
         name="silver-notice-apply",
         namespace="rebom-storage",
         service_account_name="rebom-storage",
-        image="559987919299.dkr.ecr.ap-northeast-2.amazonaws.com/rebom/storage:develop",
+        image=stage.image("storage"),
         image_pull_policy="Always",
         cmds=["python", "-m", "rebom.storage.silver.run_silver_once"],
         arguments=[
@@ -242,7 +244,7 @@ with DAG(
             "--apply",
         ],
         env_vars={"REBOM_DB_SECRET_ID": DB_SECRET_ID, "REBOM_SILVER_PROD_ENABLED": SILVER_PROD_ENABLED, "REBOM_S3_BUCKET": DATA_BUCKET},
-        node_selector={"rebom/pool": "main"},
+        node_selector=stage.NODE_SELECTOR,
         container_resources=k8s.V1ResourceRequirements(
             requests={"cpu": "100m", "memory": "256Mi"},
             limits={"memory": "1Gi"},
@@ -264,7 +266,7 @@ with DAG(
         name="silver-photo-apply",
         namespace="rebom-storage",
         service_account_name="rebom-storage",
-        image="559987919299.dkr.ecr.ap-northeast-2.amazonaws.com/rebom/storage:develop",
+        image=stage.image("storage"),
         image_pull_policy="Always",
         cmds=["python", "scripts/storage/rebom_auto_process_photo_manifests.py"],
         arguments=[
@@ -273,12 +275,12 @@ with DAG(
             "--scheduled",
             "--apply",
         ],
-        env_vars={"REBOM_DB_SECRET_ID": DB_SECRET_ID, 
+        env_vars={"REBOM_DB_SECRET_ID": DB_SECRET_ID,
             "REBOM_SILVER_PROD_ENABLED": SILVER_PROD_ENABLED,
             "REBOM_S3_BUCKET": DATA_BUCKET,
             "AWS_DEFAULT_REGION": "ap-northeast-2",
         },
-        node_selector={"rebom/pool": "main"},
+        node_selector=stage.NODE_SELECTOR,
         container_resources=k8s.V1ResourceRequirements(
             requests={"cpu": "100m", "memory": "256Mi"},
             limits={"memory": "1Gi"},
@@ -293,7 +295,7 @@ with DAG(
         name="silver-gold-publish",
         namespace="rebom-storage",
         service_account_name="rebom-storage",
-        image="559987919299.dkr.ecr.ap-northeast-2.amazonaws.com/rebom/storage:develop",
+        image=stage.image("storage"),
         image_pull_policy="Always",
         cmds=["python", "scripts/storage/rebom_publish_silver_gold.py"],
         arguments=[
@@ -306,12 +308,12 @@ with DAG(
         ],
         do_xcom_push=True,
         outlets=[Asset(name=SILVER_PUBLISH_ASSET_NAME, uri=SILVER_PUBLISH_ASSET_URI)],  # 태깅 DAG 를 깨운다
-        env_vars={"REBOM_DB_SECRET_ID": DB_SECRET_ID, 
+        env_vars={"REBOM_DB_SECRET_ID": DB_SECRET_ID,
             "REBOM_SILVER_PROD_ENABLED": SILVER_PROD_ENABLED,
             "REBOM_S3_BUCKET": DATA_BUCKET,
             "AWS_DEFAULT_REGION": "ap-northeast-2",
         },
-        node_selector={"rebom/pool": "main"},
+        node_selector=stage.NODE_SELECTOR,
         container_resources=k8s.V1ResourceRequirements(
             requests={"cpu": "100m", "memory": "256Mi"},
             limits={"memory": "1Gi"},
@@ -333,7 +335,7 @@ with DAG(
             image=EMBED_IMAGE,
             image_pull_policy="Always",
             arguments=arguments,
-            env_vars={"REBOM_DB_SECRET_ID": DB_SECRET_ID, 
+            env_vars={"REBOM_DB_SECRET_ID": DB_SECRET_ID,
                 "REBOM_SILVER_PROD_ENABLED": SILVER_PROD_ENABLED,
                 "REBOM_S3_BUCKET": DATA_BUCKET,
                 "AWS_DEFAULT_REGION": "ap-northeast-2",
@@ -341,7 +343,7 @@ with DAG(
                 # OpenRouter 비용 구분: 생성 기록의 external_user 로 남는다 (누가·어디서·무엇을)
                 "REBOM_USAGE_TAG": f"rebom-embed:airflow:{task_id}",
             },
-            node_selector={"rebom/pool": "main"},
+            node_selector=stage.NODE_SELECTOR,
             # 전체 Gold 결과(사진 4만 장 × 768, float32 약 120MB)와 manifest 를 메모리에 읽는다. 실측 뒤 조정
             container_resources=k8s.V1ResourceRequirements(
                 requests={"cpu": "500m", "memory": "512Mi"},
@@ -386,7 +388,7 @@ with DAG(
             arguments=[route, *ref, "--silver-env", SILVER_ENV, "--gold-env", GOLD_ENV],  # 시험할 때는 "--dry-run" 추가
             env_vars={"REBOM_DB_SECRET_ID": DB_SECRET_ID, "REBOM_S3_BUCKET": DATA_BUCKET, "AWS_DEFAULT_REGION": "ap-northeast-2",
                       "REBOM_SILVER_PROD_ENABLED": SILVER_PROD_ENABLED},
-            node_selector={"rebom/pool": "main"},
+            node_selector=stage.NODE_SELECTOR,
             # 사진 벡터 전체(4만 장 × 768)를 메모리에 읽는다. 실측 뒤 조정
             container_resources=k8s.V1ResourceRequirements(
                 requests={"cpu": "250m", "memory": "512Mi"},
@@ -428,7 +430,7 @@ with DAG(
         arguments=["--run-id", BRONZE_RUN_ID, "--env", SILVER_ENV, "--gold-env", GOLD_ENV,
                    "--bucket", DATA_BUCKET, "--publish-prefix", SILVER_PUBLISH_PREFIX],
         env_vars={"REBOM_DB_SECRET_ID": DB_SECRET_ID, "REBOM_SILVER_PROD_ENABLED": SILVER_PROD_ENABLED, "REBOM_S3_BUCKET": DATA_BUCKET, "AWS_DEFAULT_REGION": "ap-northeast-2"},
-        node_selector={"rebom/pool": "main"},
+        node_selector=stage.NODE_SELECTOR,
         container_resources=k8s.V1ResourceRequirements(
             requests={"cpu": "100m", "memory": "256Mi"},
             limits={"memory": "1Gi"},
